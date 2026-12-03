@@ -78,6 +78,6 @@ document.getElementById('imp-target').addEventListener('keydown', e => { if (e.k
 const qp = new URLSearchParams(window.location.search).get('target');
 if (qp) runSimulation(qp);
 
-/* Delegated click actions (replace inline on*= / data-pcall handlers). */
+/* Delegated click actions (replace inline on*= handlers). */
 Portal.actions.register('openInReader', (a, el) => openInReader(a, el));
 Portal.actions.register('runSimulation', (a, el) => runSimulation());

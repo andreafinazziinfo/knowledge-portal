@@ -93,7 +93,7 @@ async function init() {
 }
 init();
 
-/* Delegated click actions (replace inline on*= / data-pcall handlers). */
+/* Delegated click actions (replace inline on*= handlers). */
 Portal.actions.register('downloadOpenApi', (a, el) => downloadOpenApi());
 Portal.actions.register('openInReader', (a, el) => openInReader(a, el));
 Portal.actions.register('selectMethod', (a, el) => selectMethod(a, el));

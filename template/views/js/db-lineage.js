@@ -301,7 +301,7 @@ function initRelationalGraph() {
 
 document.addEventListener('DOMContentLoaded', init);
 
-/* Delegated click actions (replace inline on*= / data-pcall handlers). */
+/* Delegated click actions (replace inline on*= handlers). */
 Portal.actions.register('closeSqlModal', (a, el) => closeSqlModal());
 Portal.actions.register('copySqlCode', (a, el) => copySqlCode());
 Portal.actions.register('exportSchemaJson', (a, el) => exportSchemaJson());

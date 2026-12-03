@@ -279,7 +279,7 @@ async function boot() {
 }
 boot();
 
-/* Delegated click actions (replace inline on*= / data-pcall handlers). */
+/* Delegated click actions (replace inline on*= handlers). */
 Portal.actions.register('openInReader', (a, el) => openInReader(a, el));
 Portal.actions.register('setTab', (a, el) => setTab(a, el));
 

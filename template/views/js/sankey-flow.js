@@ -94,6 +94,6 @@ function skOpenFile(p) { try { window.parent.postMessage({ action: 'openFile', p
   });
 })();
 
-/* Delegated click actions (replace inline on*= / data-pcall handlers). */
+/* Delegated click actions (replace inline on*= handlers). */
 Portal.actions.register('skOpenFile', (a, el) => skOpenFile(a, el));
 Portal.actions.register('skCloseDrawer', () => { document.getElementById('sk-drawer').style.display = 'none'; });

@@ -36,7 +36,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
     const title = document.createElement('div');
     title.className = 'group-title';
-    title.innerHTML = `<div class="group-dot" style="background:${color};"></div><span>📦 ${Portal.esc.html(commName)} (${groupNodes.length} files)</span>`;
+    title.innerHTML = `<div class="group-dot" style="background:${Portal.esc.attr(color)};"></div><span>📦 ${Portal.esc.html(commName)} (${groupNodes.length} files)</span>`;
     box.appendChild(title);
 
     const cardsGrid = document.createElement('div');

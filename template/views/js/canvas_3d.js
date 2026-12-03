@@ -162,7 +162,7 @@ window.addEventListener('DOMContentLoaded', () => {
   const el = document.getElementById('3d-canvas');
   fg = window.__fpTransparent3D(ForceGraph3D({ rendererConfig: { alpha: true, antialias: false, powerPreference: 'high-performance' } })(el))
     .graphData({ nodes: allNodes, links: allLinks })
-    .nodeLabel(n => `${n.name} [${n.layerName}]`)
+    .nodeLabel(n => `${Portal.esc.html(n.name)} [${Portal.esc.html(n.layerName)}]`)
     .nodeColor('color')
     .nodeVal('val')
     .nodeResolution(6)

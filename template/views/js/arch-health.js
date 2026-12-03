@@ -930,6 +930,6 @@
   })();
 })();
 
-/* Delegated click actions (replace inline on*= / data-pcall handlers). */
+/* Delegated click actions (replace inline on*= handlers). */
 Portal.actions.register('print', () => window.print());
 Portal.actions.register('openInReader', (a) => window.openInReader(a));

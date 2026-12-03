@@ -86,7 +86,7 @@ async function init() {
 }
 init();
 
-/* Delegated click actions (replace inline on*= / data-pcall handlers). */
+/* Delegated click actions (replace inline on*= handlers). */
 Portal.actions.register('openInReader', (a, el) => openInReader(a, el));
 
 document.getElementById('cg-search').addEventListener('input', (ev) => renderSidebar());

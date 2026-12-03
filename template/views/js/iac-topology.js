@@ -16,7 +16,7 @@ function openInReader(p) { if (p) try { window.parent.postMessage({ action: 'ope
     { v: s.ci_workflows ?? 0, l: 'CI/CD Workflows' },
     { v: (s.terraform_resources ?? 0) + (s.k8s_workloads ?? 0), l: 'Terraform / K8s' },
     { v: s.misconfigs_count ?? 0, l: 'Misconfigurations', col: (s.misconfigs_count || 0) > 0 ? '#f59e0b' : '#34d399' },
-  ].map(k => `<div class="kpi"><div class="kpi-v" style="${k.col ? 'color:' + k.col : ''}">${k.v}</div><div class="kpi-l">${k.l}</div></div>`).join('');
+  ].map(k => `<div class="kpi"><div class="kpi-v" style="${k.col ? 'color:' + k.col : ''}">${Portal.esc.html(k.v)}</div><div class="kpi-l">${Portal.esc.html(k.l)}</div></div>`).join('');
 
   // 4-Lane Swimlane D3/SVG
   if (typeof d3 !== 'undefined') {
@@ -55,5 +55,5 @@ function openInReader(p) { if (p) try { window.parent.postMessage({ action: 'ope
   document.getElementById('list-inv').innerHTML = invRows.length ? invRows.join('') : '<div style="color:#737373;font-size:12px;">No IaC files detected.</div>';
 })();
 
-/* Delegated click actions (replace inline on*= / data-pcall handlers). */
+/* Delegated click actions (replace inline on*= handlers). */
 Portal.actions.register('openInReader', (a, el) => openInReader(a, el));

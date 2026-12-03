@@ -205,5 +205,5 @@ document.getElementById('rb-reset').addEventListener('click', () => {
 
 init();
 
-/* Delegated click actions (replace inline on*= / data-pcall handlers). */
+/* Delegated click actions (replace inline on*= handlers). */
 Portal.actions.register('openInReader', (a, el) => openInReader(a, el));

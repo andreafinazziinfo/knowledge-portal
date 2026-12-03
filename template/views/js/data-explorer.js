@@ -110,5 +110,5 @@ window.loadDataset = async function(key, btnEl) {
 
 window.loadDataset("stack", document.querySelector('.ds-btn[data-ds="stack"]'));
 
-/* Delegated click actions (replace inline on*= / data-pcall handlers). */
+/* Delegated click actions (replace inline on*= handlers). */
 Portal.actions.register('loadDataset', (a, el) => loadDataset(a, el));

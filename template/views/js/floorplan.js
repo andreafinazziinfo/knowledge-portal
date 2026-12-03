@@ -68,7 +68,7 @@ function toggleLayer(layerId, btn) {
   }
 }
 
-/* Delegated click actions (replace inline on*= / data-pcall handlers). */
+/* Delegated click actions (replace inline on*= handlers). */
 Portal.actions.register('closeSidebar', (a, el) => closeSidebar());
 Portal.actions.register('resetZoom', (a, el) => resetZoom());
 Portal.actions.register('toggleLayer', (a, el) => toggleLayer(a, el));

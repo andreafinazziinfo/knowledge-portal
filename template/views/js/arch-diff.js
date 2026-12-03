@@ -83,6 +83,6 @@
   };
 })();
 
-/* Delegated click actions (replace inline on*= / data-pcall handlers). */
+/* Delegated click actions (replace inline on*= handlers). */
 Portal.actions.register('__adOpen', (a, el) => window.__adOpen(a, el));
 Portal.actions.register('runGitRefDiff', () => window.runGitRefDiff());

@@ -31,7 +31,7 @@ window.addEventListener('DOMContentLoaded', () => {
     const name = labelsMap[cid] || `Community ${cid}`;
     const item = document.createElement('div');
     item.className = 'legend-item';
-    item.innerHTML = `<div class="legend-dot" style="background:${color};"></div><div class="legend-label">${Portal.esc.html(name)}</div>`;
+    item.innerHTML = `<div class="legend-dot" style="background:${Portal.esc.attr(color)};"></div><div class="legend-label">${Portal.esc.html(name)}</div>`;
     item.onclick = () => focusCommunity(cid);
     legendList.appendChild(item);
   });
@@ -85,7 +85,7 @@ window.addEventListener('DOMContentLoaded', () => {
   const elem = document.getElementById('3d-graph');
   graphInstance = window.__fpTransparent3D(ForceGraph3D({ rendererConfig: { alpha: true, antialias: true } })(elem))
     .graphData({ nodes: rawNodes, links: rawLinks })
-    .nodeLabel('name')
+    .nodeLabel(n => Portal.esc.html(n.name))
     .nodeColor('color')
     .nodeVal('val')
     .linkColor('color')
@@ -291,7 +291,7 @@ function reset3DAnalytics() {
   }
 }
 
-/* Delegated click actions (replace inline on*= / data-pcall handlers). */
+/* Delegated click actions (replace inline on*= handlers). */
 Portal.actions.register('closeInspector', (a, el) => closeInspector());
 Portal.actions.register('openCurrent3DNodeInReader', (a, el) => openCurrent3DNodeInReader());
 Portal.actions.register('reset3DCamera', (a, el) => reset3DCamera());

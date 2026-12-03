@@ -196,5 +196,5 @@ document.getElementById('btn-export').addEventListener('click', () => {
 loadData(false);
 loadHealthHistory();
 
-/* Delegated click actions (replace inline on*= / data-pcall handlers). */
+/* Delegated click actions (replace inline on*= handlers). */
 Portal.actions.register('jumpToView', (a, el) => jumpToView(a, el));

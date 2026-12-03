@@ -104,7 +104,7 @@ function render(d) {
     { v: s.open_prs_count ?? 0, l: 'Open PRs', col: '#38bdf8' },
     { v: s.stacked_chains_count ?? 0, l: 'Stacked Chains', col: '#fbbf24' },
     { v: s.workflows_count ?? 0, l: 'CI Workflows', col: '#ececec' },
-  ].map(k => `<div class="kpi"><div class="kpi-v" style="color:${k.col};">${k.v}</div><div class="kpi-l">${k.l}</div></div>`).join('');
+  ].map(k => `<div class="kpi"><div class="kpi-v" style="color:${k.col};">${Portal.esc.html(k.v)}</div><div class="kpi-l">${Portal.esc.html(k.l)}</div></div>`).join('');
 
   renderDag(d);
   renderWorktrees();
@@ -118,7 +118,7 @@ function render(d) {
   const wfs = d.workflows || [];
   document.getElementById('wf-cnt').textContent = `${wfs.length} workflows`;
   document.getElementById('wf-list').innerHTML = wfs.length
-    ? wfs.map(wf => `<div class="wf-chip"><strong>${Portal.esc.html(wf.name)}</strong><div style="font-size:10.5px;color:var(--text-muted,#8b8b8b);margin-top:2px;">${Portal.esc.html(wf.file)} · ${(wf.triggers || []).join(', ') || 'manual'}</div></div>`).join('')
+    ? wfs.map(wf => `<div class="wf-chip"><strong>${Portal.esc.html(wf.name)}</strong><div style="font-size:10.5px;color:var(--text-muted,#8b8b8b);margin-top:2px;">${Portal.esc.html(wf.file)} · ${Portal.esc.html((wf.triggers || []).join(', ') || 'manual')}</div></div>`).join('')
     : '<div style="font-size:12px;color:var(--text-muted,#8b8b8b);">No .github/workflows/*.yml detected.</div>';
 }
 

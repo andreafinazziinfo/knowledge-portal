@@ -15,7 +15,7 @@ function openInReader(p) { if (p) try { window.parent.postMessage({ action: 'ope
     { v: s.unique_models_count ?? 0, l: 'Unique Model IDs' },
     { v: s.prompts_cataloged ?? 0, l: 'Cataloged Prompts' },
     { v: s.guardrail_findings_count ?? 0, l: 'Guardrail Findings', col: (s.guardrail_findings_count || 0) > 0 ? '#ef4444' : '#34d399' },
-  ].map(k => `<div class="kpi"><div class="kpi-v" style="${k.col ? 'color:' + k.col : ''}">${k.v}</div><div class="kpi-l">${k.l}</div></div>`).join('');
+  ].map(k => `<div class="kpi"><div class="kpi-v" style="${k.col ? 'color:' + k.col : ''}">${Portal.esc.html(k.v)}</div><div class="kpi-l">${Portal.esc.html(k.l)}</div></div>`).join('');
 
   // Bipartite Flow: SDK -> Models
   if (typeof d3 !== 'undefined') {
@@ -58,5 +58,5 @@ function openInReader(p) { if (p) try { window.parent.postMessage({ action: 'ope
     : '<div style="color:#737373;font-size:12px;">Zero LLM guardrail or prompt-injection risks detected!</div>';
 })();
 
-/* Delegated click actions (replace inline on*= / data-pcall handlers). */
+/* Delegated click actions (replace inline on*= handlers). */
 Portal.actions.register('openInReader', (a, el) => openInReader(a, el));

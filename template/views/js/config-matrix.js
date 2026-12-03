@@ -51,11 +51,11 @@ function render() {
     { v: s.unused_count ?? 0, l: 'Unused in .env.example', col: '#f59e0b' },
     { v: s.builtin_count ?? 0, l: 'Built-in (Vite/Node/OS)', col: '#38bdf8' },
     { v: s.feature_flags_count ?? 0, l: 'Feature Flags', col: '#818cf8' },
-  ].map(k => `<div class="kpi"><div class="kpi-v" style="${k.col ? 'color:' + k.col : ''}">${k.v}</div><div class="kpi-l">${k.l}</div></div>`).join('');
+  ].map(k => `<div class="kpi"><div class="kpi-v" style="${k.col ? 'color:' + k.col : ''}">${Portal.esc.html(k.v)}</div><div class="kpi-l">${Portal.esc.html(k.l)}</div></div>`).join('');
   render();
 })();
 
-/* Delegated click actions (replace inline on*= / data-pcall handlers). */
+/* Delegated click actions (replace inline on*= handlers). */
 Portal.actions.register('downloadEnvExample', (a, el) => downloadEnvExample());
 Portal.actions.register('openInReader', (a, el) => openInReader(a, el));
 Portal.actions.register('setMode', (a, el) => setMode(a, el));

@@ -1,33 +1,13 @@
-/* Knowledge Portal — shared output-escaping helper and CSP-friendly click delegation.
- * Data coming from the scanned repository is untrusted: never concatenate it into
- * innerHTML without PortalEsc.html() (text) / PortalEsc.attr() (attribute values),
- * and never put it inside inline event-handler attributes. Use
- *   <el data-pcall="fnName" data-parg="${PortalEsc.attr(value)}">
- * instead: the delegated listener below calls window.fnName(value). */
+/* Knowledge Portal — shared UI helpers for the views (keyboard shortcuts, freshness badge, SVG viewport).
+ * Escaping and click delegation live in portal-core.js (Portal.esc / Portal.actions); this file only
+ * keeps a tiny PortalEsc fallback for pages that load it without portal-core.js. */
 (function () {
   var MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' };
   function html(s) {
     if (s === null || s === undefined) return '';
     return String(s).replace(/[&<>"'`]/g, function (c) { return MAP[c]; });
   }
-  if (!window.PortalEsc) window.PortalEsc = { html: html, attr: html };
-  if (window.__portalPcallInit) return;
-  window.__portalPcallInit = true;
-
-  document.addEventListener('click', function (e) {
-    var t = e.target;
-    var el = t && t.closest ? t.closest('[data-pcall]') : null;
-    if (!el) return;
-    // Never dispatch from rendered (untrusted) Markdown, even if a data-* attribute slipped through.
-    if (el.closest('#reader-body, .markdown-body, [data-untrusted]')) return;
-    var name = el.getAttribute('data-pcall');
-    if (!/^[A-Za-z_$][\w$]*$/.test(name)) return;
-    var fn = window[name];
-    if (typeof fn !== 'function') return;
-    e.preventDefault();
-    e.stopPropagation();
-    fn(el.getAttribute('data-parg'), el);
-  });
+  if (!window.PortalEsc) window.PortalEsc = (window.Portal && window.Portal.esc) || { html: html, attr: html };
 })();
 
 /* Knowledge Portal — Floorplan Keyboard & UI Ergonomics */

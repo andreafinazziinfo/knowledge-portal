@@ -204,7 +204,7 @@ async function boot() {
 }
 boot();
 
-/* Delegated click actions (replace inline on*= / data-pcall handlers). */
+/* Delegated click actions (replace inline on*= handlers). */
 Portal.actions.register('copyCmd', (a, el) => copyCmd());
 Portal.actions.register('filterByDomain', (a, el) => filterByDomain(a, el));
 Portal.actions.register('openInReader', (a, el) => openInReader(a, el));

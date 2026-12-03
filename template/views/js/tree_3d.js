@@ -70,7 +70,7 @@ window.addEventListener('DOMContentLoaded', () => {
   sortedCommIds.slice(0, 20).forEach(cid => {
     const item = document.createElement('div');
     item.className = 'legend-item';
-    item.innerHTML = `<div class="legend-dot" style="background:${commColor[cid] || '#8b8b8b'};"></div><div class="legend-label">${Portal.esc.html(labelsMap[cid] || `Community ${cid}`)}</div>`;
+    item.innerHTML = `<div class="legend-dot" style="background:${Portal.esc.attr(commColor[cid] || '#8b8b8b')};"></div><div class="legend-label">${Portal.esc.html(labelsMap[cid] || `Community ${cid}`)}</div>`;
     legendList.appendChild(item);
   });
 
@@ -81,7 +81,7 @@ window.addEventListener('DOMContentLoaded', () => {
     .graphData({ nodes, links })
     .dagMode('td')
     .dagLevelDistance(60)
-    .nodeLabel('name')
+    .nodeLabel(n => Portal.esc.html(n.name))
     .nodeColor(n => n.leaf ? (n.color || '#b4b4b4') : '#f59e0b')
     .nodeVal(n => n.leaf ? 2 : 4)
     .linkColor(() => 'rgba(255, 255, 255, 0.22)')

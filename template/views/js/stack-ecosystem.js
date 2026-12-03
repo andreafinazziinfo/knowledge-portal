@@ -124,7 +124,7 @@ async function checkDiagram() {
   checkDiagram();
 })();
 
-/* Delegated click actions (replace inline on*= / data-pcall handlers). */
+/* Delegated click actions (replace inline on*= handlers). */
 Portal.actions.register('setFilter', (a, el) => setFilter(a, el));
 
 document.getElementById('searchInput').addEventListener('input', (ev) => renderTable());

@@ -193,7 +193,7 @@ function initGraph() {
     const count = commCounts[cid];
     const item = document.createElement('div');
     item.className = 'legend-item';
-    item.innerHTML = `<div class="legend-dot" style="background:${color};"></div><div class="legend-label">${Portal.esc.html(name)}</div><div class="legend-count">${Portal.esc.html(count)}</div>`;
+    item.innerHTML = `<div class="legend-dot" style="background:${Portal.esc.attr(color)};"></div><div class="legend-label">${Portal.esc.html(name)}</div><div class="legend-count">${Portal.esc.html(count)}</div>`;
     legendList.appendChild(item);
   });
 
@@ -457,7 +457,7 @@ function filterGraphNodes(q) {
 
 window.addEventListener('DOMContentLoaded', initGraph);
 
-/* Delegated click actions (replace inline on*= / data-pcall handlers). */
+/* Delegated click actions (replace inline on*= handlers). */
 Portal.actions.register('openNodeInReader', (a, el) => openNodeInReader(a, el));
 Portal.actions.register('resetAnalyticsView', (a, el) => resetAnalyticsView());
 Portal.actions.register('toggleCycles', (a, el) => toggleCycles());

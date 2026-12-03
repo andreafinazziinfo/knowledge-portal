@@ -187,6 +187,6 @@
   fetchTelemetry();
   setInterval(fetchTelemetry, 2500);
 
-/* Delegated click actions (replace inline on*= / data-pcall handlers). */
+/* Delegated click actions (replace inline on*= handlers). */
 Portal.actions.register('triggerSync', () => triggerSync());
 Portal.actions.register('triggerRebuild', () => triggerRebuild());

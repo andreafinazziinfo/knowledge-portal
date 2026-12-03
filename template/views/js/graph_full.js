@@ -90,7 +90,7 @@ function renderFlow() {
   fgInstance = ForceGraph()(el)
     .backgroundColor('rgba(0,0,0,0)')
     .graphData({ nodes: displayNodes.map(n => ({ ...n })), links: linksSubset })
-    .nodeLabel(n => `${n.name}\n${n.path || ''}\n${labelsMap[n.community] || ('Community ' + n.community)}`)
+    .nodeLabel(n => [n.name, n.path || '', labelsMap[n.community] || ('Community ' + n.community)].map(Portal.esc.html).join('<br>'))
     .nodeColor(n => n.color)
     .nodeVal(n => Math.min(10, Math.max(2.5, Math.sqrt((n.degree || 1) * 2))))
     .linkColor(() => 'rgba(255, 255, 255, 0.22)')
@@ -322,7 +322,7 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 });
 
-/* Delegated click actions (replace inline on*= / data-pcall handlers). */
+/* Delegated click actions (replace inline on*= handlers). */
 Portal.actions.register('fitView', (a, el) => fitView());
 Portal.actions.register('setMode', (a, el) => setMode(a, el));
 Portal.actions.register('toggleConnectedOnly', (a, el) => toggleConnectedOnly());
