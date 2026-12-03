@@ -138,7 +138,13 @@
     // 2. In HTTP mode the server-side FTS5 /api/search is used (no big client download);
     //    the local index is only fetched in offline file:// mode.
     return step1.then(function () {
-      if (isHttpPortal) return null;
+      if (!isHttpPortal) return loadLocalIndex();
+      return null;
+    });
+  }
+
+  function loadLocalIndex() {
+    {
       return ['views/data/omni-search-index.json', 'data/omni-search-index.json'].reduce(function (chain, url) {
         return chain.then(function (done) {
           if (done) return true;
@@ -159,7 +165,7 @@
           }).catch(function () { return false; });
         });
       }, Promise.resolve(false));
-    });
+    }
   }
 
   function omniOpen() { var m = KP.$('omniModal'); return m && m.classList.contains('open'); }
