@@ -60,6 +60,10 @@ jobs:
       - name: Dependency Vulnerability Audit (pip-audit)
         # Audit a clean venv holding only this project and its extras: the hosted toolcache
         # Python ships unrelated, sometimes outdated packages (setuptools, filelock...).
+        # Run once, on the newest Python: the package has no runtime deps, and older
+        # interpreters can be stuck on dev-tool versions whose fixes need a newer Python
+        # (e.g. filelock >= 4.2.1 requires Python 3.11).
+        if: matrix.python-version == '3.12'
         run: |
           python -m venv /tmp/audit-venv
           /tmp/audit-venv/bin/python -m pip install -q --upgrade pip setuptools
