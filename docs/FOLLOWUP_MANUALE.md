@@ -53,6 +53,19 @@ tutto quello che va fatto a mano, in locale o su GitHub, prima o dopo il merge.
       private separate da virgola. Il repo ora contiene solo gli hash SHA-256 delle parole della vecchia
       lista; il secret aggiunge anche il confronto per sottostringa, che cattura forme composte.
 
+## Release su PyPI e firma (PR di operatività)
+
+- [ ] **PyPI → Publishing → Add a pending publisher**: progetto `knowledge-portal`, owner `andreafinazziinfo`,
+      repository `knowledge-portal`, workflow `release.yml`, environment `pypi`.
+- [ ] **GitHub → Settings → Environments**: creare `pypi` con reviewer obbligatori (approvazione manuale
+      di ogni pubblicazione).
+- [ ] **GitHub → Settings → Rules → Tag rulesets**: limitare chi può creare tag `v*`.
+- [ ] Per rilasciare: aggiornare la data in `CHANGELOG.md` (`## [X.Y.Z] - AAAA-MM-GG`), far coincidere il tag
+      con `knowledge_portal.__version__` e creare il tag su un commit di `main`.
+- [ ] Facoltativo: firma keyless dell'immagine Docker con cosign e attestazione SBOM in `docker.yml`
+      (snippet con SHA fissati disponibile su richiesta; serve `id-token: write` sul job).
+- [ ] Scorecard pubblica i risultati solo se il repository è pubblico.
+
 ## Decisioni da prendere
 
 - [ ] **Vecchia lista di parole chiave nella storia git.** `verify_sanitization.py` non contiene più la
