@@ -225,8 +225,10 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
         if allowed:
             self.send_header("Vary", "Origin")
             origin = self.headers.get("Origin", "") if self.headers else ""
-            if origin and origin in allowed:
-                self.send_header("Access-Control-Allow-Origin", origin)
+            # Echo the configured value, never the request header itself (no header injection path).
+            match = next((o for o in allowed if o == origin), None) if origin else None
+            if match:
+                self.send_header("Access-Control-Allow-Origin", match)
                 self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
                 self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Portal-Token")
         self.send_security_headers()

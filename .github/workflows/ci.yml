@@ -55,13 +55,16 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Install Package
         run: |
-          # Runner images can ship outdated pip/setuptools; pip-audit audits the whole environment.
           python -m pip install --upgrade pip setuptools
           pip install -e .[test]
       - name: Dependency Vulnerability Audit (pip-audit)
+        # Audit a clean venv holding only this project and its extras: the hosted toolcache
+        # Python ships unrelated, sometimes outdated packages (setuptools, filelock...).
         run: |
-          pip install pip-audit
-          pip-audit --skip-editable
+          python -m venv /tmp/audit-venv
+          /tmp/audit-venv/bin/python -m pip install -q --upgrade pip setuptools
+          /tmp/audit-venv/bin/python -m pip install -q -e .[test]
+          /tmp/audit-venv/bin/python -m pip_audit --skip-editable
       - name: Run Polyglot Unit Tests & Coverage
         run: pytest tests --ignore=tests/e2e -v --cov=knowledge_portal --cov-report=term-missing --cov-fail-under=75
       - name: Test AST Scan on Sample Project

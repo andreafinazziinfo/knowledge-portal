@@ -3060,7 +3060,7 @@
         const line = event.data;
         
         if (line.startsWith('[PROCESS_COMPLETED_WITH_EXIT_CODE:')) {
-          const code = String(line.split(':')[1] || '').replace(']', '').replace(/[^0-9-]/g, '');
+          const code = String(line.split(':')[1] || '').replace(/[^0-9-]/g, '');
           const color = code === '0' ? '#ececec' : '#ef4444';
           term.innerHTML += `\n<span style="color:${color}; font-weight:bold;">> Process completed with exit code: ${code}</span>\n`;
           consoleEventSource.close();
