@@ -1,33 +1,13 @@
-/* Knowledge Portal — shared output-escaping helper and CSP-friendly click delegation.
- * Data coming from the scanned repository is untrusted: never concatenate it into
- * innerHTML without PortalEsc.html() (text) / PortalEsc.attr() (attribute values),
- * and never put it inside inline event-handler attributes. Use
- *   <el data-pcall="fnName" data-parg="${PortalEsc.attr(value)}">
- * instead: the delegated listener below calls window.fnName(value). */
+/* Knowledge Portal — shared UI helpers for the views (keyboard shortcuts, freshness badge, SVG viewport).
+ * Escaping and click delegation live in portal-core.js (Portal.esc / Portal.actions); this file only
+ * keeps a tiny PortalEsc fallback for pages that load it without portal-core.js. */
 (function () {
   var MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' };
   function html(s) {
     if (s === null || s === undefined) return '';
     return String(s).replace(/[&<>"'`]/g, function (c) { return MAP[c]; });
   }
-  if (!window.PortalEsc) window.PortalEsc = { html: html, attr: html };
-  if (window.__portalPcallInit) return;
-  window.__portalPcallInit = true;
-
-  document.addEventListener('click', function (e) {
-    var t = e.target;
-    var el = t && t.closest ? t.closest('[data-pcall]') : null;
-    if (!el) return;
-    // Never dispatch from rendered (untrusted) Markdown, even if a data-* attribute slipped through.
-    if (el.closest('#reader-body, .markdown-body, [data-untrusted]')) return;
-    var name = el.getAttribute('data-pcall');
-    if (!/^[A-Za-z_$][\w$]*$/.test(name)) return;
-    var fn = window[name];
-    if (typeof fn !== 'function') return;
-    e.preventDefault();
-    e.stopPropagation();
-    fn(el.getAttribute('data-parg'), el);
-  });
+  if (!window.PortalEsc) window.PortalEsc = (window.Portal && window.Portal.esc) || { html: html, attr: html };
 })();
 
 /* Knowledge Portal — Floorplan Keyboard & UI Ergonomics */
@@ -133,42 +113,42 @@
 
   // ADR-070: Universal View Guide (?) & Quick AI Context / Blast Radius Popover
   var VIEW_GUIDES = {
-    'graph.html': { title: '2D Network Graph', what: 'Grafo organico Vis.js dei simboli e delle dipendenze.', how: 'Trascina i nodi, usa la rotella per zoomare, clicca un nodo per ispezionare vicini e percorso.', topic: 'architecture' },
-    'graph_3d.html': { title: '3D Spherical Nebulae', what: 'Cluster tridimensionali su sfere di Fibonacci raggruppati per dominio.', how: 'Ruota con click sinistro, sposta con destro, zoom con rotella.', topic: 'architecture' },
-    'graph_full.html': { title: 'Particle Flow & Chord Matrix', what: 'Flusso particellare live lungo gli import + Matrice Chord tra domini.', how: 'In Particle Flow attiva Connected Backbone; in Chord passa il mouse su un arco o clicca per bloccare.', topic: 'dependencies' },
-    'canvas.html': { title: '2D Whiteboard Canvas', what: 'Lavagna architetturale 2D con raggruppamenti logici.', how: 'Pan e zoom liberi per esplorare moduli e collegamenti.', topic: 'canvas' },
-    'canvas_3d.html': { title: '3D Z-Layered Planes', what: '5 piani architetturali separati sull\'asse Z con particelle live tra i layer.', how: 'Ruota in 3D per osservare le chiamate verticali UI → API → Core → DB.', topic: 'layers' },
-    'GRAPH_TREE.html': { title: 'Directory Tree / Treemap / Sunburst', what: 'Gerarchia file/cartelle in 3 modalità (Albero, Treemap, Sunburst radiale 20x).', how: 'Clicca un settore nel Sunburst per drill-down; clicca il centro per risalire.', topic: 'structure' },
-    'circle-pack.html': { title: 'Zoomable Circle Packing', what: 'Cartelle annidate come cerchi proporzionali alla connettività dei moduli.', how: 'Clicca un cerchio per zoomare dentro il modulo; clicca lo sfondo per tornare alla root.', topic: 'modules' },
-    'icicle.html': { title: 'Icicle / Flamegraph', what: 'Gerarchia orizzontale impilata per profondità directory con nomi file leggibili per esteso.', how: 'Clicca una barra cartella per zoomare; clicca una foglia file per aprirla nel Reader.', topic: 'structure' },
-    'radial-tree.html': { title: '360° Radial Tidy Tree', what: 'Albero directory radiale a 360° con colori per ramo/dominio.', how: 'Usa rotella (zoom 15x) e trascinamento; clicca una foglia file per aprirla nel Reader.', topic: 'structure' },
-    'arch-diff.html': { title: 'Architecture Diff & Evolution', what: 'Confronta due scan successivi (moduli/archi aggiunti e rimossi) + timeline evolutiva dello Health Score.', how: 'Clicca un modulo aggiunto/modificato per aprirlo direttamente nel Reader.', topic: 'evolution' },
-    'arc-diagram.html': { title: 'Linear Layer Arc Diagram', what: 'Moduli ordinati per layer: archi superiori = dipendenze sane, archi inferiori rossi = cicli / risalite.', how: 'Passa il mouse su un nodo per isolarne gli archi; clicca per aprire nel Reader.', topic: 'cycles' },
-    'hive-plot.html': { title: 'Deterministic 3-Axis Hive Plot', what: '3 assi radiali fissi (Core Hubs, Balanced Mid, Leaf/Entrypoints) senza layout casuale.', how: 'Passa il mouse sui nodi per isolare le connessioni; clicca per aprire nel Reader.', topic: 'topology' },
-    'codecity.html': { title: 'CodeCity 3D', what: 'Città isometrica 3D: quartieri = cartelle, base = simboli, altezza = grado di accoppiamento.', how: 'Trascina per spostarti, rotella per zoomare, passa il mouse sugli edifici per i dettagli.', topic: 'architecture' },
-    'edge-bundling.html': { title: 'Hierarchical Edge Bundling', what: 'I 110 file più connessi disposti in cerchio con curve raggruppate per dominio.', how: 'Passa il mouse su un file: ciano = import in uscita, verde = import in ingresso.', topic: 'dependencies' },
-    'sankey-flow.html': { title: 'Sankey Architecture Flow', what: 'Flussi aggregati tra i 5 layer (Presentation → API → Domain → Workers → Data).', how: 'Clicca qualsiasi barra layer per aprire la lista cliccabile dei file di quel layer.', topic: 'layers' },
-    'tree_3d.html': { title: '3D Top-Down DAG Tree', what: 'Albero gerarchico 3D orientato dall\'alto verso il basso.', how: 'Ruota e zooma per leggere la profondità dei moduli.', topic: 'hierarchy' },
-    'arch-health.html': { title: 'Arch Health Audit 2.0', what: 'Audit file-level: Radar 6 assi, Martin Main Sequence (I vs A), DSM Heatmap, Cicli Tarjan SCC e God-Files.', how: 'Passa il mouse sui punti dello scatter e sulle celle rosse della DSM (cicli bidirezionali).', topic: 'health' },
-    'db-lineage.html': { title: 'Database Schema & Lineage', what: 'Tabelle SQL, chiavi primarie/esterne e lettori/scrittori nel codice.', how: 'Premi / per cercare una tabella o colonna e ispezionare chi la legge/scrive.', topic: 'database' },
-    'async-topology.html': { title: 'Async & WebSocket Topology', what: 'Canali pub/sub, broker e flussi real-time in Cards, 2D Flow e 3D Z-Layers.', how: 'Usa i pulsanti in alto per passare da Cards a 2D Flow o 3D Z-Layers animato.', topic: 'websocket' },
-    'data-ingestion.html': { title: 'Data Ingestion Pipeline', what: 'Pipeline end-to-end di acquisizione dati con flussi animati.', how: 'Alterna Cards e 2D Pipeline per seguire il flusso sorgente → storage.', topic: 'ingestion' },
-    'live-telemetry.html': { title: 'Live System Telemetry', what: 'CPU, RAM, disco, stato watcher e latenza backend in tempo reale.', how: 'Si aggiorna automaticamente ogni pochi secondi via /api/telemetry.', topic: 'telemetry' },
-    'stack-ecosystem.html': { title: 'Tech Stack & Ecosystem', what: 'Inventario completo di linguaggi, dipendenze, container e tool.', how: 'Filtra per ecosistema o cerca un pacchetto specifico con /.', topic: 'stack' },
-    'data-explorer.html': { title: 'Pivot Data Explorer (WASM)', what: 'Tabella pivot ad alte prestazioni su nodi AST, API, flussi e DB.', how: 'Raggruppa, ordina e filtra qualsiasi colonna; esporta CSV/JSON.', topic: 'explorer' },
-    'adr-governance.html': { title: 'ADR Governance', what: 'Registro completo delle Architecture Decision Records.', how: 'Premi / per filtrare gli ADR per stato o parola chiave.', topic: 'adr' },
-    'api-catalog.html': { title: 'API Catalog', what: 'Documentazione interattiva degli endpoint HTTP/REST.', how: 'Espandi un endpoint per leggere parametri, schemi e risposte.', topic: 'api' },
-    'frontend-state.html': { title: 'UI State & Stores', what: 'Mappa degli store frontend, azioni e stato reattivo.', how: 'Cerca uno store per vederne proprietà e collegamenti.', topic: 'store' },
-    'worker-tasks.html': { title: 'Worker & Scheduled Tasks', what: 'Code asincrone, task schedulati e job di background.', how: 'Ispeziona frequenza, coda e dipendenze di ciascun task.', topic: 'worker' },
-    'threat-matrix.html': { title: 'Threat Matrix & Security', what: 'Perimetri di sicurezza, access control e mitigazioni.', how: 'Filtra per severità o superficie di attacco.', topic: 'security' },
-    'runbook-ops.html': { title: 'Ops Incident Runbook', what: 'Procedure operative di recovery, diagnostica e deploy.', how: 'Segui le checklist in caso di incident o manutenzione.', topic: 'runbook' },
-    'mission-control.html': { title: 'Mission Control Command Center', what: 'Bento Command Center esecutivo con KPI North Star, semafori sottosistemi e feed anomalie P0/P1/P2.', how: 'Filtra per severità e clicca una cella o card per saltare alla vista di dettaglio.', topic: 'mission-control' },
-    'git-pr-dag.html': { title: 'Stacked-PR DAG & Worktree Hygiene', what: 'Grafo SVG di branch/PR impilate, ordine di merge consigliato e matrice igiene worktree.', how: 'Premi / per filtrare i worktree per nome o stato (clean, dirty, detached, stale).', topic: 'git-dag' },
-    'adr-runbook-hub.html': { title: 'ADR Timeline & Interactive Runbook Hub', what: 'Timeline/grafo dipendenze ADR e reader interattivo dei runbook con checklist salvate in localStorage.', how: 'Alterna tra ADR Decision Graph e Interactive Runbooks; premi / per filtrare.', topic: 'adr' },
-    'ai-mission-launcher.html': { title: 'AI Mission Pack & CodeMode Workbench', what: 'Generatore di Mission Pack AI con budget token, sandbox CodeMode read-only e catalogo MCP v2.', how: 'Scegli un preset o esegui uno snippet CodeMode e copia il context pack per il tuo agente AI.', topic: 'ai-mission' },
-    'vertical-slices.html': { title: 'Cross-Stack Vertical Slice Explorer', what: 'Catene end-to-end a 6 layer (UI Component → Store → API Client → Backend Route → Service/Task → Redis/DB) con Swimlane SVG.', how: 'Filtra per feature o endpoint e clicca una riga per visualizzare la Swimlane 6-layer.', topic: 'vertical-slices' },
-    'test-oracle.html': { title: 'Test Oracle & Blind-Spots Explorer', what: 'Mappa inversa AST sorgente/simbolo → test pytest/vitest più veloci e lista blind-spot non coperti.', how: 'Cerca un file sorgente o simbolo e copia il comando di test mirato.', topic: 'test-oracle' },
-    'data-contracts.html': { title: 'Data Contracts, Error Taxonomy & Runtime Modes', what: 'Registro Pydantic ↔ TypeScript con drift detector, tassonomia HTTPException/Error, matrice DB R/W e modalità runtime.', how: 'Alterna tra i tab Schema Drift, Error Taxonomy, DB R/W Matrix e Runtime Modes; premi / per filtrare.', topic: 'data-contracts' }
+    'graph.html': { title: '2D Network Graph', what: 'Organic Vis.js graph of symbols and dependencies.', how: 'Drag nodes, scroll to zoom, click a node to inspect neighbours and path.', topic: 'architecture' },
+    'graph_3d.html': { title: '3D Spherical Nebulae', what: 'Three-dimensional clusters on Fibonacci spheres grouped by domain.', how: 'Rotate with left click, pan with right click, zoom with the wheel.', topic: 'architecture' },
+    'graph_full.html': { title: 'Particle Flow & Chord Matrix', what: 'Live particle flow along imports plus a chord matrix between domains.', how: 'In Particle Flow toggle Connected Backbone; in Chord hover an arc or click to lock it.', topic: 'dependencies' },
+    'canvas.html': { title: '2D Whiteboard Canvas', what: '2D architecture canvas with logical groupings.', how: 'Pan and zoom freely to explore modules and links.', topic: 'canvas' },
+    'canvas_3d.html': { title: '3D Z-Layered Planes', what: '5 architecture planes separated on the Z axis with live particles between layers.', how: 'Rotate in 3D to follow vertical calls UI → API → Core → DB.', topic: 'layers' },
+    'GRAPH_TREE.html': { title: 'Directory Tree / Treemap / Sunburst', what: 'File/folder hierarchy in 3 modes (Tree, Treemap, radial Sunburst 20x).', how: 'Click a Sunburst sector to drill down; click the centre to go back up.', topic: 'structure' },
+    'circle-pack.html': { title: 'Zoomable Circle Packing', what: 'Nested folders as circles proportional to module connectivity.', how: 'Click a circle to zoom into the module; click the background to return to the root.', topic: 'modules' },
+    'icicle.html': { title: 'Icicle / Flamegraph', what: 'Horizontal hierarchy stacked by directory depth with full file names.', how: 'Click a folder bar to zoom; click a file leaf to open it in the Reader.', topic: 'structure' },
+    'radial-tree.html': { title: '360° Radial Tidy Tree', what: '360° radial directory tree coloured by branch/domain.', how: 'Use the wheel (15x zoom) and drag; click a file leaf to open it in the Reader.', topic: 'structure' },
+    'arch-diff.html': { title: 'Architecture Diff & Evolution', what: 'Compares two successive scans (modules/edges added and removed) plus a Health Score timeline.', how: 'Click an added/changed module to open it directly in the Reader.', topic: 'evolution' },
+    'arc-diagram.html': { title: 'Linear Layer Arc Diagram', what: 'Modules ordered by layer: upper arcs = healthy dependencies, red lower arcs = cycles / upward calls.', how: 'Hover a node to isolate its arcs; click to open in the Reader.', topic: 'cycles' },
+    'hive-plot.html': { title: 'Deterministic 3-Axis Hive Plot', what: '3 fixed radial axes (Core Hubs, Balanced Mid, Leaf/Entrypoints) with no random layout.', how: 'Hover nodes to isolate connections; click to open in the Reader.', topic: 'topology' },
+    'codecity.html': { title: 'CodeCity 3D', what: '3D isometric city: districts = folders, base = symbols, height = coupling degree.', how: 'Drag to move, wheel to zoom, hover buildings for details.', topic: 'architecture' },
+    'edge-bundling.html': { title: 'Hierarchical Edge Bundling', what: 'The 110 most connected files arranged in a circle with curves bundled by domain.', how: 'Hover a file: cyan = outgoing imports, green = incoming imports.', topic: 'dependencies' },
+    'sankey-flow.html': { title: 'Sankey Architecture Flow', what: 'Aggregated flows between the 5 layers (Presentation → API → Domain → Workers → Data).', how: 'Click any layer bar to open the clickable list of files in that layer.', topic: 'layers' },
+    'tree_3d.html': { title: '3D Top-Down DAG Tree', what: '3D hierarchical tree oriented top to bottom.', how: 'Rotate and zoom to read module depth.', topic: 'hierarchy' },
+    'arch-health.html': { title: 'Arch Health Audit 2.0', what: 'File-level audit: 6-axis radar, Martin Main Sequence (I vs A), DSM heatmap, Tarjan SCC cycles and God-files.', how: 'Hover scatter points and the red DSM cells (bidirectional cycles).', topic: 'health' },
+    'db-lineage.html': { title: 'Database Schema & Lineage', what: 'SQL tables, primary/foreign keys and readers/writers in code.', how: 'Press / to search a table or column and see who reads/writes it.', topic: 'database' },
+    'async-topology.html': { title: 'Async & WebSocket Topology', what: 'Pub/sub channels, brokers and real-time flows in Cards, 2D Flow and 3D Z-Layers.', how: 'Use the buttons at the top to switch between Cards, 2D Flow and animated 3D Z-Layers.', topic: 'websocket' },
+    'data-ingestion.html': { title: 'Data Ingestion Pipeline', what: 'End-to-end data ingestion pipeline with animated flows.', how: 'Toggle Cards and 2D Pipeline to follow the flow from source to storage.', topic: 'ingestion' },
+    'live-telemetry.html': { title: 'Live System Telemetry', what: 'CPU, RAM, disk, watcher state and backend latency in real time.', how: 'Refreshes automatically every few seconds via /api/telemetry.', topic: 'telemetry' },
+    'stack-ecosystem.html': { title: 'Tech Stack & Ecosystem', what: 'Complete inventory of languages, dependencies, containers and tools.', how: 'Filter by ecosystem or search a package with /.', topic: 'stack' },
+    'data-explorer.html': { title: 'Pivot Data Explorer (WASM)', what: 'High-performance pivot table over AST nodes, APIs, flows and DB.', how: 'Group, sort and filter any column; export CSV/JSON.', topic: 'explorer' },
+    'adr-governance.html': { title: 'ADR Governance', what: 'Full registry of Architecture Decision Records.', how: 'Press / to filter ADRs by status or keyword.', topic: 'adr' },
+    'api-catalog.html': { title: 'API Catalog', what: 'Interactive documentation of HTTP/REST endpoints.', how: 'Expand an endpoint to read parameters, schemas and responses.', topic: 'api' },
+    'frontend-state.html': { title: 'UI State & Stores', what: 'Map of frontend stores, actions and reactive state.', how: 'Search a store to see its properties and links.', topic: 'store' },
+    'worker-tasks.html': { title: 'Worker & Scheduled Tasks', what: 'Async queues, scheduled tasks and background jobs.', how: 'Inspect the frequency, queue and dependencies of each task.', topic: 'worker' },
+    'threat-matrix.html': { title: 'Threat Matrix & Security', what: 'Security perimeters, access control and mitigations.', how: 'Filter by severity or attack surface.', topic: 'security' },
+    'runbook-ops.html': { title: 'Ops Incident Runbook', what: 'Operational procedures for recovery, diagnostics and deploys.', how: 'Follow the checklists during an incident or maintenance.', topic: 'runbook' },
+    'mission-control.html': { title: 'Mission Control Command Center', what: 'Executive bento command centre with North Star KPIs, subsystem traffic lights and a P0/P1/P2 anomaly feed.', how: 'Filter by severity and click a cell or card to jump to the detail view.', topic: 'mission-control' },
+    'git-pr-dag.html': { title: 'Stacked-PR DAG & Worktree Hygiene', what: 'SVG graph of stacked branches/PRs, recommended merge order and worktree hygiene matrix.', how: 'Press / to filter worktrees by name or state (clean, dirty, detached, stale).', topic: 'git-dag' },
+    'adr-runbook-hub.html': { title: 'ADR Timeline & Interactive Runbook Hub', what: 'ADR dependency timeline/graph and interactive runbook reader with checklists saved in localStorage.', how: 'Switch between ADR Decision Graph and Interactive Runbooks; press / to filter.', topic: 'adr' },
+    'ai-mission-launcher.html': { title: 'AI Mission Pack & CodeMode Workbench', what: 'AI Mission Pack generator with token budget, read-only CodeMode sandbox and MCP v2 catalogue.', how: 'Pick a preset or run a CodeMode snippet and copy the context pack for your AI agent.', topic: 'ai-mission' },
+    'vertical-slices.html': { title: 'Cross-Stack Vertical Slice Explorer', what: '6-layer end-to-end chains (UI Component → Store → API Client → Backend Route → Service/Task → Redis/DB) with SVG swimlanes.', how: 'Filter by feature or endpoint and click a row to show the 6-layer swimlane.', topic: 'vertical-slices' },
+    'test-oracle.html': { title: 'Test Oracle & Blind-Spots Explorer', what: 'Reverse AST map source/symbol → fastest pytest/vitest tests plus a list of uncovered blind spots.', how: 'Search a source file or symbol and copy the targeted test command.', topic: 'test-oracle' },
+    'data-contracts.html': { title: 'Data Contracts, Error Taxonomy & Runtime Modes', what: 'Pydantic ↔ TypeScript registry with drift detector, HTTPException/Error taxonomy, DB R/W matrix and runtime modes.', how: 'Switch between the Schema Drift, Error Taxonomy, DB R/W Matrix and Runtime Modes tabs; press / to filter.', topic: 'data-contracts' }
   };
 
   if (pageName && pageName !== 'dashboard.html' && pageName !== 'graph-studio.html') {
@@ -176,8 +156,8 @@
       if (document.getElementById('fp-guide-fab')) return;
       var info = VIEW_GUIDES[pageName] || {
         title: pageName.replace('.html', ''),
-        what: 'Vista interattiva del Knowledge Portal.',
-        how: 'Usa / per cercare rapidamente ed Esc per chiudere i pannelli.',
+        what: 'Interactive Knowledge Portal view.',
+        how: 'Press / to search quickly and Esc to close panels.',
         topic: pageName.replace('.html', '')
       };
       var apiBase = (window.location.protocol === 'file:') ? 'http://127.0.0.1:18115' : '';
@@ -185,8 +165,8 @@
       var fab = document.createElement('button');
       fab.id = 'fp-guide-fab';
       fab.type = 'button';
-      fab.title = 'Guida Vista & Azioni AI';
-      fab.textContent = '? Guida & AI';
+      fab.title = 'View guide & AI actions';
+      fab.textContent = '? Guide & AI';
       fab.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:9990;background:rgba(25,25,25,0.94);color:#e5e7eb;border:1px solid #383838;border-radius:999px;padding:6px 12px;font-size:11px;font-weight:600;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,0.5);';
 
       var pop = document.createElement('div');
@@ -198,14 +178,14 @@
           '<strong style="color:#fff;font-size:13px;">' + info.title + '</strong>' +
           '<button type="button" id="fp-guide-close" style="background:none;border:none;color:#9ca3af;cursor:pointer;font-size:14px;">✕</button>' +
         '</div>' +
-        '<div style="color:#d4d4d8;line-height:1.45;margin-bottom:6px;"><strong>Cos\'è:</strong> ' + info.what + '</div>' +
-        '<div style="color:#9ca3af;line-height:1.45;margin-bottom:10px;"><strong>Come usarla:</strong> ' + info.how + '</div>' +
+        '<div style="color:#d4d4d8;line-height:1.45;margin-bottom:6px;"><strong>What it is:</strong> ' + info.what + '</div>' +
+        '<div style="color:#9ca3af;line-height:1.45;margin-bottom:10px;"><strong>How to use it:</strong> ' + info.how + '</div>' +
         '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">' +
-          '<button type="button" id="fp-copy-ai" style="flex:1;background:#262626;color:#fff;border:1px solid #404040;border-radius:6px;padding:6px 8px;font-size:11px;cursor:pointer;">📋 Copia AI Context</button>' +
+          '<button type="button" id="fp-copy-ai" style="flex:1;background:#262626;color:#fff;border:1px solid #404040;border-radius:6px;padding:6px 8px;font-size:11px;cursor:pointer;">📋 Copy AI context</button>' +
           '<a href="' + apiBase + '/llms.txt" target="_blank" rel="noopener" style="text-decoration:none;background:#1f1f1f;color:#38bdf8;border:1px solid #333;border-radius:6px;padding:6px 10px;font-size:11px;">llms.txt ↗</a>' +
         '</div>' +
         '<div style="display:flex;gap:6px;">' +
-          '<input id="fp-impact-in" type="text" placeholder="Blast Radius (es. auth, server)..." style="flex:1;background:#111;color:#fff;border:1px solid #333;border-radius:6px;padding:5px 8px;font-size:11px;">' +
+          '<input id="fp-impact-in" type="text" placeholder="Blast radius (e.g. auth, server)..." style="flex:1;background:#111;color:#fff;border:1px solid #333;border-radius:6px;padding:5px 8px;font-size:11px;">' +
           '<button type="button" id="fp-impact-go" style="background:#38bdf8;color:#0f0f0f;border:none;border-radius:6px;padding:5px 9px;font-size:11px;font-weight:700;cursor:pointer;">💥</button>' +
         '</div>' +
         '<div id="fp-impact-out" style="margin-top:8px;font-size:11px;color:#9ca3af;max-height:110px;overflow-y:auto;"></div>';
@@ -230,24 +210,24 @@
             if (navigator.clipboard && navigator.clipboard.writeText) {
               navigator.clipboard.writeText(md);
             }
-            btn.textContent = '✅ Copiato!';
-            setTimeout(function () { btn.textContent = '📋 Copia AI Context'; }, 1800);
+            btn.textContent = '✅ Copied!';
+            setTimeout(function () { btn.textContent = '📋 Copy AI context'; }, 1800);
           })
-          .catch(function () { btn.textContent = '📋 Copia AI Context'; });
+          .catch(function () { btn.textContent = '📋 Copy AI context'; });
       };
 
       function runImpact() {
         var q = (pop.querySelector('#fp-impact-in').value || '').trim();
         var out = pop.querySelector('#fp-impact-out');
         if (!q) return;
-        out.textContent = 'Calcolo blast radius...';
+        out.textContent = 'Computing blast radius...';
         fetch(apiBase + '/api/impact?target=' + encodeURIComponent(q) + '&depth=2')
           .then(function (r) { return r.ok ? r.json() : null; })
           .then(function (d) {
-            if (!d || !d.counts) { out.textContent = 'Nessun dato impact disponibile.'; return; }
+            if (!d || !d.counts) { out.textContent = 'No impact data available.'; return; }
             out.innerHTML = '<strong>Risk: ' + window.PortalEsc.html(d.risk) + '</strong> · d1: ' + window.PortalEsc.html(d.counts.d1) + ' · d2: ' + window.PortalEsc.html(d.counts.d2) + ' · total: ' + window.PortalEsc.html(d.counts.total);
           })
-          .catch(function () { out.textContent = 'Endpoint /api/impact non raggiungibile.'; });
+          .catch(function () { out.textContent = 'Endpoint /api/impact unreachable.'; });
       }
       pop.querySelector('#fp-impact-go').onclick = runImpact;
       pop.querySelector('#fp-impact-in').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') runImpact(); });

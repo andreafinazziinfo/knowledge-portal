@@ -2,8 +2,10 @@
 Unit Tests for Declarative Floorplan Generator
 """
 
+import re
 import tempfile
 import unittest
+from html.parser import HTMLParser
 from pathlib import Path
 
 from knowledge_portal.generators.floorplan import (
@@ -106,6 +108,76 @@ class TestFloorplanGenerator(unittest.TestCase):
             content = result_path.read_text(encoding="utf-8")
             self.assertIn("System Architecture Overview", content)
             self.assertIn("<svg", content)
+
+
+REPO = Path(__file__).resolve().parents[3]
+
+EVIL_YAML = """
+title: "'\\"><img src=x onerror=alert(1)></title><script>alert(1)</script>"
+description: "');alert(1);//</script><img src=x onerror=alert(2)>"
+layers:
+  - id: "l1'\\"><img src=x onerror=alert(3)>"
+    name: "');alert(1);//</script><svg onload=alert(4)>"
+    color: "javascript:alert(5)"
+    services:
+      - id: "s1');alert(6);//"
+        name: "'\\"><img src=x onerror=alert(7)>"
+        desc: "</script><img src=x onerror=alert(8)>"
+        status: "'\\"><img src=x onerror=alert(9)>"
+  - id: "l2"
+    name: "ok"
+    color: "red;background:url(javascript:alert(10))"
+    services:
+      - id: "s2"
+        name: "n"
+connections:
+  - from: "l1'\\"><img src=x onerror=alert(3)>"
+    to: "l2"
+"""
+
+
+class TestFloorplanHardening(unittest.TestCase):
+    def test_regenerated_output_matches_committed_view(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out = Path(tmpdir) / "floorplan.html"
+            generate_floorplan_from_yaml(REPO / "architecture.yaml", out)
+            committed = (REPO / "template" / "views" / "floorplan.html").read_text(encoding="utf-8")
+            self.assertEqual(out.read_text(encoding="utf-8"), committed)
+
+    def test_malicious_yaml_is_neutralised(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            y = tmp / "architecture.yaml"
+            y.write_text(EVIL_YAML, encoding="utf-8")
+            out = tmp / "floorplan.html"
+            generate_floorplan_from_yaml(y, out)
+            html = out.read_text(encoding="utf-8")
+            self.assertNotIn("<img", html)
+            self.assertNotIn("<svg onload", html)
+            self.assertNotIn("javascript:", html)
+            bad: list = []
+
+            class _P(HTMLParser):
+                def handle_starttag(self, tag, attrs):
+                    bad.extend((tag, k) for k, _ in attrs if k.lower().startswith("on"))
+                    bad.extend((tag, "img") for _ in [0] if tag == "img")
+
+            _P().feed(html)
+            self.assertEqual(bad, [], "on*= attribute or <img> element present")
+            scripts = re.findall(r"<script\b([^>]*)>(.*?)</script>", html, re.S | re.I)
+            self.assertEqual(len(scripts), 3)
+            for attrs, body in scripts:
+                self.assertIn("src=", attrs)
+                self.assertEqual(body.strip(), "")
+            self.assertEqual(html.count("</script>"), 3)
+            self.assertIn('lang="en"', html)
+            # invalid colours fall back to the default
+            self.assertIn('data-color="#38bdf8"', html)
+            self.assertNotIn("red;background", html)
+            # payload text survives only in escaped form
+            self.assertIn("&lt;img src=x onerror=alert(1)&gt;", html)
+            self.assertIn("&#x27;", html)
+
 
 if __name__ == "__main__":
     unittest.main()
