@@ -12,6 +12,7 @@ import urllib.parse
 from pathlib import Path
 from typing import Any
 
+from knowledge_portal.core.paths import portal_dir_for
 from knowledge_portal.indexer.fts_engine import FtsSearchEngine
 from knowledge_portal.codemode_sandbox import (
     CodeModeLimitError,
@@ -1269,7 +1270,7 @@ def handle_jsonrpc_request(engine: PortalMcpEngine, req: dict[str, Any], code_mo
     if method == "resources/read":
         uri = str(params.get("uri", ""))
         if uri == "portal://llms.txt":
-            cand = engine.data_dir.parent / "llms.txt"
+            cand = portal_dir_for(engine.data_dir) / "llms.txt"
             txt = cand.read_text(encoding="utf-8") if cand.exists() else "# llms.txt not generated yet"
             return {"jsonrpc": "2.0", "id": req_id, "result": {"contents": [{"uri": uri, "mimeType": "text/markdown", "text": txt}]}}
         if uri == "portal://health":

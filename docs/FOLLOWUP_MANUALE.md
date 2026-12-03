@@ -92,8 +92,8 @@ Fatto nella PR di refactoring (branch `refactor/phase-2`):
 
 Ancora aperto:
 
-- Separazione tra template immutabile e dati generati (oggi `scan` scrive dentro `template/data` e
-  `template/llms*.txt`; con un'installazione normale `template/` non viene nemmeno incluso nel pacchetto).
+- ~~Separazione tra template immutabile e dati generati~~ Fatto: la UI e package data (`knowledge_portal._ui`) e i dati
+  vanno in `<progetto>/.portal/` (vedi CHANGELOG).
 - Frontend, controlli residui non fatti riga per riga: `views/data-explorer.html`, l'uso di `innerHTML`
   dentro le librerie vendorizzate (Scalar, KaTeX, d3, vis-network, 3d-force-graph), `stack-diagram.html`
   e `floorplan.html`.

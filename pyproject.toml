@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61.0"]
+requires = ["setuptools>=77.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,7 +7,8 @@ name = "knowledge-portal"
 dynamic = ["version"]
 description = "Universal Interactive Software Architecture & AST Knowledge Engine"
 readme = "README.md"
-license = { text = "Apache-2.0" }
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 authors = [{ name = "Andrea Finazzi" }]
 requires-python = ">=3.10"
 dependencies = []
@@ -37,11 +38,16 @@ target-version = "py310"
 select = ["E", "F", "W"]
 ignore = ["E501"]
 
-[tool.setuptools.packages.find]
-include = ["knowledge_portal*"]
-
 [tool.setuptools.dynamic]
 version = {attr = "knowledge_portal.__version__"}
 
 [tool.setuptools.package-data]
 knowledge_portal = ["data/*.txt"]
+"knowledge_portal._ui" = [
+    "*.html", "*.ico", "*.txt",
+    "assets/**/*", "vendor/**/*", "views/**/*",
+]
+
+[tool.setuptools.exclude-package-data]
+# Generated per project into <project>/.portal/ -- never shipped.
+"knowledge_portal._ui" = ["data/*", "views/data/*", "llms.txt", "llms-full.txt"]
