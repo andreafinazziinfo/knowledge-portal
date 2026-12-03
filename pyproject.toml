@@ -45,7 +45,7 @@ version = {attr = "knowledge_portal.__version__"}
 knowledge_portal = ["data/*.txt"]
 "knowledge_portal._ui" = [
     "*.html", "*.ico", "*.txt",
-    "assets/**/*", "vendor/**/*", "views/**/*",
+    "assets/**/*", "vendor/**/*", "views/**/*", "dashboard/**/*",
 ]
 
 [tool.setuptools.exclude-package-data]
