@@ -73,7 +73,7 @@ if (r.status !== 0) { console.error('scan failed', r.stdout, r.stderr); process.
 const servers = [];
 function startServer(port, extraEnv = {}) {
   const code = `import knowledge_portal.server as s
-s.run_server("127.0.0.1", ${port}, template_dir=${JSON.stringify(tpl)}, project_dir=${JSON.stringify(proj)})`;
+s.run_server("127.0.0.1", ${port}, template_dir=${JSON.stringify(tpl)}, project_dir=${JSON.stringify(proj)}, data_dir=${JSON.stringify(path.join(tpl, "data"))})`;
   const child = spawn(PY, ['-c', code], {
     cwd: REPO,
     env: { ...process.env, PORTAL_ACCESS_LOG: '0', PORTAL_CSP: STRICT_CSP, ...extraEnv },
