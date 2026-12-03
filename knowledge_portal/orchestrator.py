@@ -17,6 +17,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, Callable
 
+from knowledge_portal.core.paths import portal_dir_for
 from knowledge_portal.core.freshness import (
     FileHashCache,
     atomic_write_text,
@@ -136,6 +137,7 @@ def run_portal_rebuild(
     project_dir: Path,
     data_dir: Path,
     *,
+    portal_dir: Path | None = None,
     template_dir: Path | None = None,
     classic: bool = False,
     use_cache: bool = True,
@@ -151,7 +153,9 @@ def run_portal_rebuild(
     project_dir = Path(project_dir).resolve()
     data_dir = Path(data_dir).resolve()
     data_dir.mkdir(parents=True, exist_ok=True)
-    portal_root = Path(template_dir).resolve() if template_dir else data_dir.parent
+    # portal_dir holds llms*.txt and the incremental cache; ``template_dir`` is a deprecated alias.
+    chosen_portal = portal_dir if portal_dir is not None else template_dir
+    portal_root = Path(chosen_portal).resolve() if chosen_portal else portal_dir_for(data_dir)
 
     clear_git_cache()
     git_sha = get_git_head_sha(project_dir, use_cache=True)

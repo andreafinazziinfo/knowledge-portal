@@ -73,15 +73,16 @@ jobs:
         run: pytest tests --ignore=tests/e2e -v --cov=knowledge_portal --cov-report=term-missing --cov-fail-under=75
       - name: Test AST Scan on Sample Project
         run: |
-          python -m knowledge_portal.cli scan sample_project --output template/data
-          test -f template/data/graph.json
-          test -f template/data/graph_viz.js
-          test -f template/data/db-schema.json
-          test -f template/data/views-manifest.json
+          python -m knowledge_portal.cli scan sample_project
+          test -f sample_project/.portal/data/graph.json
+          test -f sample_project/.portal/data/graph_viz.js
+          test -f sample_project/.portal/data/db-schema.json
+          test -f sample_project/.portal/data/views-manifest.json
+          test -f sample_project/.portal/llms.txt
       - name: Test Declarative Floorplan Generation
         run: |
-          python -m knowledge_portal.cli floorplan architecture.yaml --output template/views/floorplan.html
-          test -f template/views/floorplan.html
+          python -m knowledge_portal.cli floorplan architecture.yaml
+          test -f .portal/views/floorplan.html
       - name: Test Static Zero-Server Export
         run: |
           python -m knowledge_portal.cli export sample_project --output /tmp/static-dist
@@ -92,6 +93,10 @@ jobs:
           test -f /tmp/static-dist/views/db-lineage.html
           test -f /tmp/static-dist/views/floorplan.html
           test -f /tmp/static-dist/.nojekyll
+      - name: Working tree must stay clean (generated data is never versioned)
+        run: |
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
 
   portal-playwright-e2e:
     name: Frontend Playwright E2E & Style Gate
@@ -114,7 +119,7 @@ jobs:
           npx playwright@1.65.2 install chromium
       - name: Scan Sample Project & Run Playwright E2E
         run: |
-          python -m knowledge_portal.cli scan sample_project --output template/data
+          python -m knowledge_portal.cli scan sample_project
           PORTAL_ACCESS_LOG=0 python -m knowledge_portal.cli serve --host 127.0.0.1 --port 18999 --dir sample_project &
           SERVER_PID=$!
           trap "kill $SERVER_PID 2>/dev/null || true" EXIT
@@ -123,6 +128,57 @@ jobs:
             sleep 0.5
           done
           node tests/e2e/playwright_smoke.mjs
+
+  wheel-install-smoke:
+    name: Wheel Install Smoke (non-editable, outside the repo)
+    needs: code-quality
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Build wheel and check its content
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build --wheel --outdir "$RUNNER_TEMP/wheelhouse" .
+          WHEEL=$(ls "$RUNNER_TEMP"/wheelhouse/*.whl)
+          unzip -Z1 "$WHEEL" > "$RUNNER_TEMP/wheel-files.txt"
+          UI_FILES=$(grep -c '^knowledge_portal/_ui/' "$RUNNER_TEMP/wheel-files.txt")
+          echo "UI files in wheel: $UI_FILES"
+          test "$UI_FILES" -ge 100
+          grep -q '^knowledge_portal/_ui/dashboard.html$' "$RUNNER_TEMP/wheel-files.txt"
+          grep -q '^knowledge_portal/_ui/views/graph.html$' "$RUNNER_TEMP/wheel-files.txt"
+          if grep -E '(^|/)\.portal(/|$)|^knowledge_portal/_ui/(data|views/data)/|^knowledge_portal/_ui/llms(-full)?\.txt$' "$RUNNER_TEMP/wheel-files.txt"; then
+            echo "wheel must not contain generated data"; exit 1
+          fi
+      - name: Install in a clean venv, scan, serve and fetch
+        run: |
+          WORK="$RUNNER_TEMP/smoke"
+          mkdir -p "$WORK"
+          cp -r sample_project "$WORK/project"
+          rm -rf "$WORK/project/.portal"
+          python -m venv "$WORK/venv"
+          "$WORK/venv/bin/pip" install -q "$RUNNER_TEMP"/wheelhouse/*.whl
+          cd "$WORK"   # outside the repository: nothing can fall back to a source checkout
+          "$WORK/venv/bin/knowledge-portal" scan "$WORK/project"
+          test -f "$WORK/project/.portal/data/graph.json"
+          PORTAL_ACCESS_LOG=0 "$WORK/venv/bin/knowledge-portal" serve --port 18999 --dir "$WORK/project" &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
+          for i in $(seq 1 40); do
+            if curl -sf http://127.0.0.1:18999/api/telemetry >/dev/null; then break; fi
+            sleep 0.5
+          done
+          ASSET=$(cd "$WORK/venv/lib"/python*/site-packages/knowledge_portal/_ui && ls assets/*.js | head -1)
+          for url in /dashboard.html /views/graph.html "/$ASSET" /vendor/katex/katex.min.js /data/graph.json /api/stats /llms.txt; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:18999$url")
+            echo "$code $url"
+            test "$code" = "200"
+          done
+          # nothing may have been written into the installed package
+          test -z "$(find "$WORK"/venv/lib/python*/site-packages/knowledge_portal/_ui -name 'graph.json' -o -name 'llms.txt')"
 
   docker-build-check:
     name: Container Build Hardening Check

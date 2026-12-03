@@ -1,1 +1,0 @@
-window.GRAPH_LABELS = {};

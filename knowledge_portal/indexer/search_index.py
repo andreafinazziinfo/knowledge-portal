@@ -53,7 +53,7 @@ def generate_search_index(codebase_dir: Path, output_file: Path) -> int:
 
     # 1. Index Markdown Notes
     for md_path in codebase_dir.rglob("*.md"):
-        if any(p in str(md_path) for p in [".git", "venv", ".venv", "node_modules"]):
+        if any(p in str(md_path) for p in [".git", "venv", ".venv", "node_modules", ".portal"]):
             continue
         try:
             content = md_path.read_text(encoding="utf-8", errors="replace")
