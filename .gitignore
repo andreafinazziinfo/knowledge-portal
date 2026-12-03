@@ -28,6 +28,9 @@ env/
 .DS_Store
 Thumbs.db
 
+# Generated portal data (default data dir: <project>/.portal/)
+.portal/
+
 # Portal incremental rebuild cache (ADR-083)
 .portal-cache.json
 *.fts.sqlite
