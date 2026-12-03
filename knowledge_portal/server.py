@@ -11,6 +11,7 @@ import mimetypes
 import os
 import secrets
 import shutil
+import signal
 import sys
 import threading
 import time
@@ -21,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from knowledge_portal.core.gitsafe import safe_git_ref
+from knowledge_portal.core.ratelimit import TokenBucketLimiter, limiter_from_env, retry_after_header
 
 mimetypes.add_type("application/wasm", ".wasm")
 
@@ -39,6 +41,7 @@ MAX_FILE_BYTES = 2 * 1024 * 1024
 MAX_POST_BYTES = 64 * 1024
 MAX_SSE_CLIENTS = 16
 _SSE_SLOTS = threading.BoundedSemaphore(MAX_SSE_CLIENTS)
+_SHUTDOWN = threading.Event()  # set on SIGTERM/SIGINT; SSE loops end so the server can exit
 _SERVER_START_TIME = time.time()
 _LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 _WILDCARD_HOSTS = frozenset({"", "0.0.0.0", "::"})  # nosec B104
@@ -267,15 +270,57 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
         if os.environ.get("PORTAL_READ_ONLY", "0") == "1":
             return False, 403, "Portal is running in read-only mode"
         expected = os.environ.get("PORTAL_API_TOKEN", "")
-        if expected:
-            token = self.headers.get("X-Portal-Token", "")
-            if not token:
-                auth = self.headers.get("Authorization", "")
-                if auth.startswith("Bearer "):
-                    token = auth[7:].strip()
-            if not token or not hmac.compare_digest(token.encode("utf-8"), expected.encode("utf-8")):
-                return False, 401, "Unauthorized"
+        if expected and not self._token_matches(expected):
+            return False, 401, "Unauthorized"
         return True, 200, "OK"
+
+    def _token_matches(self, expected: str) -> bool:
+        token = self.headers.get("X-Portal-Token", "")
+        if not token:
+            auth = self.headers.get("Authorization", "")
+            if auth.startswith("Bearer "):
+                token = auth[7:].strip()
+        return bool(token) and hmac.compare_digest(token.encode("utf-8"), expected.encode("utf-8"))
+
+    def _reject_unauthenticated_read(self, path: str) -> bool:
+        """PORTAL_REQUIRE_AUTH=all: send 401 and return True when a read lacks a valid token."""
+        if _require_auth_mode() != "all" or _is_public_read(path):
+            return False
+        expected = os.environ.get("PORTAL_API_TOKEN", "")
+        if expected and self._token_matches(expected):
+            return False
+        self.send_response(401)
+        self.send_cors_headers()
+        self.send_header("WWW-Authenticate", 'Bearer realm="knowledge-portal"')
+        body = json.dumps({"ok": False, "error": "Unauthorized"}).encode("utf-8")
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        if getattr(self, "command", "") != "HEAD":
+            self.wfile.write(body)
+        return True
+
+    def _reject_rate_limited(self, path: str) -> bool:
+        """Send 429 + Retry-After and return True when the client exceeded the limit for `path`."""
+        if path not in _RATE_LIMITED_PATHS:
+            return False
+        limiter = _get_limiter()
+        if limiter is None:
+            return False
+        client = str(self.client_address[0]) if self.client_address else "-"
+        allowed, retry = limiter.acquire(client)
+        if allowed:
+            return False
+        body = json.dumps({"ok": False, "error": "Too many requests", "retry_after": retry_after_header(retry)}).encode("utf-8")
+        self.send_response(429)
+        self.send_cors_headers()
+        self.send_header("Retry-After", retry_after_header(retry))
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        if getattr(self, "command", "") != "HEAD":
+            self.wfile.write(body)
+        return True
 
     def _log_error(self, exc: BaseException) -> None:
         entry = {
@@ -372,6 +417,8 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
         if not ok:
             self.send_json({"ok": False, "error": msg}, status=code)
             return
+        if self._reject_rate_limited(urllib.parse.urlparse(self.path).path):
+            return
         ctype = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
         if ctype != "application/json":
             self.send_json({"ok": False, "error": "Content-Type must be application/json"}, status=415)
@@ -397,6 +444,13 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         query = urllib.parse.parse_qs(parsed.query)
+
+        probe = _PROBE_ROUTES.get(path)
+        if probe is not None:  # exempt from read-auth and rate limiting (Host allowlist still applies)
+            probe(self)
+            return
+        if self._reject_unauthenticated_read(path) or self._reject_rate_limited(path):
+            return
 
         if path.startswith("/api/"):
             try:
@@ -696,7 +750,8 @@ def _api_live_events(h: PortalRequestHandler, query: dict) -> None:
             h.wfile.write(b'data: {"status": "connected"}\n\n')
             h.wfile.flush()
             for _ in range(30):
-                time.sleep(2.0)
+                if _SHUTDOWN.wait(2.0):
+                    break
                 h.wfile.write(b": ping\n\n")
                 h.wfile.flush()
         except Exception:
@@ -1016,6 +1071,180 @@ _POST_ROUTES: dict[str, Callable[[PortalRequestHandler], None]] = {
 }
 
 
+# ---------------------------------------------------------------------------
+# Operations: health probes, read-auth, rate limiting, graceful shutdown.
+# ---------------------------------------------------------------------------
+_STATIC_UI_SUFFIXES = frozenset({
+    ".html", ".js", ".mjs", ".css", ".woff", ".woff2", ".ttf", ".otf", ".ico", ".png", ".jpg", ".jpeg",
+    ".gif", ".svg", ".webp", ".wasm", ".map",
+})
+_RATE_LIMITED_PATHS = frozenset({
+    "/api/rebuild", "/api/sync", "/api/codemode", "/api/slice-for-task", "/api/check-diff", "/api/handoff-pack",
+    "/api/impact", "/api/context-pack", "/api/search", "/api/mission-pack",
+})
+DEFAULT_RATE_LIMIT = "30/min"
+_LIMITER_LOCK = threading.Lock()
+_LIMITER_STATE: tuple[str, TokenBucketLimiter | None] | None = None
+_READY_CACHE: dict[str, tuple[tuple[int, int], bool]] = {}
+
+
+def _require_auth_mode() -> str:
+    """'mutations' (default) or 'all'. Unknown values fail closed to 'all'."""
+    mode = os.environ.get("PORTAL_REQUIRE_AUTH", "mutations").strip().lower() or "mutations"
+    return "mutations" if mode == "mutations" else "all"
+
+
+def _is_public_read(path: str) -> bool:
+    """Paths reachable without a token even with PORTAL_REQUIRE_AUTH=all: probes and static UI files."""
+    if path in _PROBE_ROUTES:
+        return True
+    if path.startswith("/api/") or path in ("/llms.txt", "/llms-full.txt"):
+        return False
+    if path in ("/", "/index.html"):
+        return True
+    parts = [p.lower() for p in urllib.parse.unquote(path).split("/") if p]
+    if "data" in parts[:-1]:  # generated data reveals code structure
+        return False
+    return bool(parts) and Path(parts[-1]).suffix in _STATIC_UI_SUFFIXES
+
+
+def _get_limiter() -> TokenBucketLimiter | None:
+    global _LIMITER_STATE
+    spec = os.environ.get("PORTAL_RATE_LIMIT", DEFAULT_RATE_LIMIT)
+    with _LIMITER_LOCK:
+        if _LIMITER_STATE is None or _LIMITER_STATE[0] != spec:
+            _LIMITER_STATE = (spec, limiter_from_env(spec))
+        return _LIMITER_STATE[1]
+
+
+def _probe_healthz(h: PortalRequestHandler) -> None:
+    from knowledge_portal import __version__
+
+    h.send_json({"status": "ok", "version": __version__})
+
+
+def _readiness_reasons(h: PortalRequestHandler) -> list[str]:
+    reasons: list[str] = []
+    data_dir = h.template_dir / "data"
+    if not data_dir.is_dir():
+        return ["data_dir_missing"]
+    graph = data_dir / "graph.json"
+    try:
+        st = graph.stat()
+    except OSError:
+        reasons.append("no_data")  # nothing has been generated yet (run a scan or rebuild)
+    else:
+        sig = (st.st_mtime_ns, st.st_size)
+        cached = _READY_CACHE.get(str(graph))
+        if cached is None or cached[0] != sig:
+            try:
+                loadable = isinstance(json.loads(graph.read_text(encoding="utf-8")), dict)
+            except (OSError, ValueError):
+                loadable = False
+            _READY_CACHE[str(graph)] = (sig, loadable)
+            cached = _READY_CACHE[str(graph)]
+        if not cached[1]:
+            reasons.append("data_unreadable")
+    if PortalRequestHandler._rebuild_state.get("phase") == "error":
+        reasons.append("rebuild_failed")
+    return reasons
+
+
+def _probe_readyz(h: PortalRequestHandler) -> None:
+    from knowledge_portal import __version__
+
+    reasons = _readiness_reasons(h)
+    body: dict[str, Any] = {"status": "ready" if not reasons else "not_ready", "version": __version__}
+    body["rebuilding"] = bool(PortalRequestHandler._rebuild_state.get("rebuilding"))
+    if reasons:
+        body["reasons"] = reasons
+    h.send_json(body, status=503 if reasons else 200)
+
+
+_PROBE_ROUTES: dict[str, Callable[[PortalRequestHandler], None]] = {
+    "/healthz": _probe_healthz,
+    "/readyz": _probe_readyz,
+}
+
+
+class _PortalServer(ThreadingHTTPServer):
+    """ThreadingHTTPServer that counts in-flight requests so shutdown can drain them."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._inflight = 0
+        self._inflight_cv = threading.Condition()
+
+    def process_request_thread(self, request: Any, client_address: Any) -> None:
+        with self._inflight_cv:
+            self._inflight += 1
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            with self._inflight_cv:
+                self._inflight -= 1
+                self._inflight_cv.notify_all()
+
+    def wait_idle(self, timeout: float) -> bool:
+        """Wait until no request is in flight; False if `timeout` seconds elapsed first."""
+        deadline = time.monotonic() + timeout
+        with self._inflight_cv:
+            while self._inflight > 0:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return False
+                self._inflight_cv.wait(remaining)
+        return True
+
+
+def _shutdown_timeout() -> float:
+    try:
+        return max(0.0, float(os.environ.get("PORTAL_SHUTDOWN_TIMEOUT_S", "10")))
+    except ValueError:
+        return 10.0
+
+
+def _install_signal_handlers(server: ThreadingHTTPServer) -> Callable[[], None]:
+    """Route SIGTERM/SIGINT to a graceful stop. Returns a function restoring the old handlers."""
+    if threading.current_thread() is not threading.main_thread():
+        return lambda: None
+    previous: dict[int, Any] = {}
+
+    def _handler(signum: int, _frame: Any) -> None:
+        if _SHUTDOWN.is_set():
+            os._exit(1)  # second signal: stop waiting
+        _SHUTDOWN.set()
+        print(f"\nReceived signal {signum}, shutting down gracefully...", flush=True)
+        threading.Thread(target=server.shutdown, daemon=True).start()
+
+    for name in ("SIGTERM", "SIGINT"):
+        sig = getattr(signal, name, None)
+        if sig is not None:
+            previous[sig] = signal.signal(sig, _handler)
+
+    def _restore() -> None:
+        for sig, old in previous.items():
+            signal.signal(sig, old)
+
+    return _restore
+
+
+def _graceful_stop(server: Any, timeout: float) -> None:
+    server.server_close()  # stop accepting; SSE loops already end via _SHUTDOWN
+    drained = server.wait_idle(timeout) if hasattr(server, "wait_idle") else True
+    deadline = time.monotonic() + timeout
+    while PortalRequestHandler._rebuild_lock.locked() and time.monotonic() < deadline:
+        time.sleep(0.1)  # let a running rebuild finish writing its data files
+    try:
+        from knowledge_portal.codemode_sandbox import shutdown_pool
+
+        shutdown_pool()
+    except Exception:  # noqa: BLE001 - best effort during exit
+        pass
+    if not drained:
+        print("Shutdown timeout reached; abandoning in-flight requests.", flush=True)
+
+
 def run_server(host: str = "127.0.0.1", port: int = 8000, template_dir: str | None = None, project_dir: str | None = None) -> None:
     global _SERVER_START_TIME
     PortalRequestHandler.template_dir = Path(template_dir) if template_dir else get_template_dir()
@@ -1027,18 +1256,34 @@ def run_server(host: str = "127.0.0.1", port: int = 8000, template_dir: str | No
     if generated:
         os.environ["PORTAL_API_TOKEN"] = generated
     _sample_cpu_pct()
-    server = ThreadingHTTPServer((host, port), PortalRequestHandler)
+    if _require_auth_mode() == "all" and not os.environ.get("PORTAL_API_TOKEN"):
+        generated = generated or secrets.token_urlsafe(32)
+        os.environ["PORTAL_API_TOKEN"] = generated
+    _SHUTDOWN.clear()
+    server = _PortalServer((host, port), PortalRequestHandler)
     print(f"Knowledge Portal running on http://{host}:{port}/dashboard.html", flush=True)
     if generated:
         print(
-            "Binding to a non-loopback address: mutating requests require an API token.\n"
+            "API token required for mutating requests"
+            + (" and all reads (PORTAL_REQUIRE_AUTH=all)" if _require_auth_mode() == "all" else "")
+            + ".\n"
             f"  Token (shown once): {generated}\n"
             "  Send it as 'X-Portal-Token: <token>' or 'Authorization: Bearer <token>'. "
             "Set PORTAL_API_TOKEN to choose your own or PORTAL_READ_ONLY=1 to disable mutations.",
             flush=True,
         )
+    if not _is_loopback_host(host) and _require_auth_mode() != "all":
+        print(
+            "WARNING: bound to a non-loopback address with read access open: anyone who can reach this port can "
+            "read the generated code-structure data. Set PORTAL_REQUIRE_AUTH=all (and PORTAL_API_TOKEN) to require "
+            "a token for every request except /healthz, /readyz and static UI files.",
+            file=sys.stderr,
+            flush=True,
+        )
+    restore = _install_signal_handlers(server)
     try:
         server.serve_forever()
-    except KeyboardInterrupt:
-        print("\nStopping server...")
-        server.server_close()
+    finally:
+        restore()
+        print("Stopping server...", flush=True)
+        _graceful_stop(server, _shutdown_timeout())
