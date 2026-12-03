@@ -54,7 +54,10 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install Package
-        run: pip install -e .[test]
+        run: |
+          # Runner images can ship outdated pip/setuptools; pip-audit audits the whole environment.
+          python -m pip install --upgrade pip setuptools
+          pip install -e .[test]
       - name: Dependency Vulnerability Audit (pip-audit)
         run: |
           pip install pip-audit
