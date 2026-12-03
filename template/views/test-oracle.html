@@ -100,6 +100,7 @@
       if (js.length) parts.push('npx vitest run ' + js.join(' '));
       return parts.join(' && ');
     }
+    function selectTestsJson(j) { try { const a = JSON.parse(j); if (Array.isArray(a)) selectTests(a.map(String)); } catch (_) {} }
     function selectTests(testPaths) {
       lastCmd = buildCmd(testPaths);
       const wrap = document.getElementById('to-cmd-wrap');
@@ -175,7 +176,7 @@
             const stroke = it.ratio > 0.45 ? '#ef4444' : (it.ratio > 0.15 ? '#f59e0b' : '#10b981');
             const pct = Math.round(it.ratio * 100);
             const rw = Math.max(10, Math.min(w - 4, W - curX - 2));
-            svg += `<g style="cursor:pointer;" onclick="filterByDomain('${esc(it.name)}')">`;
+            svg += `<g style="cursor:pointer;" data-pcall="filterByDomain" data-parg="${esc(it.name)}">`;
             svg += `<title>${esc(it.name)}: ${it.covered} covered, ${it.blind} blind spots (${pct}% blind)</title>`;
             svg += `<rect x="${curX.toFixed(1)}" y="${curY.toFixed(1)}" width="${rw.toFixed(1)}" height="${(rowH - 4).toFixed(1)}" rx="5" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>`;
             if (rw > 68) {
@@ -226,13 +227,13 @@
         const rows = entries.slice(0, 100).map(([src, tests]) => {
           const tlist = (tests || []).slice(0, 5);
           const badges = tlist.map(t =>
-            `<div style="margin-bottom:4px;"><span class="tier t-${esc(t.tier || 'fast')}">${esc(t.tier || 'fast')}</span> <span class="link" onclick="openInReader('${esc(t.test)}')">${esc(t.test)}</span> <span class="pill">${esc(t.confidence || '')}</span></div>`
+            `<div style="margin-bottom:4px;"><span class="tier t-${esc(t.tier || 'fast')}">${esc(t.tier || 'fast')}</span> <span class="link" data-pcall="openInReader" data-parg="${esc(t.test)}">${esc(t.test)}</span> <span class="pill">${esc(t.confidence || '')}</span></div>`
           ).join('');
           const cmd = buildCmd(tlist.map(t => t.test));
           return `<tr>
-            <td><span class="link" onclick="openInReader('${esc(src)}')">${esc(src)}</span></td>
+            <td><span class="link" data-pcall="openInReader" data-parg="${esc(src)}">${esc(src)}</span></td>
             <td>${badges}</td>
-            <td><button class="btn" style="padding:4px 9px;font-size:11px;" onclick='selectTests(${JSON.stringify(tlist.map(t => t.test))})'>Select Cmd</button></td>
+            <td><button class="btn" style="padding:4px 9px;font-size:11px;" data-pcall="selectTestsJson" data-parg="${esc(JSON.stringify(tlist.map(t => t.test)))}">Select Cmd</button></td>
           </tr>`;
         }).join('');
         wrap.innerHTML = `<table><thead><tr><th>Source File</th><th>Pertinent Tests (Fastest First)</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>`;
@@ -250,8 +251,8 @@
           const tlist = (tests || []).slice(0, 6);
           return `<tr>
             <td><code style="color:#f59e0b;">${esc(sym)}</code></td>
-            <td>${tlist.map(t => `<span class="pill"><span class="link" onclick="openInReader('${esc(t)}')">${esc(t)}</span></span>`).join('')}</td>
-            <td><button class="btn" style="padding:4px 9px;font-size:11px;" onclick='selectTests(${JSON.stringify(tlist)})'>Select Cmd</button></td>
+            <td>${tlist.map(t => `<span class="pill"><span class="link" data-pcall="openInReader" data-parg="${esc(t)}">${esc(t)}</span></span>`).join('')}</td>
+            <td><button class="btn" style="padding:4px 9px;font-size:11px;" data-pcall="selectTestsJson" data-parg="${esc(JSON.stringify(tlist))}">Select Cmd</button></td>
           </tr>`;
         }).join('');
         wrap.innerHTML = `<table><thead><tr><th>Symbol</th><th>Covering Tests</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>`;
@@ -263,7 +264,7 @@
           return;
         }
         const rows = spots.slice(0, 100).map(b => `<tr>
-          <td><span class="link" onclick="openInReader('${esc(b.path)}')">${esc(b.path)}</span></td>
+          <td><span class="link" data-pcall="openInReader" data-parg="${esc(b.path)}">${esc(b.path)}</span></td>
           <td>${esc(b.loc || 0)}</td>
           <td><span class="badge-blind">${esc(b.reason || 'untested')}</span></td>
         </tr>`).join('');

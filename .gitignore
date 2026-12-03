@@ -42,3 +42,7 @@ Thumbs.db
 
 # Private sanitization keyword list (never commit; see knowledge_portal/sanitize.py)
 .sanitize-keywords
+
+# Node tooling for E2E tests
+node_modules/
+package-lock.json

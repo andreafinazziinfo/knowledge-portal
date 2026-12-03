@@ -247,7 +247,7 @@ All outputs are formatted for direct copy-paste into any AI coding agent.</pre>
     }
 
     document.getElementById('preset-list').innerHTML = PRESETS.map(p => `
-      <button class="preset" type="button" data-pid="${p.id}">
+      <button class="preset" type="button" data-pid="${esc(p.id)}">
         <div class="preset-t">${esc(p.title)}</div>
         <div class="preset-d">${esc(p.desc)}</div>
       </button>

@@ -47,6 +47,7 @@
 <div id="legend"><h3>Architecture Layers</h3><div id="legend-list"></div></div>
 <div id="3d-canvas"></div>
 <script>
+  function PE_(s) { return String(s ?? '').replace(/[&<>"'`]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','`':'&#96;'}[m])); }
   const LAYERS = [
     { id: 4, name: 'Presentation / UI', z: 260, color: '#38bdf8', match: /frontend|vue|\.tsx?$|\.jsx?$|store|component|view|ui|dashboard/i },
     { id: 3, name: 'API / Gateway / WS', z: 130, color: '#a855f7', match: /api|router|route|ws|websocket|endpoint|gateway|server/i },
@@ -197,13 +198,13 @@
 
     const btnWrap = document.getElementById('layer-btns');
     btnWrap.innerHTML = `<button class="btn active" data-lid="ALL" onclick="filterLayer('ALL')">All 5 Planes</button>` +
-      LAYERS.map(l => `<button class="btn" data-lid="${l.id}" onclick="filterLayer(${l.id})">${l.name.split('/')[0].trim()}</button>`).join('') +
+      LAYERS.map(l => `<button class="btn" data-lid="${l.id}" onclick="filterLayer(${l.id})">${PE_(l.name.split('/')[0].trim())}</button>`).join('') +
       `<button class="btn active" id="btn-perf" onclick="toggleFastMode()">60 FPS (${fastLinks.length})</button>`;
 
     document.getElementById('legend-list').innerHTML = LAYERS.map(l => `
       <div class="legend-item" onclick="filterLayer(${l.id})">
         <div class="legend-dot" style="background:${l.color};"></div>
-        <div class="legend-label">${l.name}</div>
+        <div class="legend-label">${PE_(l.name)}</div>
         <div class="legend-count">${layerCounts.get(l.id) || 0}</div>
       </div>
     `).join('');

@@ -95,6 +95,7 @@
 </div>
 
 <script>
+  function PE_(s) { return String(s ?? '').replace(/[&<>"'`]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','`':'&#96;'}[m])); }
   const COMMUNITY_COLORS = [
     "#4E79A7", "#F28E2B", "#E15759", "#76B7B2", "#59A14F", 
     "#EDC948", "#B07AA1", "#FF9DA7", "#9C755F", "#BAB0AC",
@@ -128,7 +129,7 @@
       const name = labelsMap[cid] || `Community ${cid}`;
       const item = document.createElement('div');
       item.className = 'legend-item';
-      item.innerHTML = `<div class="legend-dot" style="background:${color};"></div><div class="legend-label">${name}</div>`;
+      item.innerHTML = `<div class="legend-dot" style="background:${color};"></div><div class="legend-label">${PE_(name)}</div>`;
       item.onclick = () => focusCommunity(cid);
       legendList.appendChild(item);
     });

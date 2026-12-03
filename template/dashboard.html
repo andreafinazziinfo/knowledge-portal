@@ -961,6 +961,7 @@
   </style>
 
     <script src="assets/marked.min.js"></script>
+  <script src="assets/purify.min.js"></script>
   <script src="vendor/mermaid.min.js"></script>
   <link rel="stylesheet" href="views/portal-theme.css?v=fp3">
   <script defer src="views/portal-ui.js?v=fp3"></script>
@@ -1719,8 +1720,12 @@
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#039;");
+        .replace(/'/g, "&#039;")
+        .replace(/`/g, "&#096;");
     }
+    const escHtml = esc;
+    const escAttr = esc;
+    window.PortalEsc = window.PortalEsc || { html: esc, attr: esc };
 
     // Purge legacy un-namespaced storage keys to prevent cross-project contamination
     try {
@@ -2059,7 +2064,7 @@
         mermaid.initialize({
           startOnLoad: false,
           theme: 'dark',
-          securityLevel: 'loose',
+          securityLevel: 'strict',
           themeVariables: {
             darkMode: true,
             background: '#090d16',
@@ -2108,12 +2113,13 @@
       const viewer = document.getElementById('reader-body');
       const editor = document.getElementById('editor-textarea');
       if (viewer) {
-        if (typeof marked !== 'undefined') {
+        if (typeof marked !== 'undefined' && typeof DOMPurify !== 'undefined') {
           // Process wiki-links [[target]] before rendering
           let processed = content.replace(/\[\[([^\]]+)\]\]/g, (m, target) => {
-            return `<a href="#" class="wiki-link" data-target="${target}" onclick="loadFileByName('${target.replace(/'/g, "\\'")}'); return false;">${target}</a>`;
+            return `<a href="#" class="wiki-link" data-target="${escAttr(target)}">${escHtml(target)}</a>`;
           });
-          viewer.innerHTML = marked.parse(processed);
+          // Untrusted Markdown: always sanitise before touching the DOM
+          viewer.innerHTML = DOMPurify.sanitize(marked.parse(processed), { ADD_ATTR: ['data-target', 'target'] });
           await renderMermaidDiagrams(viewer);
           buildTableOfContents(viewer);
           attachCopyCodeButtons(viewer);
@@ -2230,6 +2236,14 @@
       if (e.key === 'Escape') closeMermaidLightbox();
     });
 
+    // Delegated handler for [[wiki-links]] (no inline onclick: target is untrusted)
+    document.addEventListener('click', (e) => {
+      const el = e.target && e.target.closest ? e.target.closest('#reader-body a.wiki-link[data-target]') : null;
+      if (!el) return;
+      e.preventDefault();
+      loadFileByName(el.dataset.target);
+    });
+
     function loadFileByName(name) {
       // Search for file by name in the tree data
       const meta = window.GRAPH_META;
@@ -2297,6 +2311,20 @@
       }
     }
 
+    // Escape first, then wrap case-insensitive matches of the (literal) query in <mark>
+    function highlightMatch(text, query) {
+      const src = String(text == null ? '' : text);
+      const q = String(query || '').toLowerCase();
+      if (!q) return esc(src);
+      const low = src.toLowerCase();
+      let out = '', i = 0, j;
+      while (q && (j = low.indexOf(q, i)) !== -1) {
+        out += esc(src.slice(i, j)) + '<mark>' + esc(src.slice(j, j + q.length)) + '</mark>';
+        i = j + q.length;
+      }
+      return out + esc(src.slice(i));
+    }
+
     function searchLocalData(query) {
       const meta = window.GRAPH_META;
       if (!meta || !meta.tree_sample) return;
@@ -2325,7 +2353,7 @@
         item.style.transition = 'background 0.15s ease';
 
         const name = r.name || (r.path ? r.path.split('/').pop() : 'Risultato');
-        const highlighted = name.replace(new RegExp(`(${query.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\$&')})`, 'gi'), '<mark>$1</mark>');
+        const highlighted = highlightMatch(name, query);
         
         const badgeHtml = r.badge ? `<span style="font-size:10px; font-weight:600; padding:2px 6px; border-radius:4px; background:rgba(255, 255, 255, 0.22); color:#ececec; border:1px solid rgba(255, 255, 255, 0.22); flex-shrink:0;">${esc(r.badge)}</span>` : '';
         const subtitleHtml = r.subtitle ? `<div style="font-size:11px; color:var(--text-muted); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(r.subtitle)}</div>` : '';
@@ -3007,6 +3035,13 @@
     // ── Dev-Console Runner ──
     let consoleEventSource = null;
     
+    document.addEventListener('click', (e) => {
+      const a = e.target && e.target.closest ? e.target.closest('a.console-src-link') : null;
+      if (!a) return;
+      e.preventDefault();
+      openInEditorFromConsole(a.dataset.path, parseInt(a.dataset.line, 10) || 1);
+    });
+
     function clearConsole() {
       document.getElementById('console-terminal').innerHTML = '<span style="color:#666;">Console cleared.</span>\n';
     }
@@ -3017,15 +3052,15 @@
       }
       
       const term = document.getElementById('console-terminal');
-      term.innerHTML = `<span style="color:#ececec; font-weight:bold;">> Launching ${cmdId}...</span>\n`;
+      term.innerHTML = `<span style="color:#ececec; font-weight:bold;">> Launching ${esc(cmdId)}...</span>\n`;
       
-      consoleEventSource = new EventSource(`${API_BASE}/api/console/run?cmd=${cmdId}`);
+      consoleEventSource = new EventSource(`${API_BASE}/api/console/run?cmd=${encodeURIComponent(cmdId)}`);
       
       consoleEventSource.onmessage = (event) => {
         const line = event.data;
         
         if (line.startsWith('[PROCESS_COMPLETED_WITH_EXIT_CODE:')) {
-          const code = line.split(':')[1].replace(']', '');
+          const code = String(line.split(':')[1] || '').replace(']', '').replace(/[^0-9-]/g, '');
           const color = code === '0' ? '#ececec' : '#ef4444';
           term.innerHTML += `\n<span style="color:${color}; font-weight:bold;">> Process completed with exit code: ${code}</span>\n`;
           consoleEventSource.close();
@@ -3039,13 +3074,13 @@
         const relPathRegex = /((?:backend|frontend|docs)[a-zA-Z0-9_\-\/\\.]+\.py):(\d+)/g;
         formattedLine = formattedLine.replace(relPathRegex, (match, path, lineNum) => {
           const normalizedPath = path.replace(/\\/g, '/');
-          return `<a href="#" onclick="openInEditorFromConsole('${normalizedPath}', ${lineNum}); return false;" style="color:#ececec; text-decoration:underline;">${match}</a>`;
+          return `<a href="#" class="console-src-link" data-path="${esc(normalizedPath)}" data-line="${esc(lineNum)}" style="color:#ececec; text-decoration:underline;">${match}</a>`;
         });
         
         const fileLineRegex = /File &quot;([^&]+)&quot;, line (\d+)/g;
         formattedLine = formattedLine.replace(fileLineRegex, (match, path, lineNum) => {
           const normalizedPath = path.replace(/\\/g, '/');
-          return `File &quot;<a href="#" onclick="openInEditorFromConsole('${normalizedPath}', ${lineNum}); return false;" style="color:#ececec; text-decoration:underline;">${path}</a>&quot;, line ${lineNum}`;
+          return `File &quot;<a href="#" class="console-src-link" data-path="${esc(normalizedPath)}" data-line="${esc(lineNum)}" style="color:#ececec; text-decoration:underline;">${path}</a>&quot;, line ${lineNum}`;
         });
         
         term.innerHTML += formattedLine + '\n';
@@ -3339,12 +3374,12 @@
           }
         };
         div.innerHTML = `
-          <span style="font-size:1.2rem;">${item.icon}</span>
+          <span style="font-size:1.2rem;">${esc(item.icon)}</span>
           <div style="flex:1;min-width:0;">
-            <div style="font-weight:600; color:#e6edf3; font-size:0.92rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${item.title}</div>
-            <div style="font-size:0.78rem; color:#8b949e; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${item.desc}</div>
+            <div style="font-weight:600; color:#e6edf3; font-size:0.92rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(item.title)}</div>
+            <div style="font-size:0.78rem; color:#8b949e; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(item.desc)}</div>
           </div>
-          <span style="font-size:0.72rem; color:#38bdf8; font-family:monospace; flex-shrink:0;">${item.kind ? item.kind.toUpperCase() : item.id}</span>
+          <span style="font-size:0.72rem; color:#38bdf8; font-family:monospace; flex-shrink:0;">${esc(item.kind ? item.kind.toUpperCase() : item.id)}</span>
         `;
         container.appendChild(div);
       });
@@ -3555,6 +3590,8 @@
     }
 
     window.addEventListener('message', (e) => {
+      // Only accept messages from same-origin portal views (iframes)
+      if (e.origin !== window.location.origin) return;
       if (e.data && e.data.action === 'switchTab' && e.data.tab) {
         switchTab(e.data.tab);
       }
