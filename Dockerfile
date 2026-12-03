@@ -1,6 +1,6 @@
 # Multi-Arch Lightweight Knowledge Portal Container
 # TODO: pin by digest (python:3.11-alpine@sha256:<multi-arch index digest>); Dependabot's docker
-# ecosystem will then keep it current. See docs in SECURITY.md / release checklist.
+# ecosystem will then keep it current. See docs/FOLLOWUP_MANUALE.md.
 FROM python:3.11-alpine
 
 WORKDIR /app
