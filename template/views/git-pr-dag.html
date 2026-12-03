@@ -233,7 +233,7 @@
       const mo = d.merge_order || [];
       document.getElementById('merge-cnt').textContent = `${mo.length} steps`;
       document.getElementById('merge-list').innerHTML = mo.length
-        ? mo.map(m => `<div class="merge-item"><strong>${m.step}. #${m.pr_number}</strong> ${esc(m.title)}<div style="font-size:11px;color:var(--text-muted,#8b8b8b);margin-top:3px;"><code>${esc(m.head)}</code> → <code>${esc(m.base)}</code> · CI: <strong style="color:${ciColor(m.ci_status)};">${esc(m.ci_status)}</strong></div></div>`).join('')
+        ? mo.map(m => `<div class="merge-item"><strong>${esc(m.step)}. #${esc(m.pr_number)}</strong> ${esc(m.title)}<div style="font-size:11px;color:var(--text-muted,#8b8b8b);margin-top:3px;"><code>${esc(m.head)}</code> → <code>${esc(m.base)}</code> · CI: <strong style="color:${ciColor(m.ci_status)};">${esc(m.ci_status)}</strong></div></div>`).join('')
         : '<div style="font-size:12px;color:var(--text-muted,#8b8b8b);">No open stacked PRs (offline or zero open PRs). Local branches are shown in the DAG.</div>';
 
       const wfs = d.workflows || [];

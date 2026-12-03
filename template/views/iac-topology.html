@@ -103,13 +103,13 @@
       const mis = d.misconfigs || [];
       document.getElementById('cnt-mis').textContent = mis.length;
       document.getElementById('list-mis').innerHTML = mis.length
-        ? mis.map(m => `<div class="row" onclick="openInReader('${esc(m.file)}')"><span class="pill p-${esc(m.severity)}">${esc(m.severity)}</span><strong>[${esc(m.rule)}]</strong> <code>${esc(m.file)}:${m.line}</code> — ${esc(m.detail)}</div>`).join('')
+        ? mis.map(m => `<div class="row" data-pcall="openInReader" data-parg="${esc(m.file)}"><span class="pill p-${esc(m.severity)}">${esc(m.severity)}</span><strong>[${esc(m.rule)}]</strong> <code>${esc(m.file)}:${m.line}</code> — ${esc(m.detail)}</div>`).join('')
         : '<div style="color:#737373;font-size:12px;">Zero IaC / Docker / CI misconfigurations detected!</div>';
 
       const invRows = []
-        .concat((d.compose_services || []).map(c => `<div class="row" onclick="openInReader('${esc(c.file)}')"><strong>[COMPOSE]</strong> <code>${esc(c.name)}</code> (${esc(c.image)}) ${(c.ports || []).length ? `· ports: <code>${esc(c.ports.join(', '))}</code>` : ''}</div>`))
-        .concat((d.dockerfiles || []).map(df => `<div class="row" onclick="openInReader('${esc(df.file)}')"><strong>[DOCKER]</strong> <code>${esc(df.file)}</code> · non-root: ${df.non_root ? '✅' : '❌'} · multi-stage: ${df.multi_stage ? '✅' : '—'}</div>`))
-        .concat((d.ci_workflows || []).map(w => `<div class="row" onclick="openInReader('${esc(w.file)}')"><strong>[CI]</strong> <code>${esc(w.name)}</code> (${w.actions_count} actions, ${w.unpinned_actions} unpinned)</div>`));
+        .concat((d.compose_services || []).map(c => `<div class="row" data-pcall="openInReader" data-parg="${esc(c.file)}"><strong>[COMPOSE]</strong> <code>${esc(c.name)}</code> (${esc(c.image)}) ${(c.ports || []).length ? `· ports: <code>${esc(c.ports.join(', '))}</code>` : ''}</div>`))
+        .concat((d.dockerfiles || []).map(df => `<div class="row" data-pcall="openInReader" data-parg="${esc(df.file)}"><strong>[DOCKER]</strong> <code>${esc(df.file)}</code> · non-root: ${df.non_root ? '✅' : '❌'} · multi-stage: ${df.multi_stage ? '✅' : '—'}</div>`))
+        .concat((d.ci_workflows || []).map(w => `<div class="row" data-pcall="openInReader" data-parg="${esc(w.file)}"><strong>[CI]</strong> <code>${esc(w.name)}</code> (${w.actions_count} actions, ${w.unpinned_actions} unpinned)</div>`));
       document.getElementById('list-inv').innerHTML = invRows.length ? invRows.join('') : '<div style="color:#737373;font-size:12px;">No IaC files detected.</div>';
     })();
   </script>

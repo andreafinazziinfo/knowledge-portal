@@ -79,6 +79,7 @@
   <script src="portal-ui.js?v=fp4"></script>
   <script src="live-reload.js"></script>
   <script>
+  function PE_(s) { return String(s ?? '').replace(/[&<>"'`]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','`':'&#96;'}[m])); }
   (async function () {
     let data = null;
     for (const url of ['/api/arch-diff', '../data/arch-diff.json']) {
@@ -102,7 +103,7 @@
       { lbl: 'Δ Cycles', val: fmtDelta(s.cycle_delta || 0), col: (s.cycle_delta || 0) <= 0 ? '#34d399' : '#ef4444' },
     ];
     document.getElementById('ad-kpis').innerHTML = kpis.map(k =>
-      `<div class="ad-kpi"><div class="ad-val" style="${k.col ? 'color:' + k.col : ''}">${k.val}</div><div class="ad-lbl">${k.lbl}</div></div>`
+      `<div class="ad-kpi"><div class="ad-val" style="${k.col ? 'color:' + k.col : ''}">${PE_(k.val)}</div><div class="ad-lbl">${PE_(k.lbl)}</div></div>`
     ).join('');
 
     const hist = data.history || [];
@@ -132,10 +133,10 @@
     document.getElementById('cnt-re').textContent = re.length;
 
     const noPrevMsg = data.has_previous_snapshot ? 'No changes detected.' : 'Baseline snapshot recorded — run a second scan to see module/edge diffs.';
-    document.getElementById('list-am').innerHTML = am.length ? am.map(m => `<div class="ad-item ad-add" onclick="__adOpen('${m.replace(/'/g,"\\'")}')">+ ${m}</div>`).join('') : `<div class="ad-empty">${noPrevMsg}</div>`;
-    document.getElementById('list-rm').innerHTML = rm.length ? rm.map(m => `<div class="ad-item ad-rem">- ${m}</div>`).join('') : `<div class="ad-empty">${noPrevMsg}</div>`;
-    document.getElementById('list-ae').innerHTML = ae.length ? ae.map(e => `<div class="ad-item ad-add" onclick="__adOpen('${e.source.replace(/'/g,"\\'")}')">+ ${e.source} → ${e.target}</div>`).join('') : `<div class="ad-empty">${noPrevMsg}</div>`;
-    document.getElementById('list-re').innerHTML = re.length ? re.map(e => `<div class="ad-item ad-rem">- ${e.source} → ${e.target}</div>`).join('') : `<div class="ad-empty">${noPrevMsg}</div>`;
+    document.getElementById('list-am').innerHTML = am.length ? am.map(m => `<div class="ad-item ad-add" data-pcall="__adOpen" data-parg="${PE_(m)}">+ ${PE_(m)}</div>`).join('') : `<div class="ad-empty">${noPrevMsg}</div>`;
+    document.getElementById('list-rm').innerHTML = rm.length ? rm.map(m => `<div class="ad-item ad-rem">- ${PE_(m)}</div>`).join('') : `<div class="ad-empty">${noPrevMsg}</div>`;
+    document.getElementById('list-ae').innerHTML = ae.length ? ae.map(e => `<div class="ad-item ad-add" data-pcall="__adOpen" data-parg="${PE_(e.source)}">+ ${PE_(e.source)} → ${PE_(e.target)}</div>`).join('') : `<div class="ad-empty">${noPrevMsg}</div>`;
+    document.getElementById('list-re').innerHTML = re.length ? re.map(e => `<div class="ad-item ad-rem">- ${PE_(e.source)} → ${PE_(e.target)}</div>`).join('') : `<div class="ad-empty">${noPrevMsg}</div>`;
 
     window.runGitRefDiff = async function () {
       const ref = (document.getElementById('git-ref-inp').value || 'main').trim();
@@ -153,10 +154,10 @@
         const ts = d.impacted_tests || [];
         document.getElementById('gr-cnt').textContent = `${d.changed_files_count || 0} changed · ${st.length} stale docs · ${ts.length} tests`;
         document.getElementById('gr-changed').innerHTML = ch.length
-          ? ch.map(f => `<div class="ad-item ad-add" onclick="__adOpen('${f.replace(/'/g,"\\'")}')">Δ ${f}</div>`).join('')
+          ? ch.map(f => `<div class="ad-item ad-add" data-pcall="__adOpen" data-parg="${PE_(f)}">Δ ${PE_(f)}</div>`).join('')
           : '<div class="ad-empty">No code changes between base ref and HEAD.</div>';
-        const rightRows = st.map(s => `<div class="ad-item ad-rem" onclick="__adOpen('${s.doc.replace(/'/g,"\\'")}')">📝 Stale Doc: <strong>${s.doc}</strong> (cites ${s.referenced_changed_files.join(', ')})</div>`)
-          .concat(ts.map(t => `<div class="ad-item" onclick="__adOpen('${t.replace(/'/g,"\\'")}')">🧪 Impacted Test: <code>${t}</code></div>`));
+        const rightRows = st.map(s => `<div class="ad-item ad-rem" data-pcall="__adOpen" data-parg="${PE_(s.doc)}">📝 Stale Doc: <strong>${PE_(s.doc)}</strong> (cites ${PE_(s.referenced_changed_files.join(', '))})</div>`)
+          .concat(ts.map(t => `<div class="ad-item" data-pcall="__adOpen" data-parg="${PE_(t)}">🧪 Impacted Test: <code>${PE_(t)}</code></div>`));
         document.getElementById('gr-stale').innerHTML = rightRows.length ? rightRows.join('') : '<div class="ad-empty">✅ Zero stale docs detected for this diff.</div>';
       } catch (_) {
         document.getElementById('gr-changed').innerHTML = '<div class="ad-empty">Git-Ref Diff requires live portal server (/api/pr-context).</div>';

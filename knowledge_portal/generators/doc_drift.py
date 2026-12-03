@@ -15,16 +15,19 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from knowledge_portal.core.gitsafe import safe_git_ref
+
 _IGNORE_DIRS = frozenset({".git", "node_modules", "dist", "build", ".venv", "venv", "__pycache__", "frozen"})
 
 
 def _git_changed_files(project_dir: Path, base: str = "main") -> list[str]:
+    base = safe_git_ref(base, "main")
     if not (project_dir / ".git").exists():
         return []
     for ref_arg in (f"{base}...HEAD", f"{base}..HEAD", "HEAD~1..HEAD"):
         try:
             proc = subprocess.run(  # nosec B603 B607
-                ["git", "-C", str(project_dir), "diff", "--name-only", ref_arg],
+                ["git", "-C", str(project_dir), "diff", "--name-only", "--end-of-options", ref_arg],
                 capture_output=True,
                 text=True,
                 timeout=8,
@@ -44,6 +47,7 @@ def detect_doc_drift(
 ) -> dict[str, Any]:
     """Identify documentation files that reference changed code modules without being updated."""
     project_dir = Path(project_dir).resolve()
+    base = safe_git_ref(base, "main")
     changed = list(changed_files) if changed_files is not None else _git_changed_files(project_dir, base=base)
     changed_set = {c.replace("\\", "/") for c in changed if "frozen/" not in c.lower()}
     code_changed = [c for c in changed_set if not c.lower().endswith((".md", ".txt", ".json", ".lock"))]

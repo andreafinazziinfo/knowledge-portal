@@ -154,8 +154,8 @@
       if (kindFilter === 'all' || kindFilter === 'pubsub') {
         const rows = (DATA.pubsub_channels || []).filter(match).map(c => `<tr>
           <td><code>${esc(c.channel)}</code> ${c.pattern ? '<span class="pill">pattern</span>' : ''}</td>
-          <td>${(c.publishers || []).map(p => `<span class="link" onclick="openInReader('${esc(p.file)}')">${esc(p.function)}</span>`).join(', ') || '—'}</td>
-          <td>${(c.subscribers || []).map(p => `<span class="link" onclick="openInReader('${esc(p.file)}')">${esc(p.function)}</span>`).join(', ') || '—'}</td>
+          <td>${(c.publishers || []).map(p => `<span class="link" data-pcall="openInReader" data-parg="${esc(p.file)}">${esc(p.function)}</span>`).join(', ') || '—'}</td>
+          <td>${(c.subscribers || []).map(p => `<span class="link" data-pcall="openInReader" data-parg="${esc(p.file)}">${esc(p.function)}</span>`).join(', ') || '—'}</td>
         </tr>`).join('');
         panels.push(`<div class="panel"><h2>📡 Redis Pub/Sub Channels</h2><table><thead><tr><th>Channel</th><th>Publishers</th><th>Subscribers</th></tr></thead><tbody>${rows || '<tr><td colspan="3" class="empty">None</td></tr>'}</tbody></table></div>`);
       }
@@ -164,7 +164,7 @@
         const streams = [...(DATA.ws_streams || []), ...(DATA.sse_streams || [])].filter(match);
         const rows = streams.map(st => `<tr>
           <td><span class="pill ${st.protocol === 'sse' ? 'b-sse' : 'b-ws'}">${esc((st.protocol || 'ws').toUpperCase())}</span> <code>${esc(st.path)}</code></td>
-          <td><span class="link" onclick="openInReader('${esc(st.file)}')">${esc(st.handler)}</span></td>
+          <td><span class="link" data-pcall="openInReader" data-parg="${esc(st.file)}">${esc(st.handler)}</span></td>
           <td>${(st.consumers || []).map(c => `<span class="pill">${esc(c.file.split('/').pop())}</span>`).join('') || '—'}</td>
         </tr>`).join('');
         panels.push(`<div class="panel"><h2>🔌 WebSocket &amp; SSE Streams</h2><table><thead><tr><th>Endpoint</th><th>Handler</th><th>Frontend Consumers</th></tr></thead><tbody>${rows || '<tr><td colspan="3" class="empty">None</td></tr>'}</tbody></table></div>`);
@@ -182,7 +182,7 @@
 
       if (kindFilter === 'all' || kindFilter === 'celery') {
         const rows = (DATA.celery_tasks || []).filter(match).slice(0, 40).map(t => `<tr>
-          <td><span class="link" onclick="openInReader('${esc(t.file)}')">${esc(t.function || t.name)}</span></td>
+          <td><span class="link" data-pcall="openInReader" data-parg="${esc(t.file)}">${esc(t.function || t.name)}</span></td>
           <td><span class="pill">${esc(t.queue || 'default')}</span></td>
           <td>${esc(t.max_retries ?? '—')} / ${esc(t.soft_time_limit ?? '—')}s</td>
           <td>${(t.producers || []).length}</td>

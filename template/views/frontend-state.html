@@ -183,7 +183,7 @@
           <div class="card-top">
             <div>
               <div style="font-size:14px;font-weight:700;">${esc(st.name)} <span class="pill">${esc(st.framework || 'store')}</span></div>
-              <div style="font-size:11px;margin-top:2px;"><span class="link" onclick="openInReader('${esc(st.file)}')">${esc(st.file)}</span></div>
+              <div style="font-size:11px;margin-top:2px;"><span class="link" data-pcall="openInReader" data-parg="${esc(st.file)}">${esc(st.file)}</span></div>
             </div>
             <span class="${isGod ? 'badge-god' : 'badge-ok'}">${isGod ? 'GOD-STORE' : 'HEALTHY'}</span>
           </div>

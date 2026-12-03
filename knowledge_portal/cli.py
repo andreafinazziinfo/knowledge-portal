@@ -31,7 +31,7 @@ def main():
 
     # Command: serve
     serve_p = subparsers.add_parser("serve", help="Start the Knowledge Portal HTTP server with SSE live-reload")
-    serve_p.add_argument("--host", default="0.0.0.0", help="Host interface to bind (default: 0.0.0.0)")
+    serve_p.add_argument("--host", default="127.0.0.1", help="Host interface to bind (default: 127.0.0.1; use 0.0.0.0 to expose on the network)")
     serve_p.add_argument("--port", "-p", type=int, default=8000, help="Port to listen on (default: 8000)")
     serve_p.add_argument("--dir", "-d", default=".", help="Project directory to serve (default: current directory)")
 
@@ -139,12 +139,8 @@ def main():
         run_server(host=args.host, port=args.port, template_dir=get_template_dir(), project_dir=Path(args.dir))
 
     elif args.command == "audit":
-        audit_script = Path(__file__).resolve().parent.parent / "verify_sanitization.py"
-        if audit_script.exists():
-            import subprocess
-            subprocess.run([sys.executable, str(audit_script), args.path])
-        else:
-            print("Audit script not found.")
+        from knowledge_portal.sanitize import main as sanitize_main
+        sys.exit(sanitize_main([args.path]))
 
     elif args.command == "mcp":
         from knowledge_portal.mcp_server import run_mcp_stdio
@@ -248,6 +244,9 @@ def main():
         data_dir = Path(args.data_dir).resolve() if args.data_dir else (get_template_dir() / "data")
         engine = PortalMcpEngine(project_dir=target, data_dir=data_dir)
         ctx = engine.pr_context(base=args.base)
+        if ctx.get("error"):
+            print(f"Error: {ctx['error']}", file=sys.stderr)
+            sys.exit(2)
         print(ctx.get("pr_comment_markdown", ""))
     else:
         parser.print_help()

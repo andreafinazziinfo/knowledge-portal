@@ -141,6 +141,7 @@
 </div>
 
 <script>
+  function PE_(s) { return String(s ?? '').replace(/[&<>"'`]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','`':'&#96;'}[m])); }
   const COMMUNITY_COLORS = [
     "#4E79A7", "#F28E2B", "#E15759", "#76B7B2", "#59A14F", 
     "#EDC948", "#B07AA1", "#FF9DA7", "#9C755F", "#BAB0AC",
@@ -336,7 +337,7 @@
       const count = commCounts[cid];
       const item = document.createElement('div');
       item.className = 'legend-item';
-      item.innerHTML = `<div class="legend-dot" style="background:${color};"></div><div class="legend-label">${name}</div><div class="legend-count">${count}</div>`;
+      item.innerHTML = `<div class="legend-dot" style="background:${color};"></div><div class="legend-label">${PE_(name)}</div><div class="legend-count">${PE_(count)}</div>`;
       legendList.appendChild(item);
     });
 
@@ -428,13 +429,13 @@
         if (n) {
           const isEgoActive = (egoNodeId === n.id);
           document.getElementById('info-content').innerHTML = `
-            <strong style="color:#f8fafc; font-size:13px;">${n.label}</strong>
-            <div style="font-size:11px; color:#8b8b8b; margin-top:4px; font-family:monospace; word-break:break-all;">${n.path}</div>
+            <strong style="color:#f8fafc; font-size:13px;">${PE_(n.label)}</strong>
+            <div style="font-size:11px; color:#8b8b8b; margin-top:4px; font-family:monospace; word-break:break-all;">${PE_(n.path)}</div>
             <div style="display:flex; gap:6px; margin-top:10px; flex-wrap:wrap;">
-              <button onclick="openNodeInReader('${n.path.replace(/'/g, "\\'")}')" style="flex:1; padding:6px 10px; background:#0284c7; color:#fff; border:none; border-radius:6px; cursor:pointer; font-size:11px; font-weight:600;">
+              <button data-pcall="openNodeInReader" data-parg="${PE_(n.path)}" style="flex:1; padding:6px 10px; background:#0284c7; color:#fff; border:none; border-radius:6px; cursor:pointer; font-size:11px; font-weight:600;">
                 📖 Apri nel Reader
               </button>
-              <button onclick="toggleEgoNetwork('${n.id.replace(/'/g, "\\'")}')" style="flex:1; padding:6px 10px; background:${isEgoActive ? '#ef4444' : '#232323'}; color:#fff; border:1px solid ${isEgoActive ? '#ef4444' : 'rgba(255, 255, 255, 0.14)'}; border-radius:6px; cursor:pointer; font-size:11px; font-weight:600;">
+              <button data-pcall="toggleEgoNetwork" data-parg="${PE_(n.id)}" style="flex:1; padding:6px 10px; background:${isEgoActive ? '#ef4444' : '#232323'}; color:#fff; border:1px solid ${isEgoActive ? '#ef4444' : 'rgba(255, 255, 255, 0.14)'}; border-radius:6px; cursor:pointer; font-size:11px; font-weight:600;">
                 ${isEgoActive ? '↺ Mostra Tutti' : '🎯 Isola Vicini'}
               </button>
             </div>

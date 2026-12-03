@@ -120,7 +120,7 @@
       else window.addEventListener('DOMContentLoaded', () => window.PortalSVGViewport && window.PortalSVGViewport.attach(diSvgBox, { minZoom: 0.3, maxZoom: 4, exportName: 'data-ingestion-pipeline.svg' }), { once: true });
 
       const workerRows = ingestTasks.map(t => `<tr>
-        <td><span class="link" onclick="openInReader('${esc(t.file)}')">${esc(t.function || t.name)}</span></td>
+        <td><span class="link" data-pcall="openInReader" data-parg="${esc(t.file)}">${esc(t.function || t.name)}</span></td>
         <td><span class="pill">${esc(t.queue || 'default')}</span></td>
         <td>${(t.producers || []).length}</td>
       </tr>`).join('');
@@ -133,7 +133,7 @@
       </tr>`).join('');
 
       const pipeRows = pipelines.map(p => `<tr>
-        <td><span class="link" onclick="openInReader('${esc(p.path)}')">${esc(p.name)}</span></td>
+        <td><span class="link" data-pcall="openInReader" data-parg="${esc(p.path)}">${esc(p.name)}</span></td>
         <td><span class="pill">${esc(p.kind || 'script')}</span></td>
         <td>${esc(p.size_bytes || 0)} B</td>
       </tr>`).join('');

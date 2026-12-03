@@ -190,7 +190,7 @@
             </div>
             <div style="font-size:11px;color:var(--text-muted,#8b8b8b);">${esc(a.detail)}</div>
           </div>
-          <button class="btn" type="button" onclick="jumpToView('${esc(a.view)}')">${esc(a.action_label || 'Open')}</button>
+          <button class="btn" type="button" data-pcall="jumpToView" data-parg="${esc(a.view)}">${esc(a.action_label || 'Open')}</button>
         </div>
       `).join('');
     }
@@ -223,7 +223,7 @@
 
       const subs = d.subsystems || [];
       document.getElementById('mc-subsystems').innerHTML = subs.map((s, idx) => `
-        <div class="sub-cell" onclick="jumpToView('${esc(s.view)}')">
+        <div class="sub-cell" data-pcall="jumpToView" data-parg="${esc(s.view)}">
           <div class="sub-top">
             <span class="sub-title">${esc(s.title)}</span>
             <span class="dot dot-${esc(s.status || 'amber')}" title="${esc(s.status)}"></span>
@@ -238,7 +238,7 @@
 
       const jumps = d.quick_jumps || [];
       document.getElementById('mc-jumps').innerHTML = jumps.map(j => `
-        <button class="jump" type="button" onclick="jumpToView('${esc(j.id)}')">
+        <button class="jump" type="button" data-pcall="jumpToView" data-parg="${esc(j.id)}">
           <span class="jump-ico">${esc(j.icon || '📊')}</span>
           <div>
             <div class="jump-t">${esc(j.title)}</div>
