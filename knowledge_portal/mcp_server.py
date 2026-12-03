@@ -31,7 +31,7 @@ from knowledge_portal.mcp_budget import (
     slice_for_task as _budget_slice_for_task,
     validate_args,
 )
-from knowledge_portal.server import safe_resolve_under
+from knowledge_portal.server import MAX_FILE_BYTES, safe_resolve_text_file
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_INFO = {"name": "knowledge-portal-mcp", "version": "1.0.0"}
@@ -218,10 +218,12 @@ class PortalMcpEngine:
         }
 
     def read_doc(self, rel_path: str, max_bytes: int = 65536) -> dict[str, Any]:
-        target = safe_resolve_under(self.project_dir, rel_path)
+        target = safe_resolve_text_file(self.project_dir, rel_path)
         if not target or not target.exists() or not target.is_file():
             return {"error": f"File not found or forbidden: {rel_path}"}
-        raw = target.read_bytes()
+        max_bytes = max(1, min(int(max_bytes), MAX_FILE_BYTES))
+        with open(target, "rb") as fh:
+            raw = fh.read(max_bytes + 1)
         truncated = len(raw) > max_bytes
         text = raw[:max_bytes].decode("utf-8", errors="replace")
         return {"path": rel_path, "truncated": truncated, "content": text}
@@ -525,7 +527,10 @@ class PortalMcpEngine:
 
     def pr_context(self, base: str = "main") -> dict[str, Any]:
         from knowledge_portal.generators.doc_drift import detect_doc_drift, render_pr_comment_markdown
-        drift = detect_doc_drift(self.project_dir, base=base)
+        try:
+            drift = detect_doc_drift(self.project_dir, base=base)
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc), "code": "invalid_git_argument"}
         health = self.health_audit()
         return {**drift, "pr_comment_markdown": render_pr_comment_markdown(drift, health_report=health)}
 
@@ -1443,7 +1448,17 @@ def handle_jsonrpc_request(engine: PortalMcpEngine, req: dict[str, Any], code_mo
                     "isError": True,
                 },
             }
-        payload = fn(args)
+        try:
+            payload = fn(args)
+        except (ValueError, TypeError, OverflowError) as exc:
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "content": [{"type": "text", "text": json.dumps({"ok": False, "error": f"Invalid arguments: {exc}"})}],
+                    "isError": True,
+                },
+            }
         if name in _HEAVY_DETAIL_TOOLS and isinstance(payload, dict) and "error" not in payload:
             payload = apply_detail_budget(
                 name,
