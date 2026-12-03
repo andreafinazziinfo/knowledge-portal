@@ -10,7 +10,7 @@
 [![Code Style: Ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
 [![Type Checked: Mypy](https://img.shields.io/badge/type%20checked-mypy-blue.svg)](http://mypy-lang.org/)
 [![Security: Bandit](https://img.shields.io/badge/security-bandit-yellow.svg)](https://github.com/PyCQA/bandit)
-[![Release: v3.0.0 Enterprise Edition](https://img.shields.io/badge/release-v3.0.0%20Enterprise%20Edition-purple.svg)](https://github.com/andreafinazziinfo/knowledge-portal/releases)
+[![Release: v1.1.0](https://img.shields.io/badge/release-v1.1.0-purple.svg)](https://github.com/andreafinazziinfo/knowledge-portal/releases)
 [![Offline Ready](https://img.shields.io/badge/air--gapped-100%25%20offline-success.svg)](#-air-gapped-architecture--zero-telemetry)
 
 ---
@@ -295,6 +295,8 @@ knowledge-portal scan sample_project --output template/data
 knowledge-portal serve --port 8000 --dir sample_project
 ```
 
+The server binds to `127.0.0.1` by default. To expose it on another interface pass `--host 0.0.0.0` and set `PORTAL_API_TOKEN` (see [Security](#-security)).
+
 ### 4. Static Zero-Server Export (GitHub Pages)
 
 ```bash
@@ -346,6 +348,12 @@ options:
 ```
 
 ---
+
+## 🛡️ Security
+
+- `serve` binds to `127.0.0.1` by default; non-loopback binds require an API token (one is generated automatically if `PORTAL_API_TOKEN` is unset).
+- Requests are checked against a Host-header allowlist (`PORTAL_ALLOWED_HOSTS`), POST endpoints accept JSON only, and Code Mode over HTTP is opt-in (`PORTAL_ENABLE_CODEMODE`).
+- Report vulnerabilities privately via GitHub Security Advisories; see [SECURITY.md](SECURITY.md) for supported versions and hardening notes.
 
 ## 🔒 Air-Gapped Architecture & Zero Telemetry
 
