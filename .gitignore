@@ -39,3 +39,6 @@ Thumbs.db
 
 !template/vendor/katex/fonts/
 !template/vendor/katex/fonts/**
+
+node_modules/
+package-lock.json
