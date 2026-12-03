@@ -1,0 +1,39 @@
+{
+ "_meta": "<meta>",
+ "ci_workflows": [],
+ "compose_services": [],
+ "dockerfiles": [],
+ "generated_at": "<volatile>",
+ "k8s_workloads": [],
+ "misconfigs": [],
+ "nginx_proxies": [],
+ "nginx_security_headers": [],
+ "shell_scripts_count": 0,
+ "shell_scripts_summary": {
+  "by_role": {},
+  "scripts": [],
+  "strict_mode_count": 0,
+  "top_infra_commands": [],
+  "total": 0
+ },
+ "summary": {
+  "by_severity": {
+   "CRITICAL": 0,
+   "HIGH": 0,
+   "LOW": 0,
+   "MEDIUM": 0
+  },
+  "ci_workflows": 0,
+  "compose_services": 0,
+  "dockerfiles": 0,
+  "k8s_workloads": 0,
+  "misconfigs_count": 0,
+  "nginx_configs": 0,
+  "nginx_locations_count": 0,
+  "nginx_security_headers_count": 0,
+  "shell_scripts_by_role": {},
+  "shell_scripts_count": 0,
+  "terraform_resources": 0
+ },
+ "terraform_resources": []
+}

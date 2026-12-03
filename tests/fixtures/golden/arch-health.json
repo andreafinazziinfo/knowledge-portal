@@ -1,0 +1,41 @@
+{
+ "_digest_sha256": "0574f388fb6c3343f6ddf1ed55f21f3fff0e713140e133535d4cc7953b149c7b",
+ "_size_bytes": 15149,
+ "key_fields": {
+  "summary": {
+   "avg_main_sequence_distance": 0.5,
+   "cycle_count": 0,
+   "god_file_count": 0,
+   "grade": "A",
+   "health_score": 92,
+   "layer_violation_count": 0,
+   "orphan_count": 0,
+   "total_edges": 3,
+   "total_modules": 4,
+   "total_nodes": 13
+  }
+ },
+ "top_level": {
+  "_meta": "scalar",
+  "complexity": 6,
+  "coverage": 5,
+  "cve_report": 5,
+  "cycles": 0,
+  "db_health": 8,
+  "dsm": 2,
+  "extended_checks": 4,
+  "fitness_gate": 8,
+  "fix_queue": 0,
+  "generated_at": "scalar",
+  "git_crime_scene": 8,
+  "god_files": 0,
+  "health_v4": 16,
+  "history": 1,
+  "layer_violations": 0,
+  "martin_metrics": 2,
+  "orphans": 0,
+  "radar": 6,
+  "sarif_findings": 5,
+  "summary": 10
+ }
+}

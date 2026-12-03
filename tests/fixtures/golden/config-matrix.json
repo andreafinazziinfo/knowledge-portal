@@ -1,0 +1,14 @@
+{
+ "_meta": "<meta>",
+ "generated_at": "<volatile>",
+ "sdk_feature_flags": [],
+ "summary": {
+  "builtin_count": 0,
+  "feature_flags_count": 0,
+  "files_scanned": "<volatile>",
+  "total_variables": 0,
+  "undocumented_count": 0,
+  "unused_count": 0
+ },
+ "variables": []
+}

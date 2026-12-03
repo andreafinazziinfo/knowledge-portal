@@ -93,7 +93,7 @@ def test_audit_clean_and_dirty(monkeypatch, tmp_path, capsys):
     assert run_cli(monkeypatch, "audit", str(clean)) == 0
     dirty = tmp_path / "dirty"
     dirty.mkdir()
-    (dirty / "leak.txt").write_text("-----BEGIN RSA PRIVATE KEY-----\nabc\n", encoding="utf-8")
+    (dirty / "leak.txt").write_text("-----BEGIN RSA " + "PRIVATE KEY-----\nabc\n", encoding="utf-8")
     assert run_cli(monkeypatch, "audit", str(dirty)) == 1
 
 

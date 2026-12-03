@@ -1,0 +1,51 @@
+{
+ "_meta": "<meta>",
+ "generated_at": "<volatile>",
+ "js_unused_exports": [],
+ "python_dead_symbols": [
+  {
+   "detail": "Python method `Order.mark_completed` has 0 callers and 0 cross-file references",
+   "file": "app/models/order.py",
+   "kind": "method",
+   "language": "python",
+   "line": 9,
+   "remediation": "Verify if invoked dynamically; otherwise remove dead code to reduce maintenance surface.",
+   "rule": "DEAD_PYTHON_SYMBOL",
+   "severity": "LOW",
+   "signature": "def mark_completed(self)",
+   "symbol": "Order.mark_completed"
+  },
+  {
+   "detail": "Python method `OrderService.create_order` has 0 callers and 0 cross-file references",
+   "file": "app/services/order_service.py",
+   "kind": "method",
+   "language": "python",
+   "line": 10,
+   "remediation": "Verify if invoked dynamically; otherwise remove dead code to reduce maintenance surface.",
+   "rule": "DEAD_PYTHON_SYMBOL",
+   "severity": "LOW",
+   "signature": "def create_order(self, order_id, user_id, amount) -> Order",
+   "symbol": "OrderService.create_order"
+  },
+  {
+   "detail": "Python method `UserService.register_user` has 0 callers and 0 cross-file references",
+   "file": "app/services/user_service.py",
+   "kind": "method",
+   "language": "python",
+   "line": 8,
+   "remediation": "Verify if invoked dynamically; otherwise remove dead code to reduce maintenance surface.",
+   "rule": "DEAD_PYTHON_SYMBOL",
+   "severity": "LOW",
+   "signature": "def register_user(self, user_id, email, name) -> User",
+   "symbol": "UserService.register_user"
+  }
+ ],
+ "summary": {
+  "js_count": 0,
+  "js_export_count": 0,
+  "python_count": 3,
+  "total": 3,
+  "vue_component_count": 0
+ },
+ "vue_unused_components": []
+}

@@ -1,0 +1,34 @@
+{
+ "_meta": "<meta>",
+ "beat_schedules": [],
+ "celery_tasks": [],
+ "frontend_consumers": {
+  "sse": [],
+  "websocket": []
+ },
+ "generated_at": "<volatile>",
+ "graph": {
+  "edges": [],
+  "nodes": []
+ },
+ "pubsub_channels": [],
+ "redis_keys": [],
+ "schema_version": "1.0",
+ "sse_streams": [],
+ "summary": {
+  "beat_schedules_count": 0,
+  "celery_tasks_count": 0,
+  "frontend_sse_consumers_count": 0,
+  "frontend_ws_consumers_count": 0,
+  "graph_edges_count": 0,
+  "graph_nodes_count": 0,
+  "producers_count": 0,
+  "pubsub_channels_count": 0,
+  "queues": [],
+  "redis_keys_count": 0,
+  "redis_locks_count": 0,
+  "sse_streams_count": 0,
+  "ws_streams_count": 0
+ },
+ "ws_streams": []
+}
