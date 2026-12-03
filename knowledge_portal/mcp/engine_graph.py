@@ -6,6 +6,7 @@ import http.client
 import json
 import urllib.parse
 from pathlib import Path
+from collections.abc import Callable
 from typing import Any
 
 from knowledge_portal.server import MAX_FILE_BYTES, safe_resolve_text_file
@@ -37,6 +38,29 @@ class GraphQueries(EngineBase):
         ]
         return {"query": query, "engine": "snapshot", "count": len(results), "results": results}
 
+    @staticmethod
+    def _expand_neighbors(
+        edges: list[Any], matched_ids: list[str], hops: int
+    ) -> tuple[set[str], list[dict[str, Any]]]:
+        frontier = set(matched_ids)
+        visited = set(matched_ids)
+        rel_edges: list[dict[str, Any]] = []
+        for _ in range(hops):
+            next_frontier: set[str] = set()
+            for e in edges:
+                if not isinstance(e, dict):
+                    continue
+                s = str(e.get("source", ""))
+                t = str(e.get("target", ""))
+                if s in frontier or t in frontier:
+                    rel_edges.append({"source": s, "target": t, "relation": e.get("relation") or e.get("type") or "edge"})
+                    next_frontier.update(x for x in (s, t) if x not in visited)
+            visited.update(next_frontier)
+            frontier = next_frontier
+            if not frontier:
+                break
+        return visited, rel_edges
+
     def graph_neighbors(self, node_id: str, depth: int = 1) -> dict[str, Any]:
         target_q = (node_id or "").strip().lower()
         hops = max(1, min(int(depth or 1), 2))
@@ -50,26 +74,7 @@ class GraphQueries(EngineBase):
             nid for nid, n in nodes.items()
             if target_q in nid.lower() or target_q in str(n.get("label") or n.get("name") or "").lower()
         ][:5]
-        frontier = set(matched_ids)
-        visited = set(matched_ids)
-        rel_edges = []
-        for _ in range(hops):
-            next_frontier: set[str] = set()
-            for e in edges:
-                if not isinstance(e, dict):
-                    continue
-                s = str(e.get("source", ""))
-                t = str(e.get("target", ""))
-                if s in frontier or t in frontier:
-                    rel_edges.append({"source": s, "target": t, "relation": e.get("relation") or e.get("type") or "edge"})
-                    if s not in visited:
-                        next_frontier.add(s)
-                    if t not in visited:
-                        next_frontier.add(t)
-            visited.update(next_frontier)
-            frontier = next_frontier
-            if not frontier:
-                break
+        visited, rel_edges = self._expand_neighbors(edges, matched_ids, hops)
 
         neighbor_ids = [nid for nid in visited if nid not in matched_ids][:40]
         return {
@@ -174,19 +179,9 @@ class GraphQueries(EngineBase):
         text = raw[:max_bytes].decode("utf-8", errors="replace")
         return {"path": rel_path, "truncated": truncated, "content": text}
 
-    def impact(self, target: str, max_depth: int = 3) -> dict[str, Any]:
-        """Compute reverse-dependency blast radius (d=1, d=2, d=3) and affected process flows."""
-        q = (target or "").strip().lower()
-        hops = max(1, min(int(max_depth or 3), 5))
-        if not q:
-            return {"error": "Missing target symbol or file path"}
-
-        graph = self._load_json("graph.json")
-        if not isinstance(graph, dict):
-            return {"target": target, "risk": "UNKNOWN", "counts": {"d1": 0, "d2": 0, "d3": 0, "total": 0}, "by_depth": {}, "affected_flows": []}
-
-        # Collapse to file-level modules + path/stem/label resolver so file-level edges match accurately
-        edges = graph.get("edges") or graph.get("links") or []
+    @staticmethod
+    def _build_impact_modules(graph: dict[str, Any]) -> tuple[dict[str, dict[str, Any]], Callable[[str], str | None]]:
+        """Collapse to file-level modules + path/stem/label resolver so file-level edges match accurately."""
         modules: dict[str, dict[str, Any]] = {}
         id_to_mod: dict[str, str] = {}
         path_to_mod: dict[str, str] = {}
@@ -221,20 +216,27 @@ class GraphQueries(EngineBase):
             stem = norm.rsplit(".", 1)[0] if "." in norm.rsplit("/", 1)[-1] else norm
             return stem_to_mod.get(stem)
 
+        return modules, _res
+
+    @staticmethod
+    def _reverse_adjacency(edges: list[Any], resolve: Callable[[str], str | None]) -> dict[str, set[str]]:
         rev_adj: dict[str, set[str]] = {}
         for e in edges:
             if not isinstance(e, dict):
                 continue
-            s = _res(str(e.get("source", "")))
-            t = _res(str(e.get("target", "")))
+            s = resolve(str(e.get("source", "")))
+            t = resolve(str(e.get("target", "")))
             if s and t and s != t:
                 rev_adj.setdefault(t, set()).add(s)
+        return rev_adj
 
-        matched_ids = [
-            mk for mk, m in modules.items()
-            if q in mk.lower() or q in m["id"].lower() or q in m["path"].lower() or q in str(m["label"]).lower()
-        ][:5]
-
+    @staticmethod
+    def _callers_by_depth(
+        modules: dict[str, dict[str, Any]],
+        rev_adj: dict[str, set[str]],
+        matched_ids: list[str],
+        hops: int,
+    ) -> dict[str, list[dict[str, Any]]]:
         visited = set(matched_ids)
         frontier = set(matched_ids)
         by_depth: dict[str, list[dict[str, Any]]] = {}
@@ -252,22 +254,47 @@ class GraphQueries(EngineBase):
             frontier = next_frontier
             if not frontier:
                 break
+        return by_depth
+
+    @staticmethod
+    def _impact_risk(matched_ids: list[str], d1: int, total: int) -> str:
+        if not matched_ids:
+            return "UNKNOWN"
+        if d1 >= 10 or total >= 25:
+            return "CRITICAL"
+        if d1 >= 5 or total >= 12:
+            return "HIGH"
+        if d1 >= 2 or total >= 4:
+            return "MEDIUM"
+        return "LOW"
+
+    def impact(self, target: str, max_depth: int = 3) -> dict[str, Any]:
+        """Compute reverse-dependency blast radius (d=1, d=2, d=3) and affected process flows."""
+        q = (target or "").strip().lower()
+        hops = max(1, min(int(max_depth or 3), 5))
+        if not q:
+            return {"error": "Missing target symbol or file path"}
+
+        graph = self._load_json("graph.json")
+        if not isinstance(graph, dict):
+            return {"target": target, "risk": "UNKNOWN", "counts": {"d1": 0, "d2": 0, "d3": 0, "total": 0}, "by_depth": {}, "affected_flows": []}
+
+        edges = graph.get("edges") or graph.get("links") or []
+        modules, _res = self._build_impact_modules(graph)
+
+        rev_adj = self._reverse_adjacency(edges, _res)
+
+        matched_ids = [
+            mk for mk, m in modules.items()
+            if q in mk.lower() or q in m["id"].lower() or q in m["path"].lower() or q in str(m["label"]).lower()
+        ][:5]
+        by_depth = self._callers_by_depth(modules, rev_adj, matched_ids, hops)
 
         d1 = len(by_depth.get("d1", []))
         d2 = len(by_depth.get("d2", []))
         d3 = len(by_depth.get("d3", []))
         total = sum(len(v) for v in by_depth.values())
-
-        if not matched_ids:
-            risk = "UNKNOWN"
-        elif d1 >= 10 or total >= 25:
-            risk = "CRITICAL"
-        elif d1 >= 5 or total >= 12:
-            risk = "HIGH"
-        elif d1 >= 2 or total >= 4:
-            risk = "MEDIUM"
-        else:
-            risk = "LOW"
+        risk = self._impact_risk(matched_ids, d1, total)
 
         flows_res = self.process_flow(query=target, limit=10)
         affected_flows = flows_res.get("flows", []) if isinstance(flows_res, dict) else []
