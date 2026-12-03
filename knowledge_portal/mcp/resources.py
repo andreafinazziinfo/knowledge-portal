@@ -7,6 +7,7 @@ from collections.abc import Callable
 from typing import Any
 
 from knowledge_portal.mcp.protocol import rpc_error, rpc_result
+from knowledge_portal.core.paths import portal_dir_for
 
 RESOURCES: list[dict[str, str]] = [
     {"uri": "portal://llms.txt", "name": "llms.txt", "description": "AI-ready project manifest", "mimeType": "text/markdown"},
@@ -39,7 +40,7 @@ def _json_text(value: Any) -> str:
 
 
 def _read_llms(engine: Any) -> tuple[str, str]:
-    cand = engine.data_dir.parent / "llms.txt"
+    cand = portal_dir_for(engine.data_dir) / "llms.txt"
     return "text/markdown", cand.read_text(encoding="utf-8") if cand.exists() else "# llms.txt not generated yet"
 
 

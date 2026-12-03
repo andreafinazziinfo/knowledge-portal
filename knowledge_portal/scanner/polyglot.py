@@ -26,6 +26,7 @@ from knowledge_portal.scanner.lang.registry import EXTENSION_PARSERS
 from knowledge_portal.scanner.lang.rust import RustParser
 from knowledge_portal.scanner.lang.sql import SqlParser
 from knowledge_portal.scanner.treesitter import _try_treesitter_extract  # noqa: F401
+from knowledge_portal.core.paths import resolve_ui_dir
 
 COMMUNITY_COLORS = [
     "#38bdf8", "#818cf8", "#34d399", "#f472b6", "#fbbf24",
@@ -271,7 +272,7 @@ def scan_polyglot_codebase(target_dir: Path, output_dir: Path) -> Dict[str, Any]
 
     # Detect active views for Adaptive Dashboard
     views_dir = output_dir.parent / "views" if output_dir.name == "data" else output_dir / "views"
-    pkg_views_dir = Path(__file__).resolve().parent.parent.parent / "template" / "views"
+    pkg_views_dir = resolve_ui_dir() / "views"
 
     def has_view(view_name: str) -> bool:
         return (views_dir / f"{view_name}.html").exists() or (pkg_views_dir / f"{view_name}.html").exists()
