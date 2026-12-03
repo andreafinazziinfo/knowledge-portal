@@ -5,18 +5,21 @@
  *   <el data-pcall="fnName" data-parg="${PortalEsc.attr(value)}">
  * instead: the delegated listener below calls window.fnName(value). */
 (function () {
-  if (window.PortalEsc) return;
   var MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' };
   function html(s) {
     if (s === null || s === undefined) return '';
     return String(s).replace(/[&<>"'`]/g, function (c) { return MAP[c]; });
   }
-  window.PortalEsc = { html: html, attr: html };
+  if (!window.PortalEsc) window.PortalEsc = { html: html, attr: html };
+  if (window.__portalPcallInit) return;
+  window.__portalPcallInit = true;
 
   document.addEventListener('click', function (e) {
     var t = e.target;
     var el = t && t.closest ? t.closest('[data-pcall]') : null;
     if (!el) return;
+    // Never dispatch from rendered (untrusted) Markdown, even if a data-* attribute slipped through.
+    if (el.closest('#reader-body, .markdown-body, [data-untrusted]')) return;
     var name = el.getAttribute('data-pcall');
     if (!/^[A-Za-z_$][\w$]*$/.test(name)) return;
     var fn = window[name];

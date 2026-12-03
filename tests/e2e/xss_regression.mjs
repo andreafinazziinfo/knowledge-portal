@@ -57,6 +57,8 @@ w('README.md', [
   '',
   '[[<img src=x onerror=window.__xss=17>]]',
   '',
+  '<span id="pcall-gadget" data-pcall="__xssProbe" data-parg="18">pcall gadget</span>',
+  '',
   '```mermaid',
   'graph TD',
   '  A["<img src=x onerror=window.__xss=18>"] --> B[ok]',
@@ -195,6 +197,16 @@ async function check(page, label) {
     await page.waitForSelector('#reader-body a.wiki-link', { timeout: 8000 }).catch(() => {});
   }
   await check(page, 'reader README after hover/click wiki links');
+  // data-pcall gadget: a global function must not be reachable from sanitized Markdown
+  await page.evaluate(() => { window.__xssProbe = (arg) => { window.__xss = 'pcall:' + arg; }; });
+  const gadget = await page.evaluate(() => {
+    const el = document.querySelector('#reader-body #pcall-gadget');
+    return el ? el.getAttributeNames() : null;
+  });
+  if (!gadget) fail('reader: pcall gadget element not rendered (test is not exercising the dispatcher)');
+  console.log('pcall gadget attrs after sanitize:', JSON.stringify(gadget));
+  await page.locator('#reader-body #pcall-gadget').click({ timeout: 2000 }).catch(() => {});
+  await check(page, 'reader README data-pcall gadget');
   // click on elements that carry inline-handler-looking data
   await page.close();
 }

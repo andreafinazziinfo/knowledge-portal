@@ -16,6 +16,18 @@
     {
       "files": [
         {
+          "path": "template/assets/purify.min.js",
+          "sha256": "e2b2eb392a362df483ef5e198d55357c566c9e201091e05d84bd60547edd2f35",
+          "size": 31258
+        }
+      ],
+      "license": "Apache-2.0 OR MPL-2.0",
+      "name": "DOMPurify",
+      "version": "3.5.1"
+    },
+    {
+      "files": [
+        {
           "path": "template/vendor/katex/auto-render.min.js",
           "sha256": "9cb8dacfc086c2966c9ec4ba54f4a2dc43b7cbe2b33cec1a2743d886c7fb47a7",
           "size": 3478

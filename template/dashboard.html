@@ -2119,7 +2119,7 @@
             return `<a href="#" class="wiki-link" data-target="${escAttr(target)}">${escHtml(target)}</a>`;
           });
           // Untrusted Markdown: always sanitise before touching the DOM
-          viewer.innerHTML = DOMPurify.sanitize(marked.parse(processed), { ADD_ATTR: ['data-target', 'target'] });
+          viewer.innerHTML = DOMPurify.sanitize(marked.parse(processed), { ADD_ATTR: ['data-target', 'target'], ALLOW_DATA_ATTR: false });
           await renderMermaidDiagrams(viewer);
           buildTableOfContents(viewer);
           attachCopyCodeButtons(viewer);
