@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from hypothesis import assume, given, settings
+from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from knowledge_portal.core.gitsafe import MAX_PATHSPECS, safe_git_paths, safe_git_ref
@@ -44,7 +44,6 @@ def test_non_string_refs_rejected(ref):
 @settings(max_examples=400, deadline=None)
 @given(st.text(max_size=300))
 def test_accepted_ref_invariants(ref):
-    assume(not ref.endswith("\n"))  # known bug, see test_trailing_newline_rejected
     try:
         out = safe_git_ref(ref)
     except ValueError:
@@ -113,11 +112,6 @@ def test_accepted_paths_invariants(paths):
     assert len(out) <= len(paths)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="BUG: _REF_RE uses '$' which also matches before a trailing newline, so 'main\\n' is accepted. "
-    "Fix: use re.fullmatch / '\\Z' in knowledge_portal/core/gitsafe.py.",
-)
 @pytest.mark.parametrize("ref", ["main\n", "HEAD~1\n", "a\n"])
 def test_trailing_newline_rejected(ref):
     with pytest.raises(ValueError):

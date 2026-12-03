@@ -25,7 +25,7 @@ def safe_git_ref(ref: object, default: str = "HEAD") -> str:
         value = ref
     else:
         raise ValueError("Invalid git ref: must be a string")
-    if not _REF_RE.match(value) or ".." in value or value.endswith("/") or value.endswith(".lock"):
+    if not _REF_RE.fullmatch(value) or ".." in value or value.endswith("/") or value.endswith(".lock"):
         raise ValueError("Invalid git ref")
     return value
 
