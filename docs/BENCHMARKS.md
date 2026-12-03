@@ -9,7 +9,6 @@ measurements, not guarantees; re-run the commands below to reproduce them. Scrip
 python3 -m venv .venv && . .venv/bin/activate && pip install -e .
 python scripts/bench/bench_mcp_budget.py --json mcp.json --md mcp.md   # sections 1 and 2
 python scripts/bench/bench_scan.py --json scan.json                    # section 3
-git checkout -- template && git clean -fdq template                   # scans may refresh template/llms*.txt
 ```
 
 ## 1. MCP token budget: `detail="summary"` vs `detail="full"`

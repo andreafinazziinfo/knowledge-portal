@@ -69,3 +69,10 @@ Trusted Publishing (no long-lived token), and accompanied by build provenance at
 SBOMs (Python package and vendored JavaScript). Verify a downloaded file with
 `gh attestation verify <file> --repo andreafinazziinfo/knowledge-portal`. The OpenSSF Scorecard
 workflow reports repository security posture weekly to the Security tab.
+
+### Browser UI with `PORTAL_REQUIRE_AUTH=all`
+
+The dashboard and views ask for the token once (it is kept in `sessionStorage` for the tab) and send it
+on every API and data request. Two features cannot carry a custom header and degrade gracefully: the
+optional `data/*.js` wrapper scripts (the UI falls back to fetching the JSON files) and the live-reload
+stream (`/api/live-events`, polling still works).

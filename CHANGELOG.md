@@ -35,6 +35,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `docker-compose.yml` publishes the port on `127.0.0.1` only.
 - `knowledge-portal audit` works from an installed package.
 - The CI coverage gate was raised from 65% to 75% and now runs the whole `tests/` tree except `tests/e2e`.
+- Generated data moved to `<project>/.portal/`: data in `.portal/data/`, `llms.txt`, `llms-full.txt` and the incremental cache in `.portal/`. `scan`, `serve`, `export`, `mcp` and the other data commands accept `--data-dir`; the `PORTAL_DATA_DIR` environment variable sets it globally (flag > env > default). `scan --output` still works as an alias. Previously `scan` wrote into `template/data` and `template/llms*.txt`, i.e. into the source tree or into `site-packages`. Add `.portal/` to your `.gitignore`; re-run `knowledge-portal scan` once after upgrading (old `template/data` content is no longer read) and update MCP client configs that pass `--data-dir .../template/data`.
+- The web UI is now package data (`knowledge_portal._ui`, built from `template/` via `package-dir`), so `pip install` wheels and editable installs include it; previously a wheel shipped no UI. The server serves the UI from the package and `/data/*`, `/views/data/*`, `/llms.txt` from the data directory; without data it shows a "run `knowledge-portal scan`" banner and answers 404 JSON.
+- `knowledge-portal floorplan` writes `.portal/views/floorplan.html` by default (served as `/views/floorplan.html`) instead of overwriting the packaged view.
+- The committed demo data under `template/data`, `template/views/data` and `template/llms*.txt` was removed; tests and CI assert that the working tree stays clean.
+- Docker: the image installs the wheel, uses `/project` (project) and `/portal-data` (generated data, `PORTAL_DATA_DIR=/portal-data/data`); `docker-compose.yml` mounts the project read-only and a writable `portal-data` volume next to `read_only: true`.
+- Packaging: SPDX `license = "Apache-2.0"` with `license-files`; build requires `setuptools>=77`.
+- CI: new `wheel-install-smoke` job (build wheel, install in a clean venv outside the repo, scan, serve, fetch UI and data) and a clean-working-tree check.
 
 ## [1.0.0]
 

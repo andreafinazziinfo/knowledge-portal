@@ -49,13 +49,20 @@ jobs:
           tags: test-image:latest
       - name: Container Smoke Test
         run: |
+          # Generated data lives in the /portal-data volume: scan once, then serve read-only.
+          docker volume create portal-data
+          docker run --rm -v "$PWD/sample_project:/project:ro" -v portal-data:/portal-data \
+            test-image:latest scan /project
           docker run -d --name test-portal -p 8000:8000 \
+            -v "$PWD/sample_project:/project:ro" -v portal-data:/portal-data \
             -e PORTAL_ALLOWED_HOSTS=localhost,127.0.0.1 test-image:latest
-          sleep 4
+          for i in $(seq 1 20); do curl -fs http://localhost:8000/healthz && break; sleep 1; done
+          curl -f http://localhost:8000/readyz || exit 1
           curl -f http://localhost:8000/dashboard.html || exit 1
           curl -f http://localhost:8000/views/floorplan.html || exit 1
           curl -f http://localhost:8000/views/db-lineage.html || exit 1
           curl -f http://localhost:8000/data/views-manifest.json || exit 1
+          test "$(docker inspect --format '{{.State.Health.Status}}' test-portal)" != "unhealthy"
           docker stop test-portal
       - name: Build & Push Multi-Arch Image to GHCR
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0

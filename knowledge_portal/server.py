@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from knowledge_portal.core.gitsafe import safe_git_ref
+from knowledge_portal.core.paths import portal_dir_for, resolve_paths, resolve_ui_dir
 from knowledge_portal.core.ratelimit import TokenBucketLimiter, limiter_from_env, retry_after_header
 
 mimetypes.add_type("application/wasm", ".wasm")
@@ -187,22 +188,21 @@ def _sample_cpu_pct() -> float:
 
 
 def get_template_dir() -> Path:
-    candidates = [
-        Path(__file__).resolve().parent.parent / "template",
-        Path.cwd() / "template",
-        Path("/app/template"),
-        Path(__file__).resolve().parent / "template",
-    ]
-    for c in candidates:
-        if c.exists() and (c / "dashboard.html").exists():
-            return c
-    return candidates[0]
+    """Packaged UI directory (read-only). Kept for backward compatibility; see core.paths.resolve_ui_dir."""
+    return resolve_ui_dir()
 
 
 class PortalRequestHandler(SimpleHTTPRequestHandler):
     extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".wasm": "application/wasm"}
-    template_dir = get_template_dir()
+    template_dir = get_template_dir()  # UI directory (read-only static files)
+    data_dir: Path | None = None  # generated data; None -> legacy "<template_dir>/data" (embedders/tests)
     project_dir = Path.cwd()
+
+    def _data_dir(self) -> Path:
+        return self.data_dir if self.data_dir is not None else self.template_dir / "data"
+
+    def _portal_dir(self) -> Path:
+        return portal_dir_for(self._data_dir())
 
     def log_message(self, format: str, *args) -> None:
         if os.environ.get("PORTAL_ACCESS_LOG", "1") == "1":
@@ -359,7 +359,7 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
         try:
             from knowledge_portal.orchestrator import run_portal_rebuild
 
-            data_dir = self.template_dir / "data"
+            data_dir = self._data_dir()
             PortalRequestHandler._rebuild_state.update({
                 "rebuilding": True, "phase": "scan", "processed": 1, "percent": 25,
                 "message": "Running 3-Wave parallel portal rebuild...",
@@ -367,7 +367,7 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
             summary = run_portal_rebuild(
                 self.project_dir,
                 data_dir,
-                template_dir=self.template_dir,
+                portal_dir=self._portal_dir(),
                 use_cache=True,
                 parallel=True,
                 emit_js=False,
@@ -465,7 +465,7 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
 
         if path in ("/llms.txt", "/llms-full.txt"):
             fname = path.lstrip("/")
-            candidate = self.template_dir / fname
+            candidate = self._portal_dir() / fname
             if not candidate.is_file():
                 self.send_json({"ok": False, "error": f"{fname} has not been generated (run a scan or rebuild first)"}, status=404)
                 return
@@ -482,25 +482,49 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
         if path == "/" or path == "/index.html":
             path = "/dashboard.html"
 
-        target = safe_resolve_under(self.template_dir, path, url_encoded=True)
+        root, rel, generated = self._static_root(path)
+        target = safe_resolve_under(root, rel, url_encoded=True)
         if target and target.exists() and target.is_file():
             self.serve_file(target)
             return
 
-        if target and target.suffix.lower() == ".js":
-            tpl_resolved = self.template_dir.resolve()
-            if target.parent in (tpl_resolved / "data", tpl_resolved / "views" / "data"):
-                stub = b"/* optional offline wrapper omitted in HTTP mode */\n"
-                self.send_response(200)
-                self.send_cors_headers()
-                self.send_header("Content-Type", "application/javascript; charset=utf-8")
-                self.send_header("Content-Length", str(len(stub)))
-                self.end_headers()
-                if self.command != "HEAD":
-                    self.wfile.write(stub)
-                return
+        if generated and target and target.suffix.lower() == ".js":
+            stub = b"/* optional offline wrapper omitted in HTTP mode */\n"
+            self.send_response(200)
+            self.send_cors_headers()
+            self.send_header("Content-Type", "application/javascript; charset=utf-8")
+            self.send_header("Content-Length", str(len(stub)))
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(stub)
+            return
+
+        if generated:
+            self.send_json(
+                {"ok": False, "error": "No generated portal data at this URL. Run `knowledge-portal scan <project>` first.", "hint": "knowledge-portal scan"},
+                status=404,
+            )
+            return
 
         self.send_error(404, "File not found")
+
+    def _static_root(self, path: str) -> tuple[Path, str, bool]:
+        """Map a URL path to (root directory, path relative to it, is_generated).
+
+        /data/* and /views/data/* are generated per project and come from the data directory;
+        everything else is the read-only packaged UI.
+        """
+        if path.startswith("/data/"):
+            return self._data_dir(), path[len("/data"):], True
+        if path.startswith("/views/data/"):
+            return self._portal_dir() / "views" / "data", path[len("/views/data"):], True
+        if path.startswith("/views/"):
+            # Generated views (e.g. `knowledge-portal floorplan`) overlay the packaged ones.
+            overlay = self._portal_dir() / "views"
+            candidate = safe_resolve_under(overlay, path[len("/views"):], url_encoded=True)
+            if candidate is not None and candidate.is_file():
+                return overlay, path[len("/views"):], False
+        return self.template_dir, path, False
 
     def serve_file(self, file_path: Path) -> None:
         content_type = self.guess_type(str(file_path))
@@ -582,7 +606,7 @@ _ENGINE_CACHE: dict[tuple[str, str], tuple[Any, tuple[int, int], float]] = {}
 def _data_fingerprint(data_dir: Path) -> tuple[int, int]:
     """(file count, max mtime_ns) over the data dir and the optional sibling views/data dir."""
     count, newest = 0, 0
-    for d in (data_dir, data_dir.parent / "views" / "data"):
+    for d in (data_dir, portal_dir_for(data_dir) / "views" / "data"):
         try:
             with os.scandir(d) as it:
                 for entry in it:
@@ -622,7 +646,7 @@ def invalidate_engine_cache() -> None:
 
 
 def _engine(h: PortalRequestHandler) -> Any:
-    return get_engine(h.project_dir, h.template_dir / "data")
+    return get_engine(h.project_dir, h._data_dir())
 
 
 # ---------------------------------------------------------------------------
@@ -695,7 +719,7 @@ def _make_engine_route(method: str, params: tuple[_P, ...]) -> Callable[[PortalR
 # GET routes with bespoke logic.
 # ---------------------------------------------------------------------------
 def _api_stats(h: PortalRequestHandler, query: dict) -> None:
-    data_file = h.template_dir / "data" / "graph.json"
+    data_file = h._data_dir() / "graph.json"
     empty_stats: dict[str, object] = {
         "total_files": 0, "total_words": 0, "total_nodes": 0, "total_edges": 0,
         "communities": 0, "orphan_count": 0, "top_connected": [],
@@ -826,7 +850,7 @@ def _live_status(h: PortalRequestHandler, head_only: bool) -> None:
     if head_only:
         h.send_json({"git_head_sha": git_sha, "git_branch": git_branch, "server_time": server_time})
         return
-    data_dir = h.template_dir / "data"
+    data_dir = h._data_dir()
     domains: dict[str, float] = {}
     if data_dir.is_dir():
         for jf in sorted(data_dir.glob("*.json")):
@@ -850,32 +874,32 @@ def _api_search(h: PortalRequestHandler, query: dict) -> None:
     q = query.get("q", [""])[0]
     expand = query.get("expand", ["0"])[0] in ("1", "true", "yes")
     lim = _qint(query, "limit", 30, 1, 50)
-    engine = FtsSearchEngine(h.template_dir / "data")
+    engine = FtsSearchEngine(h._data_dir())
     h.send_json(engine.search(q, limit=lim, expand_graph=expand))
 
 
 def _api_arch_diff(h: PortalRequestHandler, query: dict) -> None:
     from knowledge_portal.generators.arch_health import generate_arch_diff
-    diff_file = h.template_dir / "data" / "arch-diff.json"
+    diff_file = h._data_dir() / "arch-diff.json"
     if diff_file.exists():
         h.send_json(json.loads(diff_file.read_text(encoding="utf-8")))
     else:
-        h.send_json(generate_arch_diff(h.template_dir / "data"))
+        h.send_json(generate_arch_diff(h._data_dir()))
 
 
 def _api_endpoints(h: PortalRequestHandler, query: dict) -> None:
     from knowledge_portal.generators.api_catalog import generate_api_catalog
-    ep_file = h.template_dir / "data" / "api-catalog.json"
+    ep_file = h._data_dir() / "api-catalog.json"
     if ep_file.exists():
         h.send_json(json.loads(ep_file.read_text(encoding="utf-8")))
     else:
-        h.send_json(generate_api_catalog(h.project_dir, h.template_dir / "data"))
+        h.send_json(generate_api_catalog(h.project_dir, h._data_dir()))
 
 
 def _api_backlinks(h: PortalRequestHandler, query: dict) -> None:
     target_p = query.get("path", [""])[0].replace("\\", "/").lower()
     backlinks: list[dict[str, str]] = []
-    graph_file = h.template_dir / "data" / "graph.json"
+    graph_file = h._data_dir() / "graph.json"
     if target_p and graph_file.exists():
         try:
             g = json.loads(graph_file.read_text(encoding="utf-8"))
@@ -1125,7 +1149,7 @@ def _probe_healthz(h: PortalRequestHandler) -> None:
 
 def _readiness_reasons(h: PortalRequestHandler) -> list[str]:
     reasons: list[str] = []
-    data_dir = h.template_dir / "data"
+    data_dir = h._data_dir()
     if not data_dir.is_dir():
         return ["data_dir_missing"]
     graph = data_dir / "graph.json"
@@ -1245,11 +1269,19 @@ def _graceful_stop(server: Any, timeout: float) -> None:
         print("Shutdown timeout reached; abandoning in-flight requests.", flush=True)
 
 
-def run_server(host: str = "127.0.0.1", port: int = 8000, template_dir: str | None = None, project_dir: str | None = None) -> None:
+def run_server(
+    host: str = "127.0.0.1",
+    port: int = 8000,
+    template_dir: str | os.PathLike[str] | None = None,
+    project_dir: str | os.PathLike[str] | None = None,
+    data_dir: str | os.PathLike[str] | None = None,
+) -> None:
+    """Serve the UI from ``template_dir`` (default: packaged UI) and generated data from the resolved data dir."""
     global _SERVER_START_TIME
-    PortalRequestHandler.template_dir = Path(template_dir) if template_dir else get_template_dir()
-    if project_dir:
-        PortalRequestHandler.project_dir = Path(project_dir)
+    paths = resolve_paths(project_dir=project_dir, data_dir=data_dir, ui_dir=template_dir)
+    PortalRequestHandler.template_dir = paths.ui_dir
+    PortalRequestHandler.data_dir = paths.data_dir
+    PortalRequestHandler.project_dir = paths.project_dir
 
     _SERVER_START_TIME = time.time()
     generated = resolve_startup_token(host, os.environ)
@@ -1262,6 +1294,9 @@ def run_server(host: str = "127.0.0.1", port: int = 8000, template_dir: str | No
     _SHUTDOWN.clear()
     server = _PortalServer((host, port), PortalRequestHandler)
     print(f"Knowledge Portal running on http://{host}:{port}/dashboard.html", flush=True)
+    print(f"  UI: {paths.ui_dir}\n  Data: {paths.data_dir}", flush=True)
+    if not (paths.data_dir / "graph.json").is_file():
+        print("  No data yet: run `knowledge-portal scan <project>` (the dashboard shows an empty state until then).", flush=True)
     if generated:
         print(
             "API token required for mutating requests"
