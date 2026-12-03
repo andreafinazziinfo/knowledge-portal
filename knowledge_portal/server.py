@@ -401,8 +401,13 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
             from knowledge_portal.codemode_sandbox import execute_codemode
             from knowledge_portal.mcp_server import PortalMcpEngine
             eng = PortalMcpEngine(self.project_dir, self.template_dir / "data")
+            from knowledge_portal.codemode_sandbox import CodeModeLimitError, CodeModeSecurityError
             try:
                 res = execute_codemode(eng, code_str)
+            except (CodeModeSecurityError, CodeModeLimitError) as exc:
+                # Sandbox policy messages are written by us and safe to show to the caller.
+                self.send_json({"ok": False, "error": str(exc)}, status=400)
+                return
             except Exception as exc:
                 self._log_error(exc)
                 self.send_json({"ok": False, "error": "Code execution failed"})

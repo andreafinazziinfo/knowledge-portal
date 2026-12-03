@@ -150,6 +150,15 @@ def test_codemode_disabled_by_default(portal, monkeypatch):
     assert status == 200 and body["result"] == {"echo": "1+1"}
 
 
+def test_codemode_limit_errors_are_reported(portal, monkeypatch):
+    monkeypatch.setenv("PORTAL_ENABLE_CODEMODE", "1")
+    monkeypatch.setenv("PORTAL_CODEMODE_ISOLATION", "inline")
+    status, body = portal.post_json("/api/codemode", {"code": "result = len(list(range(0, 50000000)))"})
+    assert status == 400 and body["ok"] is False and "range" in body["error"]
+    status, body = portal.post_json("/api/codemode", {"code": "result = __import__('os')"})
+    assert status == 400 and body["ok"] is False
+
+
 def test_csp_header_and_override(portal, monkeypatch):
     _, hdrs, _ = portal.request("GET", "/dashboard.html")
     assert hdrs["content-security-policy"] == PORTAL_CSP
@@ -174,7 +183,7 @@ def test_startup_token_generation_logic():
     assert tok and len(tok) >= 32
     assert resolve_startup_token("0.0.0.0", {"PORTAL_READ_ONLY": "1"}) is None  # nosec B104
     assert resolve_startup_token("0.0.0.0", {"PORTAL_API_TOKEN": "x"}) is None  # nosec B104
-    assert resolve_startup_token("192.168.1.5", {}) != resolve_startup_token("192.168.1.5", {})
+    assert resolve_startup_token("203.0.113.5", {}) != resolve_startup_token("203.0.113.5", {})
 
 
 def test_cli_serve_default_host_is_loopback():

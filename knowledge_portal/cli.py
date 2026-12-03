@@ -139,12 +139,8 @@ def main():
         run_server(host=args.host, port=args.port, template_dir=get_template_dir(), project_dir=Path(args.dir))
 
     elif args.command == "audit":
-        audit_script = Path(__file__).resolve().parent.parent / "verify_sanitization.py"
-        if audit_script.exists():
-            import subprocess
-            subprocess.run([sys.executable, str(audit_script), args.path])
-        else:
-            print("Audit script not found.")
+        from knowledge_portal.sanitize import main as sanitize_main
+        sys.exit(sanitize_main([args.path]))
 
     elif args.command == "mcp":
         from knowledge_portal.mcp_server import run_mcp_stdio
