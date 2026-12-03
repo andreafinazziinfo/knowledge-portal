@@ -10,7 +10,7 @@ import pytest
 
 import knowledge_portal.generators.audit_analyzers as facade
 
-ROOT = Path(__file__).resolve().parents[2]
+from unit._helpers import REPO_ROOT as ROOT
 
 LEGACY_PUBLIC = [
     "analyze_code_complexity_and_ai_readiness",

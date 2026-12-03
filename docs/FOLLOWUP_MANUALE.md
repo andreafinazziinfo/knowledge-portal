@@ -80,17 +80,20 @@ tutto quello che va fatto a mano, in locale o su GitHub, prima o dopo il merge.
   qualsiasi file o cartella nascosta (`.npmrc`, `.ssh/`, `.aws/` ecc.).
 - `GET /llms.txt` non genera più i file se mancano: si generano con `knowledge-portal scan`.
 
-## Lavori rimasti fuori da questa PR (fase 2 del piano)
+## Fase 2 del piano
 
-Fattibili anche in cloud, ma tenuti separati per non rendere la PR ingestibile:
+Fatto nella PR di refactoring (branch `refactor/phase-2`):
 
-- Tabella di dispatch in `server.py` al posto della catena di `elif` e un'unica istanza di
-  `PortalMcpEngine` in cache, invalidata sul `mtime` di `template/data`.
-- Suddivisione di `audit_analyzers.py` (2.264 righe) e `mcp_budget.py` (1.620) in moduli per dominio.
-- Separazione tra template immutabile e dati generati (oggi `scan` scrive dentro `template/data`, e con
-  un'installazione normale dentro `site-packages`); `template/` va anche dichiarato come package data.
-- Riorganizzazione dei test per modulo invece che per sprint/ADR.
-- README più breve e benchmark riproducibili per le metriche dichiarate.
+- [x] Tabella di dispatch in `server.py` e `PortalMcpEngine` condiviso in cache.
+- [x] `audit_analyzers.py` diviso nel package `generators/audit/` e `mcp_budget.py` nel package
+      `mcp_tools/`, con i vecchi moduli mantenuti come facciate compatibili.
+- [x] Test riorganizzati per modulo (`tests/unit/<area>/`), con `tests/README.md`.
+- [x] README ridotto e numeri misurati in `docs/BENCHMARKS.md`.
+
+Ancora aperto:
+
+- Separazione tra template immutabile e dati generati (oggi `scan` scrive dentro `template/data` e
+  `template/llms*.txt`; con un'installazione normale `template/` non viene nemmeno incluso nel pacchetto).
 - Frontend, controlli residui non fatti riga per riga: `views/data-explorer.html`, l'uso di `innerHTML`
   dentro le librerie vendorizzate (Scalar, KaTeX, d3, vis-network, 3d-force-graph), `stack-diagram.html`
-  e `floorplan.html` (che oggi usano solo stringhe costanti).
+  e `floorplan.html`.
