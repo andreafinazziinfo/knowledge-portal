@@ -45,7 +45,11 @@ def scan_env(tmp_path_factory) -> dict:
 
 @pytest.fixture
 def isolated_template(tmp_path, monkeypatch) -> Path:
-    """Point get_template_dir() at an empty tmp dir so CLI commands never write into the repo."""
+    """Point the UI directory at a tiny tmp copy so CLI commands never touch the packaged UI.
+
+    Generated data goes to ``<project>/.portal/`` (see knowledge_portal.core.paths), so this
+    fixture only isolates the read-only UI side; PORTAL_DATA_DIR is cleared for determinism.
+    """
     import knowledge_portal.server as server_mod
 
     import knowledge_portal.exporter.static_export as export_mod
@@ -53,8 +57,9 @@ def isolated_template(tmp_path, monkeypatch) -> Path:
     template = tmp_path / "template"
     (template / "views").mkdir(parents=True)
     (template / "dashboard.html").write_text("<html><body>portal</body></html>", encoding="utf-8")
+    monkeypatch.delenv("PORTAL_DATA_DIR", raising=False)
     monkeypatch.setattr(server_mod, "get_template_dir", lambda: template)
-    monkeypatch.setattr(export_mod, "get_template_dir", lambda: template)
+    monkeypatch.setattr(export_mod, "resolve_ui_dir", lambda: template)
     return template
 
 

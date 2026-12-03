@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import json
 import sys
 from pathlib import Path
@@ -58,12 +59,13 @@ def test_scan_classic_nocache_static_js(monkeypatch, capsys, tmp_path, isolated_
     assert (out / "graph.json").is_file()
 
 
-def test_scan_default_output_under_template(monkeypatch, tmp_path, isolated_template):
+def test_scan_default_output_under_project_portal_dir(monkeypatch, tmp_path, isolated_template):
     proj = tmp_path / "p"
     proj.mkdir()
     (proj / "a.py").write_text("def f():\n    return 1\n", encoding="utf-8")
     assert run_cli(monkeypatch, "scan", str(proj)) == 0
-    assert (isolated_template / "data" / "graph.json").is_file()
+    assert (proj / ".portal" / "data" / "graph.json").is_file()
+    assert not (isolated_template / "data").exists()  # the UI dir is never written
 
 
 def test_export_creates_static_bundle(monkeypatch, tmp_path, isolated_template):
@@ -82,8 +84,12 @@ def test_floorplan_generates_html(monkeypatch, capsys, tmp_path, isolated_templa
 
 
 def test_floorplan_default_output(monkeypatch, tmp_path, isolated_template):
-    assert run_cli(monkeypatch, "floorplan", str(REPO_ROOT / "architecture.yaml")) == 0
-    assert (isolated_template / "views" / "floorplan.html").is_file()
+    proj = tmp_path / "fp_project"
+    proj.mkdir()
+    shutil.copy(REPO_ROOT / "architecture.yaml", proj / "architecture.yaml")
+    assert run_cli(monkeypatch, "floorplan", str(proj / "architecture.yaml")) == 0
+    assert (proj / ".portal" / "views" / "floorplan.html").is_file()
+    assert not (isolated_template / "views" / "floorplan.html").exists()
 
 
 def test_audit_clean_and_dirty(monkeypatch, tmp_path, capsys):
@@ -105,7 +111,7 @@ def test_serve_invokes_run_server(monkeypatch, tmp_path, isolated_template):
     assert run_cli(monkeypatch, "serve", "--host", "127.0.0.1", "-p", "18511", "-d", str(tmp_path)) == 0
     assert calls["host"] == "127.0.0.1" and calls["port"] == 18511
     assert Path(calls["project_dir"]) == tmp_path
-    assert Path(calls["template_dir"]) == isolated_template
+    assert calls["data_dir"] is None  # resolved by the server: $PORTAL_DATA_DIR or <project>/.portal/data
 
 
 def test_status_static_json_and_text(monkeypatch, capsys, scan_env):

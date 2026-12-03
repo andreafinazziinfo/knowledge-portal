@@ -77,8 +77,8 @@ installed and `playwright` available (`npm install --no-save playwright`).
 ### XSS regression (`tests/e2e/xss_regression.mjs`)
 
 Builds a throw-away project whose Markdown, file names, ADR titles, routes and SQL tables
-carry XSS payloads, scans it, serves a copy of `template/` against it (the repository's
-`template/data` is never touched) and asserts that no payload executes
+carry XSS payloads, scans it, serves the packaged UI against it (generated data lives in the
+temporary project's `.portal/` directory, so the repository is never touched) and asserts that no payload executes
 (`window.__xss` must stay undefined in every frame).
 
 ```bash
