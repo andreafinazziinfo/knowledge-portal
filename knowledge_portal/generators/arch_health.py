@@ -421,57 +421,53 @@ def _match_arch_pattern(path_str: str, pattern: str) -> bool:
     return bool(re.search(regex, norm))
 
 
-def evaluate_arch_rules(
-    graph_data: dict[str, Any],
-    project_dir: Path | None = None,
-    rules_file: Path | None = None,
-) -> dict[str, Any]:
-    """Evaluate declarative `.arch-rules.json` boundaries against graph.json edges."""
-    rpath: Path | None = None
+def _locate_rules_file(project_dir: Path | None, rules_file: Path | None) -> Path | None:
     if rules_file is not None and Path(rules_file).is_file():
-        rpath = Path(rules_file).resolve()
-    elif project_dir is not None:
+        return Path(rules_file).resolve()
+    if project_dir is not None:
         cand = Path(project_dir).resolve() / ".arch-rules.json"
         if cand.is_file():
-            rpath = cand
+            return cand
+    return None
 
-    if rpath is None:
-        return {
-            "available": False,
-            "rules_file": None,
-            "rules_count": 0,
-            "violations_count": 0,
-            "errors_count": 0,
-            "warnings_count": 0,
-            "violations": [],
-            "passed": True,
-        }
 
-    try:
-        raw_cfg = json.loads(rpath.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        return {
-            "available": True,
-            "rules_file": str(rpath.name),
-            "rules_count": 0,
-            "violations_count": 1,
-            "errors_count": 1,
-            "warnings_count": 0,
-            "violations": [{
-                "rule_id": "invalid-arch-rules-json",
-                "severity": "ERROR",
-                "source": str(rpath.name),
-                "target": "",
-                "message": f"Failed to parse .arch-rules.json: {exc}",
-            }],
-            "passed": False,
-        }
+def _rules_unavailable() -> dict[str, Any]:
+    return {
+        "available": False,
+        "rules_file": None,
+        "rules_count": 0,
+        "violations_count": 0,
+        "errors_count": 0,
+        "warnings_count": 0,
+        "violations": [],
+        "passed": True,
+    }
 
-    rules = [r for r in (raw_cfg.get("rules") or []) if isinstance(r, dict)]
+
+def _rules_invalid(rpath: Path, exc: Exception) -> dict[str, Any]:
+    return {
+        "available": True,
+        "rules_file": str(rpath.name),
+        "rules_count": 0,
+        "violations_count": 1,
+        "errors_count": 1,
+        "warnings_count": 0,
+        "violations": [{
+            "rule_id": "invalid-arch-rules-json",
+            "severity": "ERROR",
+            "source": str(rpath.name),
+            "target": "",
+            "message": f"Failed to parse .arch-rules.json: {exc}",
+        }],
+        "passed": False,
+    }
+
+
+def _path_edges(graph_data: dict[str, Any]) -> tuple[set[str], set[tuple[str, str]], dict[str, set[str]]]:
+    """Normalized node paths, deduplicated directed file-level edges, and per-file fan-out."""
     raw_nodes = graph_data.get("nodes") or []
     raw_edges = graph_data.get("edges") or graph_data.get("links") or []
 
-    # Map node IDs to normalized relative paths
     id_to_path: dict[str, str] = {}
     all_paths: set[str] = set()
     for n in raw_nodes:
@@ -482,7 +478,6 @@ def evaluate_arch_rules(
         id_to_path[nid] = p
         all_paths.add(p)
 
-    # Deduplicated directed file-level edges
     dir_edges: set[tuple[str, str]] = set()
     fan_out: dict[str, set[str]] = defaultdict(set)
     for e in raw_edges:
@@ -496,6 +491,70 @@ def evaluate_arch_rules(
             continue
         dir_edges.add((sp, tp))
         fan_out[sp].add(tp)
+    return all_paths, dir_edges, fan_out
+
+
+def _forbidden_edge_violations(
+    rule: dict[str, Any], rule_id: str, severity: str, msg: str, dir_edges: set[tuple[str, str]]
+) -> list[dict[str, str]]:
+    """Mode A: forbidden edge rule (`from` -> `forbid` / `to_forbidden`)."""
+    from_pat = str(rule.get("from") or "")
+    forbid_pat = str(rule.get("forbid") or rule.get("to_forbidden") or "")
+    allow_from = [str(p) for p in (rule.get("allow_from") or []) if p]
+    out: list[dict[str, str]] = []
+    if not (from_pat and forbid_pat):
+        return out
+    for sp, tp in sorted(dir_edges):
+        if not _match_arch_pattern(sp, from_pat):
+            continue
+        if any(_match_arch_pattern(sp, ap) for ap in allow_from):
+            continue
+        if _match_arch_pattern(tp, forbid_pat):
+            out.append({"rule_id": rule_id, "severity": severity, "source": sp, "target": tp, "message": msg})
+    return out
+
+
+def _fan_out_violations(
+    rule: dict[str, Any], rule_id: str, severity: str, msg: str, all_paths: set[str], fan_out: dict[str, set[str]]
+) -> list[dict[str, str]]:
+    """Mode B: fan-out ceiling rule (`match` + `max_fan_out`)."""
+    match_pat = str(rule.get("match") or "")
+    max_fo = rule.get("max_fan_out")
+    out: list[dict[str, str]] = []
+    if not (match_pat and isinstance(max_fo, int)):
+        return out
+    for sp in sorted(all_paths):
+        if not _match_arch_pattern(sp, match_pat):
+            continue
+        fo = len(fan_out.get(sp, set()))
+        if fo > max_fo:
+            out.append({
+                "rule_id": rule_id,
+                "severity": severity,
+                "source": sp,
+                "target": f"fan_out={fo} (max {max_fo})",
+                "message": msg,
+            })
+    return out
+
+
+def evaluate_arch_rules(
+    graph_data: dict[str, Any],
+    project_dir: Path | None = None,
+    rules_file: Path | None = None,
+) -> dict[str, Any]:
+    """Evaluate declarative `.arch-rules.json` boundaries against graph.json edges."""
+    rpath = _locate_rules_file(project_dir, rules_file)
+    if rpath is None:
+        return _rules_unavailable()
+
+    try:
+        raw_cfg = json.loads(rpath.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return _rules_invalid(rpath, exc)
+
+    rules = [r for r in (raw_cfg.get("rules") or []) if isinstance(r, dict)]
+    all_paths, dir_edges, fan_out = _path_edges(graph_data)
 
     violations: list[dict[str, str]] = []
     for idx, rule in enumerate(rules):
@@ -504,42 +563,8 @@ def evaluate_arch_rules(
         if severity not in ("ERROR", "WARN"):
             severity = "ERROR"
         msg = str(rule.get("message") or f"Architecture rule `{rule_id}` violated")
-
-        # Mode A: Forbidden edge rule (`from` -> `forbid` / `to_forbidden`)
-        from_pat = str(rule.get("from") or "")
-        forbid_pat = str(rule.get("forbid") or rule.get("to_forbidden") or "")
-        allow_from = [str(p) for p in (rule.get("allow_from") or []) if p]
-        if from_pat and forbid_pat:
-            for sp, tp in sorted(dir_edges):
-                if not _match_arch_pattern(sp, from_pat):
-                    continue
-                if any(_match_arch_pattern(sp, ap) for ap in allow_from):
-                    continue
-                if _match_arch_pattern(tp, forbid_pat):
-                    violations.append({
-                        "rule_id": rule_id,
-                        "severity": severity,
-                        "source": sp,
-                        "target": tp,
-                        "message": msg,
-                    })
-
-        # Mode B: Fan-out ceiling rule (`match` + `max_fan_out`)
-        match_pat = str(rule.get("match") or "")
-        max_fo = rule.get("max_fan_out")
-        if match_pat and isinstance(max_fo, int):
-            for sp in sorted(all_paths):
-                if not _match_arch_pattern(sp, match_pat):
-                    continue
-                fo = len(fan_out.get(sp, set()))
-                if fo > max_fo:
-                    violations.append({
-                        "rule_id": rule_id,
-                        "severity": severity,
-                        "source": sp,
-                        "target": f"fan_out={fo} (max {max_fo})",
-                        "message": msg,
-                    })
+        violations.extend(_forbidden_edge_violations(rule, rule_id, severity, msg, dir_edges))
+        violations.extend(_fan_out_violations(rule, rule_id, severity, msg, all_paths, fan_out))
 
     errors_cnt = sum(1 for v in violations if v["severity"] == "ERROR")
     warns_cnt = sum(1 for v in violations if v["severity"] == "WARN")
@@ -689,13 +714,7 @@ def generate_arch_health(data_dir: Path, project_dir: Path | None = None, rules_
     return report
 
 
-def generate_arch_diff(data_dir: Path) -> dict[str, Any]:
-    """Compare graph-prev.json vs graph.json + arch-health-history.json and write arch-diff.json (ADR-074)."""
-    data_dir = Path(data_dir)
-    curr_path = data_dir / "graph.json"
-    prev_path = data_dir / "graph-prev.json"
-    hist_path = data_dir / "arch-health-history.json"
-
+def _load_current_graph(curr_path: Path) -> tuple[set[str], set[tuple[str, str]]]:
     curr_mods: set[str] = set()
     curr_edges: set[tuple[str, str]] = set()
     if curr_path.exists():
@@ -714,7 +733,10 @@ def generate_arch_diff(data_dir: Path) -> dict[str, Any]:
                         curr_edges.add((s, t))
         except Exception:
             pass
+    return curr_mods, curr_edges
 
+
+def _load_previous_snapshot(prev_path: Path) -> tuple[bool, set[str], set[tuple[str, str]]]:
     has_prev = prev_path.exists()
     prev_mods: set[str] = set()
     prev_edges: set[tuple[str, str]] = set()
@@ -730,7 +752,10 @@ def generate_arch_diff(data_dir: Path) -> dict[str, Any]:
                         prev_edges.add((s, t))
         except Exception:
             has_prev = False
+    return has_prev, prev_mods, prev_edges
 
+
+def _load_history(hist_path: Path) -> list[dict[str, Any]]:
     history: list[dict[str, Any]] = []
     if hist_path.exists():
         try:
@@ -739,6 +764,15 @@ def generate_arch_diff(data_dir: Path) -> dict[str, Any]:
                 history = loaded
         except Exception:
             pass
+    return history
+
+
+def generate_arch_diff(data_dir: Path) -> dict[str, Any]:
+    """Compare graph-prev.json vs graph.json + arch-health-history.json and write arch-diff.json (ADR-074)."""
+    data_dir = Path(data_dir)
+    curr_mods, curr_edges = _load_current_graph(data_dir / "graph.json")
+    has_prev, prev_mods, prev_edges = _load_previous_snapshot(data_dir / "graph-prev.json")
+    history = _load_history(data_dir / "arch-health-history.json")
 
     score_delta = 0
     cycle_delta = 0
