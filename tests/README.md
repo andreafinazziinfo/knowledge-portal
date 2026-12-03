@@ -19,11 +19,27 @@ pip install -e '.[test]'
 
 ```bash
 pytest tests --ignore=tests/e2e -q                                   # everything Python
-pytest tests --ignore=tests/e2e -q --cov=knowledge_portal --cov-fail-under=75   # CI gate
+pytest tests --ignore=tests/e2e -q --cov=knowledge_portal --cov-branch --cov-fail-under=86   # CI gate (line+branch)
+pytest tests --ignore=tests/e2e -q -n auto                           # parallel (pytest-xdist)
 pytest tests/unit -q                                                 # unit only
 pytest tests/security -q                                             # security regressions only
 pytest tests/unit/generators -q                                      # one area
 ```
+
+## Property, protocol, snapshot and mutation tests
+
+| What | Where | Notes |
+|---|---|---|
+| Hypothesis property tests | `tests/unit/property/` | `gitsafe`, path resolution (`safe_resolve_under`), Code Mode sandbox fuzzing |
+| MCP conformance | `tests/unit/mcp/test_mcp_stdio_conformance.py` | real `knowledge-portal mcp` subprocess over stdio, standard and `--code-mode` |
+| In-process CLI | `tests/unit/cli/test_cli_inprocess.py` | calls `knowledge_portal.cli.main` with argv so coverage sees it |
+| Golden snapshots | `tests/unit/golden/`, `tests/fixtures/golden/` | normalised `scan` output of `sample_project`; regenerate with `UPDATE_GOLDEN=1 pytest tests/unit/golden` and review the diff (Linux only) |
+| Shared fixtures | `tests/unit/conftest.py` | `scan_env` (one scanned copy of `sample_project` per session), `isolated_template`, `data_copy` |
+| Mutation testing | `[tool.mutmut]` in `pyproject.toml`, `.github/workflows/mutation.yml` | weekly and non-blocking; locally: `mutmut run 'knowledge_portal.core.gitsafe.*'` then `mutmut results` |
+
+Tests that document a known bug are `xfail(strict=True)` with the reason; they start failing (and must be
+un-marked) the moment the bug is fixed. Fork-based sandbox isolation is POSIX-only: those cases skip on Windows,
+where the inline fallback is exercised instead. Always pass an explicit `--output`/`--data-dir` to `scan` in tests.
 
 ## Unit layout
 

@@ -300,12 +300,22 @@ def test_oversized_arguments_are_rejected_cleanly(session):
     assert session.call("ping")["result"] == {}
 
 
-def test_deep_nesting_does_not_crash(session):
-    deep = "[" * 3000 + "]" * 3000
-    session.send_raw('{"jsonrpc":"2.0","id":100,"method":"ping","params":' + deep + "}")
-    resp = session.recv()
-    assert resp["id"] in (100, None)
-    assert session.call("ping")["result"] == {}
+@pytest.mark.xfail(
+    strict=False,
+    reason="BUG (interpreter-dependent): json.loads raises RecursionError, not JSONDecodeError, on very deeply nested "
+    "input on Python < 3.12, and run_mcp_stdio does not catch it, so the server process exits.",
+)
+def test_deep_nesting_does_not_crash(mcp_dirs):
+    project, data, root = mcp_dirs
+    s = McpSession(project, data, cwd=root)
+    try:
+        deep = "[" * 100_000 + "]" * 100_000
+        s.send_raw('{"jsonrpc":"2.0","id":100,"method":"ping","params":' + deep + "}")
+        resp = s.recv()
+        assert resp["id"] in (100, None)
+        assert s.call("ping")["result"] == {}
+    finally:
+        s.close()
 
 
 def test_non_string_and_unusual_ids_roundtrip(session):

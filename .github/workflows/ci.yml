@@ -44,9 +44,17 @@ jobs:
     name: AST, Polyglot & Exporter Tests
     needs: code-quality
     strategy:
+      fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12"]
-    runs-on: ubuntu-latest
+        os: [ubuntu-latest]
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+        include:
+          # Cross-platform smoke on the newest stable-tested interpreter.
+          - os: windows-latest
+            python-version: "3.12"
+          - os: macos-latest
+            python-version: "3.12"
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Python ${{ matrix.python-version }}
@@ -56,22 +64,31 @@ jobs:
       - name: Install Package
         run: |
           python -m pip install --upgrade pip setuptools
-          pip install -e .[test]
+          pip install -e ".[test]"
       - name: Dependency Vulnerability Audit (pip-audit)
         # Audit a clean venv holding only this project and its extras: the hosted toolcache
         # Python ships unrelated, sometimes outdated packages (setuptools, filelock...).
         # Run once, on the newest Python: the package has no runtime deps, and older
         # interpreters can be stuck on dev-tool versions whose fixes need a newer Python
         # (e.g. filelock >= 4.2.1 requires Python 3.11).
-        if: matrix.python-version == '3.12'
+        if: matrix.python-version == '3.12' && runner.os == 'Linux'
         run: |
           python -m venv /tmp/audit-venv
           /tmp/audit-venv/bin/python -m pip install -q --upgrade pip setuptools
           /tmp/audit-venv/bin/python -m pip install -q -e .[test]
           /tmp/audit-venv/bin/python -m pip_audit --skip-editable
       - name: Run Polyglot Unit Tests & Coverage
-        run: pytest tests --ignore=tests/e2e -v --cov=knowledge_portal --cov-report=term-missing --cov-fail-under=75
+        # Line+branch coverage (see [tool.coverage.*] in pyproject.toml). Windows and macOS run the same suite
+        # without the coverage gate; POSIX-only tests (fork isolation, shell fake-gh) skip with a reason.
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            pytest tests --ignore=tests/e2e -q -n auto --cov=knowledge_portal --cov-branch --cov-report=term-missing:skip-covered --cov-fail-under=86
+          else
+            pytest tests --ignore=tests/e2e -q -n auto
+          fi
       - name: Test AST Scan on Sample Project
+        if: runner.os == 'Linux'
         run: |
           python -m knowledge_portal.cli scan sample_project --output template/data
           test -f template/data/graph.json
@@ -79,10 +96,12 @@ jobs:
           test -f template/data/db-schema.json
           test -f template/data/views-manifest.json
       - name: Test Declarative Floorplan Generation
+        if: runner.os == 'Linux'
         run: |
           python -m knowledge_portal.cli floorplan architecture.yaml --output template/views/floorplan.html
           test -f template/views/floorplan.html
       - name: Test Static Zero-Server Export
+        if: runner.os == 'Linux'
         run: |
           python -m knowledge_portal.cli export sample_project --output /tmp/static-dist
           test -f /tmp/static-dist/index.html

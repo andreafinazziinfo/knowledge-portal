@@ -46,3 +46,6 @@ Thumbs.db
 # Node tooling for E2E tests
 node_modules/
 package-lock.json
+
+# mutmut
+mutants/
