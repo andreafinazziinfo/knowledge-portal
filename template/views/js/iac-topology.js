@@ -46,13 +46,13 @@ function openInReader(p) { if (p) try { window.parent.postMessage({ action: 'ope
   document.getElementById('cnt-mis').textContent = mis.length;
   document.getElementById('list-mis').innerHTML = mis.length
     ? mis.map(m => `<div class="row" data-action="openInReader" data-arg="${Portal.esc.html(m.file)}"><span class="pill p-${Portal.esc.html(m.severity)}">${Portal.esc.html(m.severity)}</span><strong>[${Portal.esc.html(m.rule)}]</strong> <code>${Portal.esc.html(m.file)}:${m.line}</code> — ${Portal.esc.html(m.detail)}</div>`).join('')
-    : '<div style="color:#737373;font-size:12px;">Zero IaC / Docker / CI misconfigurations detected!</div>';
+    : '<div style="color:#a1a1aa;font-size:12px;">Zero IaC / Docker / CI misconfigurations detected!</div>';
 
   const invRows = []
     .concat((d.compose_services || []).map(c => `<div class="row" data-action="openInReader" data-arg="${Portal.esc.html(c.file)}"><strong>[COMPOSE]</strong> <code>${Portal.esc.html(c.name)}</code> (${Portal.esc.html(c.image)}) ${(c.ports || []).length ? `· ports: <code>${Portal.esc.html(c.ports.join(', '))}</code>` : ''}</div>`))
     .concat((d.dockerfiles || []).map(df => `<div class="row" data-action="openInReader" data-arg="${Portal.esc.html(df.file)}"><strong>[DOCKER]</strong> <code>${Portal.esc.html(df.file)}</code> · non-root: ${df.non_root ? '✅' : '❌'} · multi-stage: ${df.multi_stage ? '✅' : '—'}</div>`))
     .concat((d.ci_workflows || []).map(w => `<div class="row" data-action="openInReader" data-arg="${Portal.esc.html(w.file)}"><strong>[CI]</strong> <code>${Portal.esc.html(w.name)}</code> (${w.actions_count} actions, ${w.unpinned_actions} unpinned)</div>`));
-  document.getElementById('list-inv').innerHTML = invRows.length ? invRows.join('') : '<div style="color:#737373;font-size:12px;">No IaC files detected.</div>';
+  document.getElementById('list-inv').innerHTML = invRows.length ? invRows.join('') : '<div style="color:#a1a1aa;font-size:12px;">No IaC files detected.</div>';
 })();
 
 /* Delegated click actions (replace inline on*= handlers). */

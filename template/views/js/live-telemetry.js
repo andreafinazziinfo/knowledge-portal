@@ -64,7 +64,7 @@
     renderSpark('spark-mem', histMem);
 
     document.getElementById('kpi-disk').textContent = disk.toFixed(1) + '%';
-    document.getElementById('kpi-disk-sub').textContent = `${host.disk_free_gb ?? '--'} GB liberi`;
+    document.getElementById('kpi-disk-sub').textContent = `${host.disk_free_gb ?? '--'} GB free`;
     document.getElementById('bar-disk').style.width = Math.min(100, disk) + '%';
 
     const rb = t.rebuild || {};
@@ -126,7 +126,7 @@
       const runs = Array.isArray(be.recent_runs) ? be.recent_runs : [];
       const rtbody = document.getElementById('runs-tbody');
       if (runs.length === 0) {
-        rtbody.innerHTML = '<tr><td colspan="3" style="color:#8b8b8b;padding:10px 6px;">Nessun run recente registrato.</td></tr>';
+        rtbody.innerHTML = '<tr><td colspan="3" style="color:#8b8b8b;padding:10px 6px;">No recent runs recorded.</td></tr>';
       } else {
         rtbody.innerHTML = runs.map(r => `
           <tr>

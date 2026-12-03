@@ -34,7 +34,7 @@ function render() {
       <td>${v.in_compose ? '✅' : '—'}</td>
       <td>${(v.files || []).slice(0, 3).map(f => `<span class="link" data-action="openInReader" data-arg="${Portal.esc.html(f)}">${Portal.esc.html(f)}</span>`).join(', ') || '—'}</td>
     </tr>
-  `).join('') : '<tr><td colspan="6" style="text-align:center;color:#737373;padding:20px;">No matching variables.</td></tr>';
+  `).join('') : '<tr><td colspan="6" style="text-align:center;color:#a1a1aa;padding:20px;">No matching variables.</td></tr>';
 }
 (async function init() {
   let loaded = window.CONFIG_MATRIX || null;

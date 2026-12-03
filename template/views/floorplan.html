@@ -73,6 +73,7 @@
 <script src="live-reload.js"></script>
 </head>
 <body>
+<main id="main" style="display:contents">
 <header>
   <div class="title-wrap">
     <h1>🏗️ Knowledge Portal Architecture</h1>
@@ -124,7 +125,7 @@
 
                 <g id="svc-dashboard" class="service-node" data-id="dashboard" data-name="dashboard shell"
                    data-desc="adaptive spa shell with dynamic view detection" data-status="active" data-layer="client" cursor="pointer"
-                   role="button" tabindex="0" aria-label="Dashboard Shell" data-action="selectService" data-arg="dashboard" data-title="Dashboard Shell" data-text="Adaptive SPA shell with dynamic view detection" data-color="#38bdf8" data-state="active">
+                   role="button" tabindex="0" data-action="selectService" data-arg="dashboard" data-title="Dashboard Shell" data-text="Adaptive SPA shell with dynamic view detection" data-color="#38bdf8" data-state="active">
                   <rect x="80" y="86" width="245" height="95" rx="8"
                         fill="#101524" stroke="rgba(255,255,255,0.08)" stroke-width="1" class="svc-box" />
                   <circle cx="98" cy="106" r="4.5" fill="#38bdf8" />
@@ -150,7 +151,7 @@
 
                 <g id="svc-graph-2d" class="service-node" data-id="graph-2d" data-name="vis.js 2d network"
                    data-desc="physics-based organic ast network graph with radar minimap" data-status="active" data-layer="client" cursor="pointer"
-                   role="button" tabindex="0" aria-label="Vis.js 2D Network" data-action="selectService" data-arg="graph-2d" data-title="Vis.js 2D Network" data-text="Physics-based organic AST network graph with radar minimap" data-color="#38bdf8" data-state="active">
+                   role="button" tabindex="0" data-action="selectService" data-arg="graph-2d" data-title="Vis.js 2D Network" data-text="Physics-based organic AST network graph with radar minimap" data-color="#38bdf8" data-state="active">
                   <rect x="345" y="86" width="245" height="95" rx="8"
                         fill="#101524" stroke="rgba(255,255,255,0.08)" stroke-width="1" class="svc-box" />
                   <circle cx="363" cy="106" r="4.5" fill="#38bdf8" />
@@ -176,7 +177,7 @@
 
                 <g id="svc-graph-3d" class="service-node" data-id="graph-3d" data-name="three.js webgl"
                    data-desc="3d force-directed layout and volumetric viewer with fly-to" data-status="active" data-layer="client" cursor="pointer"
-                   role="button" tabindex="0" aria-label="Three.js WebGL" data-action="selectService" data-arg="graph-3d" data-title="Three.js WebGL" data-text="3D force-directed layout and volumetric viewer with fly-to" data-color="#38bdf8" data-state="active">
+                   role="button" tabindex="0" data-action="selectService" data-arg="graph-3d" data-title="Three.js WebGL" data-text="3D force-directed layout and volumetric viewer with fly-to" data-color="#38bdf8" data-state="active">
                   <rect x="610" y="86" width="245" height="95" rx="8"
                         fill="#101524" stroke="rgba(255,255,255,0.08)" stroke-width="1" class="svc-box" />
                   <circle cx="628" cy="106" r="4.5" fill="#38bdf8" />
@@ -202,7 +203,7 @@
 
                 <g id="svc-db-lineage" class="service-node" data-id="db-lineage" data-name="db lineage explorer"
                    data-desc="interactive sql catalog and fk dependency map with ddl/join" data-status="active" data-layer="client" cursor="pointer"
-                   role="button" tabindex="0" aria-label="DB Lineage Explorer" data-action="selectService" data-arg="db-lineage" data-title="DB Lineage Explorer" data-text="Interactive SQL catalog and FK dependency map with DDL/JOIN" data-color="#38bdf8" data-state="active">
+                   role="button" tabindex="0" data-action="selectService" data-arg="db-lineage" data-title="DB Lineage Explorer" data-text="Interactive SQL catalog and FK dependency map with DDL/JOIN" data-color="#38bdf8" data-state="active">
                   <rect x="875" y="86" width="245" height="95" rx="8"
                         fill="#101524" stroke="rgba(255,255,255,0.08)" stroke-width="1" class="svc-box" />
                   <circle cx="893" cy="106" r="4.5" fill="#38bdf8" />
@@ -239,7 +240,7 @@
 
                 <g id="svc-polyglot" class="service-node" data-id="polyglot" data-name="polyglot ast scanner"
                    data-desc="10-language native parser with ai process flow bridge" data-status="active" data-layer="engine" cursor="pointer"
-                   role="button" tabindex="0" aria-label="Polyglot AST Scanner" data-action="selectService" data-arg="polyglot" data-title="Polyglot AST Scanner" data-text="10-language native parser with AI process flow bridge" data-color="#8b5cf6" data-state="active">
+                   role="button" tabindex="0" data-action="selectService" data-arg="polyglot" data-title="Polyglot AST Scanner" data-text="10-language native parser with AI process flow bridge" data-color="#8b5cf6" data-state="active">
                   <rect x="80" y="296" width="260" height="95" rx="8"
                         fill="#101524" stroke="rgba(255,255,255,0.08)" stroke-width="1" class="svc-box" />
                   <circle cx="98" cy="316" r="4.5" fill="#8b5cf6" />
@@ -265,7 +266,7 @@
 
                 <g id="svc-search-indexer" class="service-node" data-id="search-indexer" data-name="omni-search indexer"
                    data-desc="deep document and symbol token search indexer" data-status="active" data-layer="engine" cursor="pointer"
-                   role="button" tabindex="0" aria-label="Omni-Search Indexer" data-action="selectService" data-arg="search-indexer" data-title="Omni-Search Indexer" data-text="Deep document and symbol token search indexer" data-color="#8b5cf6" data-state="active">
+                   role="button" tabindex="0" data-action="selectService" data-arg="search-indexer" data-title="Omni-Search Indexer" data-text="Deep document and symbol token search indexer" data-color="#8b5cf6" data-state="active">
                   <rect x="360" y="296" width="260" height="95" rx="8"
                         fill="#101524" stroke="rgba(255,255,255,0.08)" stroke-width="1" class="svc-box" />
                   <circle cx="378" cy="316" r="4.5" fill="#8b5cf6" />
@@ -291,7 +292,7 @@
 
                 <g id="svc-floorplan-gen" class="service-node" data-id="floorplan-gen" data-name="floorplan generator"
                    data-desc="zero-dependency declarative svg vector compiler" data-status="active" data-layer="engine" cursor="pointer"
-                   role="button" tabindex="0" aria-label="Floorplan Generator" data-action="selectService" data-arg="floorplan-gen" data-title="Floorplan Generator" data-text="Zero-dependency declarative SVG vector compiler" data-color="#8b5cf6" data-state="active">
+                   role="button" tabindex="0" data-action="selectService" data-arg="floorplan-gen" data-title="Floorplan Generator" data-text="Zero-dependency declarative SVG vector compiler" data-color="#8b5cf6" data-state="active">
                   <rect x="640" y="296" width="260" height="95" rx="8"
                         fill="#101524" stroke="rgba(255,255,255,0.08)" stroke-width="1" class="svc-box" />
                   <circle cx="658" cy="316" r="4.5" fill="#8b5cf6" />
@@ -328,7 +329,7 @@
 
                 <g id="svc-server" class="service-node" data-id="server" data-name="http dev server"
                    data-desc="python stdlib http server with sse live-reload" data-status="active" data-layer="distribution" cursor="pointer"
-                   role="button" tabindex="0" aria-label="HTTP Dev Server" data-action="selectService" data-arg="server" data-title="HTTP Dev Server" data-text="Python stdlib HTTP server with SSE live-reload" data-color="#10b981" data-state="active">
+                   role="button" tabindex="0" data-action="selectService" data-arg="server" data-title="HTTP Dev Server" data-text="Python stdlib HTTP server with SSE live-reload" data-color="#10b981" data-state="active">
                   <rect x="80" y="506" width="260" height="95" rx="8"
                         fill="#101524" stroke="rgba(255,255,255,0.08)" stroke-width="1" class="svc-box" />
                   <circle cx="98" cy="526" r="4.5" fill="#10b981" />
@@ -354,7 +355,7 @@
 
                 <g id="svc-exporter" class="service-node" data-id="exporter" data-name="static exporter"
                    data-desc="zero-server offline bundle generator for github pages" data-status="active" data-layer="distribution" cursor="pointer"
-                   role="button" tabindex="0" aria-label="Static Exporter" data-action="selectService" data-arg="exporter" data-title="Static Exporter" data-text="Zero-server offline bundle generator for GitHub Pages" data-color="#10b981" data-state="active">
+                   role="button" tabindex="0" data-action="selectService" data-arg="exporter" data-title="Static Exporter" data-text="Zero-server offline bundle generator for GitHub Pages" data-color="#10b981" data-state="active">
                   <rect x="360" y="506" width="260" height="95" rx="8"
                         fill="#101524" stroke="rgba(255,255,255,0.08)" stroke-width="1" class="svc-box" />
                   <circle cx="378" cy="526" r="4.5" fill="#10b981" />
@@ -380,7 +381,7 @@
 
                 <g id="svc-docker" class="service-node" data-id="docker" data-name="ghcr container"
                    data-desc="alpine-based multi-arch secure container image" data-status="active" data-layer="distribution" cursor="pointer"
-                   role="button" tabindex="0" aria-label="GHCR Container" data-action="selectService" data-arg="docker" data-title="GHCR Container" data-text="Alpine-based multi-arch secure container image" data-color="#10b981" data-state="active">
+                   role="button" tabindex="0" data-action="selectService" data-arg="docker" data-title="GHCR Container" data-text="Alpine-based multi-arch secure container image" data-color="#10b981" data-state="active">
                   <rect x="640" y="506" width="260" height="95" rx="8"
                         fill="#101524" stroke="rgba(255,255,255,0.08)" stroke-width="1" class="svc-box" />
                   <circle cx="658" cy="526" r="4.5" fill="#10b981" />
@@ -427,6 +428,7 @@
     <p style="margin-bottom:8px"><b>Description:</b> <span id="side-desc">-</span></p>
   </div>
 </div>
+</main>
 
 <script src="js/floorplan.js"></script>
 </body>

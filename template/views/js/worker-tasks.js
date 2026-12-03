@@ -130,7 +130,7 @@ function render() {
       <td><span style="font-family:ui-monospace,monospace;font-size:11px;">${Portal.esc.html(retryStr)}</span></td>
       <td><span style="font-family:ui-monospace,monospace;font-size:11px;">${Portal.esc.html(limStr)}</span></td>
       <td>${Portal.esc.html(t.rate_limit ?? '—')}</td>
-      <td>${prods || '<span style="color:#6b7280;">Beat / external only</span>'}</td>
+      <td>${prods || '<span style="color:#9ca3af;">Beat / external only</span>'}</td>
     </tr>`;
   }).join('') : '<tr><td colspan="6" class="empty">No worker tasks match the current filter.</td></tr>';
 

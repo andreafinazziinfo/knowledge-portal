@@ -94,7 +94,7 @@
     const svg = d3.select('#chart-trend').append('svg').attr('width', W).attr('height', H);
     const x = d3.scaleLinear().domain([0, Math.max(1, hist.length - 1)]).range([pad, W - 16]);
     const y = d3.scaleLinear().domain([0, 100]).range([H - pad, 16]);
-    svg.append('g').attr('transform', `translate(${pad},0)`).call(d3.axisLeft(y).ticks(4)).attr('color', '#737373');
+    svg.append('g').attr('transform', `translate(${pad},0)`).call(d3.axisLeft(y).ticks(4)).attr('color', '#a1a1aa');
     const line = d3.line().x((_, i) => x(i)).y(d => y(d.health_score || 0));
     svg.append('path').datum(hist).attr('fill', 'none').attr('stroke', '#34d399').attr('stroke-width', 2.2).attr('d', line);
     svg.selectAll('circle').data(hist).join('circle').attr('cx', (_, i) => x(i)).attr('cy', d => y(d.health_score || 0))
@@ -119,8 +119,8 @@
     svg.append('polygon').attr('points', `${x(0)},${y(0)} ${x(0.45)},${y(0)} ${x(0)},${y(0.45)}`).attr('fill', 'rgba(248,113,113,0.12)');
     svg.append('polygon').attr('points', `${x(1)},${y(1)} ${x(0.55)},${y(1)} ${x(1)},${y(0.55)}`).attr('fill', 'rgba(251,191,36,0.12)');
     svg.append('line').attr('x1', x(0)).attr('y1', y(1)).attr('x2', x(1)).attr('y2', y(0)).attr('stroke', '#34d399').attr('stroke-dasharray', '4,4').attr('stroke-width', 1.5);
-    svg.append('g').attr('transform', `translate(0,${H - pad})`).call(d3.axisBottom(x).ticks(4)).attr('color', '#737373');
-    svg.append('g').attr('transform', `translate(${pad},0)`).call(d3.axisLeft(y).ticks(4)).attr('color', '#737373');
+    svg.append('g').attr('transform', `translate(0,${H - pad})`).call(d3.axisBottom(x).ticks(4)).attr('color', '#a1a1aa');
+    svg.append('g').attr('transform', `translate(${pad},0)`).call(d3.axisLeft(y).ticks(4)).attr('color', '#a1a1aa');
     svg.selectAll('circle.mod').data(data.martin_metrics).join('circle').attr('class', 'mod')
       .attr('cx', d => x(d.instability)).attr('cy', d => y(d.abstractness))
       .attr('r', d => Math.min(13, Math.max(4, Math.sqrt(d.files))))
@@ -185,8 +185,8 @@
       const svg = d3.select('#chart-hotspots').append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`);
       const x = d3.scaleLinear().domain([0, Math.max(5, d3.max(pts, d => d.commits) * 1.1)]).range([pad, W - 20]);
       const y = d3.scaleLinear().domain([0, Math.max(10, d3.max(pts, d => d.mccabe) * 1.15)]).range([H - pad, 16]);
-      svg.append('g').attr('transform', `translate(0,${H - pad})`).call(d3.axisBottom(x).ticks(6)).attr('color', '#737373');
-      svg.append('g').attr('transform', `translate(${pad},0)`).call(d3.axisLeft(y).ticks(5)).attr('color', '#737373');
+      svg.append('g').attr('transform', `translate(0,${H - pad})`).call(d3.axisBottom(x).ticks(6)).attr('color', '#a1a1aa');
+      svg.append('g').attr('transform', `translate(${pad},0)`).call(d3.axisLeft(y).ticks(5)).attr('color', '#a1a1aa');
       svg.append('text').attr('x', W/2).attr('y', H - 4).attr('fill', '#9ca3af').attr('font-size', 10).attr('text-anchor', 'middle').text('Git Commits (Last 90d)');
       svg.append('text').attr('x', 12).attr('y', H/2).attr('fill', '#9ca3af').attr('font-size', 10).attr('transform', `rotate(-90,12,${H/2})`).attr('text-anchor', 'middle').text('McCabe Complexity');
       svg.selectAll('circle.hb').data(pts).join('circle').attr('class', 'hb')
@@ -230,7 +230,7 @@
       .on('click', (_, f) => openInReader(f.path));
 
     dims.forEach(d => {
-      const gx = svg.append('g').attr('transform', `translate(${x(d)},0)`).call(d3.axisLeft(yScales[d]).ticks(4)).attr('color', '#737373');
+      const gx = svg.append('g').attr('transform', `translate(${x(d)},0)`).call(d3.axisLeft(yScales[d]).ticks(4)).attr('color', '#a1a1aa');
       gx.append('text').attr('y', 14).attr('text-anchor', 'middle').attr('fill', '#e5e7eb').attr('font-size', 10).attr('font-weight', 600).text(labels[d]);
     });
   }
@@ -373,8 +373,8 @@
     const svg = d3.select('#chart-codescene-risk').append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`);
     const x = d3.scaleLinear().domain([0, Math.max(5, d3.max(topRisks, d => d.commits) * 1.15)]).range([pad, W - 20]);
     const y = d3.scaleLinear().domain([0, Math.max(10, d3.max(topRisks, d => d.risk_score) * 1.15)]).range([H - pad, 16]);
-    svg.append('g').attr('transform', `translate(0,${H - pad})`).call(d3.axisBottom(x).ticks(5)).attr('color', '#737373');
-    svg.append('g').attr('transform', `translate(${pad},0)`).call(d3.axisLeft(y).ticks(5)).attr('color', '#737373');
+    svg.append('g').attr('transform', `translate(0,${H - pad})`).call(d3.axisBottom(x).ticks(5)).attr('color', '#a1a1aa');
+    svg.append('g').attr('transform', `translate(${pad},0)`).call(d3.axisLeft(y).ticks(5)).attr('color', '#a1a1aa');
     svg.append('text').attr('x', W/2).attr('y', H - 4).attr('fill', '#9ca3af').attr('font-size', 10).attr('text-anchor', 'middle').text('Git Commits (90d)');
     svg.append('text').attr('x', 12).attr('y', H/2).attr('fill', '#9ca3af').attr('font-size', 10).attr('transform', `rotate(-90,12,${H/2})`).attr('text-anchor', 'middle').text('CodeScene Risk Score');
     svg.selectAll('circle.cs').data(topRisks).join('circle').attr('class', 'cs')
@@ -462,7 +462,7 @@
     const maxY = Math.max(5, d3.max(sevSum, d => (d.critical || 0) + (d.high || 0) + (d.medium || 0)) * 1.15);
     const y = d3.scaleLinear().domain([0, maxY]).range([H - pad, 18]);
     svg.append('g').attr('transform', `translate(0,${H - pad})`).call(d3.axisBottom(x)).attr('color', '#9ca3af');
-    svg.append('g').attr('transform', `translate(${pad},0)`).call(d3.axisLeft(y).ticks(4)).attr('color', '#737373');
+    svg.append('g').attr('transform', `translate(${pad},0)`).call(d3.axisLeft(y).ticks(4)).attr('color', '#a1a1aa');
     stacked.forEach(layer => {
       svg.selectAll(`rect.s-${layer.key}`).data(layer).join('rect')
         .attr('x', d => x(d.data.category)).attr('y', d => y(d[1]))

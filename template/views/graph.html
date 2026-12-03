@@ -107,6 +107,8 @@
   <script defer src="portal-ui.js?v=fp3"></script>
 </head>
 <body>
+<main id="main" style="display:contents">
+<h1 style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap">Graphify 2D Organic Network</h1>
 <div id="graph"></div>
 <div id="minimap-wrap">
   <div id="minimap-header">
@@ -122,7 +124,7 @@
       <button id="btn-toggle-cycles" data-action="toggleCycles" class="analytics-btn" title="Rileva e illumina dipendenze cicliche">
         <span>🔴</span> Cicli
       </button>
-      <button id="btn-toggle-orphans" data-action="toggleOrphans" class="analytics-btn" title="Isola nodi senza collegamenti (orfani)">
+      <button id="btn-toggle-orphans" data-action="toggleOrphans" class="analytics-btn" title="Isolate nodes without links (orphans)">
         <span>⚪</span> Orfani
       </button>
       <button id="btn-reset-analytics" data-action="resetAnalyticsView" class="analytics-btn" title="Ripristina vista standard" style="display:none; max-width:32px;">
@@ -140,6 +142,7 @@
   </div>
   <div id="stats">Loading 2D network...</div>
 </div>
+</main>
 
 <script src="js/graph.js"></script>
 </body>

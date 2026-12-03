@@ -64,7 +64,7 @@ async function runSimulation(preset) {
       rows.push(`<div class="row" data-action="openInReader" data-arg="${Portal.esc.html(p)}"><strong style="color:${col};">[${lbl}]</strong> <code>${Portal.esc.html(p)}</code></div>`);
     });
   });
-  document.getElementById('imp-list').innerHTML = rows.length ? rows.join('') : '<div style="color:#737373;font-size:12px;">Zero downstream callers detected — safe isolated module!</div>';
+  document.getElementById('imp-list').innerHTML = rows.length ? rows.join('') : '<div style="color:#a1a1aa;font-size:12px;">Zero downstream callers detected — safe isolated module!</div>';
 
   const cmdEl = document.getElementById('imp-cmd');
   const stem = target.split('/').pop().replace(/\.py$/, '');

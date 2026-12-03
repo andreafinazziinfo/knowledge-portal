@@ -48,6 +48,7 @@
   </style>
 </head>
 <body>
+<main id="main" style="display:contents">
   <div class="wrap">
     <div class="topbar">
       <div>
@@ -73,7 +74,7 @@
           <h2>Recommended Merge Order</h2>
           <span id="merge-cnt" style="font-size:11px;color:#38bdf8;">0 steps</span>
         </div>
-        <div id="merge-list" style="max-height:280px;overflow-y:auto;"></div>
+        <div id="merge-list" tabindex="0" style="max-height:280px;overflow-y:auto;"></div>
       </section>
     </div>
 
@@ -117,6 +118,7 @@
       <div class="wf-grid" id="wf-list"></div>
     </section>
   </div>
+</main>
 
   <script src="js/git-pr-dag.js"></script>
 </body>

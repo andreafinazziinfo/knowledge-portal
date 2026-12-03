@@ -49,13 +49,13 @@ function openInReader(p) { if (p) try { window.parent.postMessage({ action: 'ope
   document.getElementById('cnt-pr').textContent = prs.length;
   document.getElementById('list-pr').innerHTML = prs.length
     ? prs.map(p => `<div class="row" data-action="openInReader" data-arg="${Portal.esc.html(p.file)}"><strong>${Portal.esc.html(p.name)}</strong> (~${p.est_tokens} tokens · ${Portal.esc.html(p.kind)}) — <code>${Portal.esc.html(p.file)}:${p.line}</code></div>`).join('')
-    : '<div style="color:#737373;font-size:12px;">No prompt templates or SYSTEM_PROMPT constants detected.</div>';
+    : '<div style="color:#a1a1aa;font-size:12px;">No prompt templates or SYSTEM_PROMPT constants detected.</div>';
 
   const grs = d.guardrails || [];
   document.getElementById('cnt-gr').textContent = grs.length;
   document.getElementById('list-gr').innerHTML = grs.length
     ? grs.map(g => `<div class="row" data-action="openInReader" data-arg="${Portal.esc.html(g.file)}"><span class="pill p-${Portal.esc.html(g.severity)}">${Portal.esc.html(g.severity)}</span><strong>[${Portal.esc.html(g.rule)}]</strong> <code>${Portal.esc.html(g.file)}:${g.line}</code> — ${Portal.esc.html(g.detail)}</div>`).join('')
-    : '<div style="color:#737373;font-size:12px;">Zero LLM guardrail or prompt-injection risks detected!</div>';
+    : '<div style="color:#a1a1aa;font-size:12px;">Zero LLM guardrail or prompt-injection risks detected!</div>';
 })();
 
 /* Delegated click actions (replace inline on*= handlers). */

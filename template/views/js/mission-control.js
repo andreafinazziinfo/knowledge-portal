@@ -1,5 +1,5 @@
 function jumpToView(tabId) {
-  if (!tabId) return;
+  if (!tabId || !/^[\w-]+$/.test(String(tabId))) return; // blocks javascript:/data: and path tricks
   try {
     if (window.parent && window.parent !== window && typeof window.parent.switchTab === 'function') {
       window.parent.switchTab(tabId);

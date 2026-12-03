@@ -110,7 +110,7 @@ window.addEventListener('DOMContentLoaded', () => {
 function showInspector(node) {
   document.getElementById('insp-name').textContent = node.name;
   document.getElementById('insp-path').textContent = node.path || '-';
-  document.getElementById('btn-3d-ego').textContent = isEgoActive3D ? '↺ Mostra Tutti' : '🎯 Isola Vicini';
+  document.getElementById('btn-3d-ego').textContent = isEgoActive3D ? '↺ Show all' : '🎯 Isolate neighbours';
   document.getElementById('inspector-card').style.display = 'block';
 }
 
@@ -136,7 +136,7 @@ function toggle3DEgoNetwork() {
     // Reset
     isEgoActive3D = false;
     graphInstance.graphData({ nodes: rawNodes, links: rawLinks });
-    document.getElementById('btn-3d-ego').textContent = '🎯 Isola Vicini';
+    document.getElementById('btn-3d-ego').textContent = '🎯 Isolate neighbours';
     return;
   }
 
@@ -155,7 +155,7 @@ function toggle3DEgoNetwork() {
 
   const filteredNodes = rawNodes.filter(n => neighborIds.has(n.id));
   graphInstance.graphData({ nodes: filteredNodes, links: filteredLinks });
-  document.getElementById('btn-3d-ego').textContent = '↺ Mostra Tutti';
+  document.getElementById('btn-3d-ego').textContent = '↺ Show all';
 }
 
 function reset3DCamera() {

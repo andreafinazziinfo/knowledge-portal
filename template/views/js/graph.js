@@ -100,7 +100,7 @@ function toggleCycles() {
   const info = document.getElementById('info-content');
   if (cycleNodes.size === 0) {
     if (info) {
-      info.innerHTML = '<div style="color:#ececec; font-weight:700; font-size:13px;">✅ Nessun Ciclo Rilevato</div><div style="font-size:12px; color:#b4b4b4; margin-top:4px;">Il grafo delle dipendenze è un <strong>DAG aciclico perfetto</strong> (zero accoppiamenti circolari).</div>';
+      info.innerHTML = '<div style="color:#ececec; font-weight:700; font-size:13px;">✅ No cycles detected</div><div style="font-size:12px; color:#b4b4b4; margin-top:4px;">Il grafo delle dipendenze è un <strong>DAG aciclico perfetto</strong> (zero accoppiamenti circolari).</div>';
     }
   } else {
     if (info) {
@@ -150,7 +150,7 @@ function toggleOrphans() {
 
   const info = document.getElementById('info-content');
   if (info) {
-    info.innerHTML = `<div style="color:#f59e0b; font-weight:700; font-size:13px;">⚪ ${orphanNodes.size} Nodi Orfani / Isolati</div><div style="font-size:12px; color:#b4b4b4; margin-top:4px;">Nodi senza alcuna connessione in entrata o uscita (possibile codice morto o note non referenziate).</div>`;
+    info.innerHTML = `<div style="color:#f59e0b; font-weight:700; font-size:13px;">⚪ ${orphanNodes.size} orphan / isolated nodes</div><div style="font-size:12px; color:#b4b4b4; margin-top:4px;">Nodi senza alcuna connessione in entrata o uscita (possibile codice morto o note non referenziate).</div>`;
   }
 
   if (visNodesDataSet) {
@@ -289,10 +289,10 @@ function initGraph() {
           <div style="font-size:11px; color:#8b8b8b; margin-top:4px; font-family:monospace; word-break:break-all;">${Portal.esc.html(n.path)}</div>
           <div style="display:flex; gap:6px; margin-top:10px; flex-wrap:wrap;">
             <button data-action="openNodeInReader" data-arg="${Portal.esc.html(n.path)}" style="flex:1; padding:6px 10px; background:#0284c7; color:#fff; border:none; border-radius:6px; cursor:pointer; font-size:11px; font-weight:600;">
-              📖 Apri nel Reader
+              📖 Open in Reader
             </button>
             <button data-action="toggleEgoNetwork" data-arg="${Portal.esc.html(n.id)}" style="flex:1; padding:6px 10px; background:${isEgoActive ? '#ef4444' : '#232323'}; color:#fff; border:1px solid ${isEgoActive ? '#ef4444' : 'rgba(255, 255, 255, 0.14)'}; border-radius:6px; cursor:pointer; font-size:11px; font-weight:600;">
-              ${isEgoActive ? '↺ Mostra Tutti' : '🎯 Isola Vicini'}
+              ${isEgoActive ? '↺ Show all' : '🎯 Isolate neighbours'}
             </button>
           </div>
         `;

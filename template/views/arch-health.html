@@ -47,7 +47,7 @@
     .ah-p1 { background: #f59e0b; color: #0f0f0f; }
     .ah-p2 { background: #38bdf8; color: #0f0f0f; }
     .ah-search { background: #141414; border: 1px solid #303030; border-radius: 6px; padding: 6px 10px; color: #ffffff; font-size: 12px; width: 100%; }
-    .ah-empty { color: #737373; font-size: 12px; padding: 8px 0; }
+    .ah-empty { color: #a1a1aa; font-size: 12px; padding: 8px 0; }
     .ah-tip { position: fixed; pointer-events: none; z-index: 99; display: none; background: #171717; border: 1px solid #404040; border-radius: 6px; padding: 6px 10px; font-size: 11px; color: #fff; box-shadow: 0 8px 20px rgba(0,0,0,0.6); }
     .ah-export-bar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
     .ah-exp-btn { background: #171717; color: #e5e7eb; border: 1px solid #333; border-radius: 6px; padding: 5px 10px; font-size: 11px; font-weight: 600; cursor: pointer; }
@@ -75,6 +75,7 @@
   </style>
 </head>
 <body>
+<main id="main" style="display:contents">
   <div class="ah-wrap">
     <div class="ah-header">
       <div>
@@ -97,7 +98,7 @@
 
     <div class="ah-kpis" id="ah-kpis"></div>
 
-    <div class="ah-tabs" role="tablist">
+    <div class="ah-tabs">
       <button class="ah-tab active" data-panel="p-overview">1. Overview &amp; Fix Queue</button>
       <button class="ah-tab" data-panel="p-arch">2. Architecture (Martin &amp; DSM)</button>
       <button class="ah-tab" data-panel="p-git">3. Complexity &amp; Git Hotspots</button>
@@ -115,7 +116,7 @@
       <div class="ah-grid">
         <section class="ah-card">
           <h2>6-Axis Health Radar <span class="ah-badge">Polar</span></h2>
-          <div class="ah-hint">Area più ampia = architettura più pulita su cicli, layer, orfani, Main Sequence e coupling.</div>
+          <div class="ah-hint">Larger area = cleaner architecture across cycles, layers, orphans, main sequence and coupling.</div>
           <div class="ah-svg-box" id="chart-radar"></div>
         </section>
         <section class="ah-card">
@@ -140,7 +141,7 @@
         </section>
         <section class="ah-card">
           <h2>Domain DSM Heatmap <span class="ah-badge">N×N Matrix</span></h2>
-          <div class="ah-hint">Riga importa Colonna. Celle rosse = cicli bidirezionali tra domini.</div>
+          <div class="ah-hint">Row imports column. Red cells = bidirectional cycles between domains.</div>
           <div class="ah-svg-box" id="chart-dsm"></div>
         </section>
       </div>
@@ -166,7 +167,7 @@
         </section>
         <section class="ah-card">
           <h2>Parallel Coordinates (Multi-Metric Profile) <span class="ah-badge">4 Axes</span></h2>
-          <div class="ah-hint">Confronta LOC · McCabe · Cognitive · Maintainability Index sui file più complessi.</div>
+          <div class="ah-hint">Compares LOC · McCabe · Cognitive · Maintainability Index on the most complex files.</div>
           <div class="ah-svg-box" id="chart-parallel"></div>
         </section>
       </div>
@@ -249,7 +250,7 @@
     <div class="ah-panel" id="p-perf">
       <section class="ah-card" style="margin-bottom:18px;">
         <h2>Enterprise Findings Severity Breakdown (OWASP · SRE · DB · API · Obs · Tests) <span class="ah-badge">Stacked Bar</span></h2>
-        <div class="ah-hint">Distribuzione globale per severità: Rosso = CRITICAL · Arancio = HIGH · Blu = MEDIUM.</div>
+        <div class="ah-hint">Global distribution by severity: red = CRITICAL · orange = HIGH · blue = MEDIUM.</div>
         <div class="ah-svg-box" id="chart-severity" style="min-height:220px;"></div>
       </section>
       <div class="ah-grid">
@@ -440,6 +441,7 @@
   </div>
 
   <div id="ah-tip" class="ah-tip"></div>
+</main>
   <script src="portal-ui.js?v=fp4"></script>
   <script src="live-reload.js"></script>
   <script src="js/arch-health.js"></script>

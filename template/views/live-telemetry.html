@@ -111,6 +111,7 @@
   <script defer src="portal-ui.js?v=fp3"></script>
 </head>
 <body>
+<main id="main" style="display:contents">
   <div class="header">
     <div class="header-left">
       <div>
@@ -135,7 +136,7 @@
       <div class="spark-wrap"><svg id="spark-cpu" viewBox="0 0 240 54" preserveAspectRatio="none"></svg></div>
     </div>
     <div class="card">
-      <div class="kpi-label">Memoria RAM</div>
+      <div class="kpi-label">RAM</div>
       <div class="kpi-value" id="kpi-mem">--%</div>
       <div class="kpi-sub" id="kpi-mem-sub">-- / -- MB</div>
       <div class="progress-track"><div class="progress-fill" id="bar-mem"></div></div>
@@ -144,7 +145,7 @@
     <div class="card">
       <div class="kpi-label">Disco Workspace</div>
       <div class="kpi-value" id="kpi-disk">--%</div>
-      <div class="kpi-sub" id="kpi-disk-sub">-- GB liberi</div>
+      <div class="kpi-sub" id="kpi-disk-sub">-- GB free</div>
       <div class="progress-track"><div class="progress-fill" id="bar-disk"></div></div>
     </div>
     <div class="card">
@@ -205,10 +206,11 @@
         </tr>
       </thead>
       <tbody id="runs-tbody">
-        <tr><td colspan="3" style="color:#8b8b8b;padding:12px 6px;">Nessun run recente.</td></tr>
+        <tr><td colspan="3" style="color:#8b8b8b;padding:12px 6px;">No recent runs.</td></tr>
       </tbody>
     </table>
   </div>
+</main>
 
   <script src="js/live-telemetry.js"></script>
 </body>

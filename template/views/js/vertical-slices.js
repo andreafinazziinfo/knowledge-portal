@@ -63,7 +63,7 @@ function renderSwimlane() {
     svg += `<text x="${x + 10}" y="30" fill="${col.color}" font-size="11" font-weight="700" font-family="Inter,system-ui,sans-serif">${Portal.esc.html(col.title)}</text>`;
     svg += `<line x1="${x + 8}" y1="38" x2="${x + colW - 8}" y2="38" stroke="#2c2c2c" stroke-width="1"/>`;
     if (col.items.length === 0) {
-      svg += `<text x="${x + 12}" y="66" fill="#6b7280" font-size="11" font-style="italic">(none detected)</text>`;
+      svg += `<text x="${x + 12}" y="66" fill="#9ca3af" font-size="11" font-style="italic">(none detected)</text>`;
     } else {
       col.items.forEach((txt, ri) => {
         const y = 48 + ri * 34;
@@ -137,10 +137,10 @@ function render() {
     return `<tr class="clickable ${sl.id === selectedSliceId ? 'row-sel' : ''}" data-id="${Portal.esc.html(sl.id)}" data-action="selectSlice" data-arg="${Portal.esc.html(sl.id)}">
       <td><span class="method m-${Portal.esc.html(sl.method)}">${Portal.esc.html(sl.method)}</span> <code style="font-size:11.5px;">${Portal.esc.html(sl.endpoint)}</code></td>
       <td><span class="pill">${Portal.esc.html(sl.feature)}</span></td>
-      <td>${comps || '<span style="color:#6b7280;">—</span>'}</td>
-      <td>${stores || '<span style="color:#6b7280;">—</span>'}</td>
+      <td>${comps || '<span style="color:#9ca3af;">—</span>'}</td>
+      <td>${stores || '<span style="color:#9ca3af;">—</span>'}</td>
       <td><span class="link" data-action="openInReader" data-arg="${Portal.esc.html(br.file)}">${Portal.esc.html(shortName(br.file))}</span><div style="font-size:10px;color:#9ca3af;">${Portal.esc.html(br.handler || '')}</div></td>
-      <td>${downstream || '<span style="color:#6b7280;">—</span>'}</td>
+      <td>${downstream || '<span style="color:#9ca3af;">—</span>'}</td>
       <td><span class="conf ${confCls}">${Portal.esc.html(sl.confidence)}</span></td>
     </tr>`;
   }).join('');

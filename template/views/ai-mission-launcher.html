@@ -36,6 +36,7 @@
   </style>
 </head>
 <body>
+<main id="main" style="display:contents">
   <div class="wrap">
     <div class="topbar">
       <div>
@@ -71,7 +72,7 @@
           <input id="mission-task" class="inp" type="search" placeholder="Task or target module (e.g. server auth, git_dag, api_catalog) ...">
           <div class="row">
             <label style="font-size:11.5px;color:var(--text-muted,#8b8b8b);">Budget: <strong id="tok-lbl">2000</strong> tokens</label>
-            <input id="mission-budget" type="range" min="600" max="8000" step="200" value="2000" style="flex:1;">
+            <input id="mission-budget" aria-label="Token budget" type="range" min="600" max="8000" step="200" value="2000" style="flex:1;">
           </div>
           <div class="row">
             <button class="btn primary" id="btn-run-slice" type="button">🔪 Slice for Task</button>
@@ -98,7 +99,7 @@
 
         <section class="card">
           <h2>CodeMode Read-Only AST Sandbox</h2>
-          <textarea id="cm-code" class="ta">mc = portal.mission_control()
+          <textarea id="cm-code" aria-label="CodeMode script" class="ta">mc = portal.mission_control()
 dag = portal.git_dag()
 result = {
     "health": mc.get("kpis", {}).get("health_score"),
@@ -133,6 +134,7 @@ All outputs are formatted for direct copy-paste into any AI coding agent.</pre>
       </section>
     </div>
   </div>
+</main>
 
   <script src="js/ai-mission-launcher.js"></script>
 </body>

@@ -114,7 +114,7 @@ function render() {
   });
 
   if (list.length === 0) {
-    grid.innerHTML = '<div style="grid-column: 1/-1; text-align:center; padding:40px; color:var(--muted)">Nessuna tabella corrispondente ai filtri di ricerca.</div>';
+    grid.innerHTML = '<div style="grid-column: 1/-1; text-align:center; padding:40px; color:var(--muted)">No tables match the search filters.</div>';
     return;
   }
 
@@ -144,8 +144,8 @@ function render() {
           </div>
         </div>
         <div>
-          <div class="sec-title">Colonne &amp; Attributi</div>
-          <div class="cols">${colListHtml || '<span style="color:var(--muted)">Nessuna colonna definita</span>'}</div>
+          <div class="sec-title">Columns &amp; attributes</div>
+          <div class="cols">${colListHtml || '<span style="color:var(--muted)">No columns defined</span>'}</div>
         </div>
         ${fks.length ? `
         <div>
@@ -197,7 +197,7 @@ function generateJoinQuery(tableName) {
     joins += `\nLEFT JOIN ${fk.target_table} ${alias} ON t.${fk.column || 'id'} = ${alias}.id`;
   });
   sql += `\n${joins}\nLIMIT 100;`;
-  document.getElementById('sql-modal-title').textContent = `🔍 Query JOIN Automatica: ${t.name}`;
+  document.getElementById('sql-modal-title').textContent = `🔍 Auto-generated JOIN query: ${t.name}`;
   document.getElementById('sql-modal-code').textContent = sql;
   document.getElementById('sql-modal').style.display = 'flex';
 }

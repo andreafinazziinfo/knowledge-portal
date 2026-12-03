@@ -56,6 +56,8 @@
   <script defer src="portal-ui.js?v=fp3"></script>
 </head>
 <body>
+<main id="main" style="display:contents">
+<h1 style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap">Knowledge Portal — WebGL 3D GPU Knowledge Graph</h1>
 <div id="hud">
   <strong>🌐 WebGL 3D GPU Knowledge Graph</strong>
   <span id="hud-stats">Caricamento spazio 3D...</span>
@@ -63,7 +65,7 @@
     <button id="btn-3d-cycles" data-action="toggle3DCycles" class="hud-btn" title="Rileva e illumina cicli in 3D">
       <span>🔴</span> Cicli
     </button>
-    <button id="btn-3d-orphans" data-action="toggle3DOrphans" class="hud-btn" title="Isola nodi orfani in 3D">
+    <button id="btn-3d-orphans" data-action="toggle3DOrphans" class="hud-btn" title="Isolate orphan nodes in 3D">
       <span>⚪</span> Orfani
     </button>
     <button id="btn-3d-reset" data-action="reset3DCamera" class="hud-btn" title="Ripristina camera 3D">
@@ -87,13 +89,14 @@
   <div id="insp-path" style="font-size:11px; color:#8b8b8b; margin-top:4px; font-family:monospace; word-break:break-all;">-</div>
   <div style="display:flex; gap:6px; margin-top:12px;">
     <button data-action="openCurrent3DNodeInReader" style="flex:1; padding:7px 10px; background:#0284c7; color:#fff; border:none; border-radius:6px; cursor:pointer; font-size:11px; font-weight:600;">
-      📖 Apri nel Reader
+      📖 Open in Reader
     </button>
     <button id="btn-3d-ego" data-action="toggle3DEgoNetwork" style="flex:1; padding:7px 10px; background:#232323; color:#fff; border:1px solid rgba(255, 255, 255, 0.14); border-radius:6px; cursor:pointer; font-size:11px; font-weight:600;">
-      🎯 Isola Vicini
+      🎯 Isolate neighbours
     </button>
   </div>
 </div>
+</main>
 
 <script src="js/graph_3d.js"></script>
 </body>

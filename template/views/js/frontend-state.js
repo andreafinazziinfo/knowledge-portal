@@ -124,9 +124,9 @@ function render() {
         <span>API Calls: <strong>${Portal.esc.html(st.api_calls_count || 0)}</strong></span>
       </div>
       <div class="sec-title">UI Consumers (${(st.consumers || []).length})</div>
-      <div>${consumers.length ? consumers.map(c => `<span class="pill">${Portal.esc.html(c.split('/').pop())}</span>`).join('') : '<span style="font-size:11px;color:#6b7280;">No direct component imports detected</span>'}</div>
+      <div>${consumers.length ? consumers.map(c => `<span class="pill">${Portal.esc.html(c.split('/').pop())}</span>`).join('') : '<span style="font-size:11px;color:#9ca3af;">No direct component imports detected</span>'}</div>
       <div class="sec-title">Endpoints (${(st.endpoints || []).length})</div>
-      <div>${eps.length ? eps.map(e => `<span class="pill" style="border-color:#38bdf8;">${Portal.esc.html(e)}</span>`).join('') : '<span style="font-size:11px;color:#6b7280;">Pure local state</span>'}</div>
+      <div>${eps.length ? eps.map(e => `<span class="pill" style="border-color:#38bdf8;">${Portal.esc.html(e)}</span>`).join('') : '<span style="font-size:11px;color:#9ca3af;">Pure local state</span>'}</div>
       ${deps.length ? `<div class="sec-title">Cross-Store Coupling</div><div>${deps.map(d => `<span class="pill" style="border-color:#f59e0b;">${Portal.esc.html(d)}</span>`).join('')}</div>` : ''}
     </div>`;
   }).join('');

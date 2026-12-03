@@ -10,7 +10,7 @@ function renderSidebar() {
     if (!q) return true;
     return `${c.label} ${c.file} ${(c.db_tables || []).join(' ')}`.toLowerCase().includes(q);
   });
-  if (!items.length) { list.innerHTML = '<div style="color:#737373;padding:12px;font-size:12px;">No matching call chains.</div>'; return; }
+  if (!items.length) { list.innerHTML = '<div style="color:#a1a1aa;padding:12px;font-size:12px;">No matching call chains.</div>'; return; }
   list.innerHTML = items.map(({ c, idx }) => `
     <div class="chain-item ${idx === selectedIdx ? 'active' : ''}" role="button" tabindex="0" data-action="selectChain" data-arg="${idx}">
       <div class="chain-lbl">${Portal.esc.html(c.label)}</div>

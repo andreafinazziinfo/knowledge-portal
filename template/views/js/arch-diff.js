@@ -31,7 +31,7 @@
     const svg = d3.select('#ad-chart').append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`);
     const x = d3.scaleLinear().domain([0, Math.max(1, hist.length - 1)]).range([pad, W - 20]);
     const y = d3.scaleLinear().domain([0, 100]).range([H - pad, 16]);
-    svg.append('g').attr('transform', `translate(${pad},0)`).call(d3.axisLeft(y).ticks(4)).attr('color', '#737373');
+    svg.append('g').attr('transform', `translate(${pad},0)`).call(d3.axisLeft(y).ticks(4)).attr('color', '#a1a1aa');
     const area = d3.area().x((_, i) => x(i)).y0(H - pad).y1(d => y(d.health_score || 0));
     svg.append('path').datum(hist).attr('fill', 'rgba(52,211,153,0.16)').attr('d', area);
     const line = d3.line().x((_, i) => x(i)).y(d => y(d.health_score || 0));

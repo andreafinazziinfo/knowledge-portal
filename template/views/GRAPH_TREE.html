@@ -31,6 +31,8 @@
   <script defer src="portal-ui.js?v=fp3"></script>
 </head>
 <body>
+<main id="main" style="display:contents">
+<h1 style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap">Graphify D3 Zoomable Tree</h1>
 <div id="hud" style="display:flex;flex-direction:column;gap:8px;">
   <div id="hud-label">🌳 D3 Hierarchical Directory Tree</div>
   <div style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -42,6 +44,7 @@
 </div>
 <div id="legend"><h3>Communities</h3><div id="legend-list">Loading...</div></div>
 <svg id="tree-svg"><g id="container-group"></g></svg>
+</main>
 <script src="js/GRAPH_TREE.js"></script>
 </body>
 </html>
