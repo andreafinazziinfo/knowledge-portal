@@ -39,3 +39,6 @@ Thumbs.db
 
 !template/vendor/katex/fonts/
 !template/vendor/katex/fonts/**
+
+# Private sanitization keyword list (never commit; see knowledge_portal/sanitize.py)
+.sanitize-keywords
