@@ -23,6 +23,8 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 
+from knowledge_portal.core.gitsafe import safe_git_paths, safe_git_ref
+
 _STOPWORDS = frozenset({
     "the", "and", "for", "with", "that", "this", "from", "into", "when", "where",
     "what", "how", "fix", "add", "update", "make", "need", "use", "using", "file",
@@ -1116,8 +1118,10 @@ def ai_slop_and_cheat_guard(project_dir: Path, files: list[str], base: str, data
 
     # 3. Check git diff for removed asserts
     try:
+        safe_base = safe_git_ref(base, "HEAD")
+        safe_files = safe_git_paths(files[:15])
         proc = subprocess.run(
-            ["git", "diff", "-U0", base, "--", *files[:15]] if files else ["git", "diff", "-U0", base],
+            ["git", "diff", "-U0", "--end-of-options", safe_base, "--", *safe_files] if safe_files else ["git", "diff", "-U0", "--end-of-options", safe_base],
             cwd=str(project_dir),
             capture_output=True,
             text=True,
@@ -1148,12 +1152,17 @@ def check_diff(
 ) -> dict[str, Any]:
     """Pre-commit / pre-PR diff guard with AI slop/cheat guard, Change Risk Score, and exact tests."""
     budget = max(400, min(int(max_tokens or 1500), 6000))
+    try:
+        base = safe_git_ref(base, "HEAD")
+        safe_git_paths(files or [])
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc), "code": "invalid_git_argument"}
     target_files = [str(f).replace("\\", "/").lstrip("./") for f in (files or []) if str(f).strip()]
 
     if not target_files:
         try:
             proc = subprocess.run(
-                ["git", "diff", "--name-only", base],
+                ["git", "diff", "--name-only", "--end-of-options", base],
                 cwd=str(engine.project_dir),
                 capture_output=True,
                 text=True,
@@ -1240,6 +1249,8 @@ def build_handoff_pack(
     """Generate a portable, verifiable cross-agent handoff snapshot (<= 1500 tok)."""
     budget = max(400, min(int(max_tokens or 1500), 4000))
     diff_res = check_diff(engine, files=files, base="HEAD", max_tokens=budget // 2, test_oracle_gen=test_oracle_gen)
+    if isinstance(diff_res, dict) and diff_res.get("code") == "invalid_git_argument":
+        return diff_res
     health = engine.health_audit()
     h_sum = (health.get("summary") or {}) if isinstance(health, dict) else {}
 

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "knowledge-portal"
-version = "1.0.0"
+dynamic = ["version"]
 description = "Universal Interactive Software Architecture & AST Knowledge Engine"
 readme = "README.md"
 license = { text = "Apache-2.0" }
@@ -21,7 +21,8 @@ test = [
     "pytest-cov>=4.0.0",
     "ruff>=0.4.0",
     "mypy>=1.0.0",
-    "bandit>=1.7.0"
+    "bandit>=1.7.0",
+    "pip-audit>=2.7.0"
 ]
 treesitter = [
     "tree-sitter>=0.21.0",
@@ -38,3 +39,9 @@ ignore = ["E501"]
 
 [tool.setuptools.packages.find]
 include = ["knowledge_portal*"]
+
+[tool.setuptools.dynamic]
+version = {attr = "knowledge_portal.__version__"}
+
+[tool.setuptools.package-data]
+knowledge_portal = ["data/*.txt"]

@@ -11,8 +11,11 @@ services:
     environment:
       PORTAL_READ_ONLY: "1"
       PORTAL_ACCESS_LOG: "1"
+      # Host-header allowlist (comma-separated, '*' disables). Extend it when you
+      # reach the portal through another hostname or IP.
+      PORTAL_ALLOWED_HOSTS: "localhost,127.0.0.1"
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/telemetry', timeout=3)"]
       interval: 30s
