@@ -196,7 +196,7 @@
       ].map(([v, l]) => `<div class="kpi"><div class="kpi-v">${esc(v)}</div><div class="kpi-l">${esc(l)}</div></div>`).join('');
 
       document.getElementById('wt-queues').innerHTML = ['all', ...queues].map(q =>
-        `<button class="chip ${queueFilter === q ? 'active' : ''}" onclick="setQueue('${esc(q)}')">${esc(q)}</button>`
+        `<button class="chip ${queueFilter === q ? 'active' : ''}" data-pcall="setQueue" data-parg="${esc(q)}">${esc(q)}</button>`
       ).join('');
 
       const q = (document.getElementById('wt-q').value || '').trim().toLowerCase();
@@ -211,7 +211,7 @@
 
       document.getElementById('wt-tasks-body').innerHTML = fTasks.length ? fTasks.map(t => {
         const prods = (t.producers || []).slice(0, 6).map(p =>
-          `<span class="pill"><span class="link" onclick="openInReader('${esc(p.file)}')">${esc(p.file.split('/').pop())}:${esc(p.line)}</span> (${esc(p.call)})</span>`
+          `<span class="pill"><span class="link" data-pcall="openInReader" data-parg="${esc(p.file)}">${esc(p.file.split('/').pop())}:${esc(p.line)}</span> (${esc(p.call)})</span>`
         ).join('');
         const retryStr = [
           t.max_retries != null ? `max=${t.max_retries}` : '',
@@ -222,7 +222,7 @@
           t.time_limit != null ? `hard=${t.time_limit}s` : '',
         ].filter(Boolean).join(' / ') || '—';
         return `<tr>
-          <td><div><strong>${esc(t.function || t.name)}</strong></div><div style="font-size:10px;color:#9ca3af;"><span class="link" onclick="openInReader('${esc(t.file)}')">${esc(t.file)}:${esc(t.line)}</span></div></td>
+          <td><div><strong>${esc(t.function || t.name)}</strong></div><div style="font-size:10px;color:#9ca3af;"><span class="link" data-pcall="openInReader" data-parg="${esc(t.file)}">${esc(t.file)}:${esc(t.line)}</span></div></td>
           <td><span class="q-badge">${esc(t.queue || 'default')}</span></td>
           <td><span style="font-family:ui-monospace,monospace;font-size:11px;">${esc(retryStr)}</span></td>
           <td><span style="font-family:ui-monospace,monospace;font-size:11px;">${esc(limStr)}</span></td>
@@ -238,7 +238,7 @@
         <td><code>${esc(b.task)}</code></td>
         <td><span class="pill">${esc(b.schedule)}</span></td>
         <td><span class="q-badge">${esc(b.queue || 'default')}</span></td>
-        <td><span class="link" onclick="openInReader('${esc(b.file)}')">${esc(b.file)}:${esc(b.line)}</span></td>
+        <td><span class="link" data-pcall="openInReader" data-parg="${esc(b.file)}">${esc(b.file)}:${esc(b.line)}</span></td>
       </tr>`).join('') : '<tr><td colspan="5" class="empty">No Beat schedules match the current filter.</td></tr>';
     }
 

@@ -141,7 +141,7 @@
       const sb = document.getElementById('tagSidebar');
       let html = `<div class="tag-item ${activeTag === 'ALL' ? 'active' : ''}" onclick="selectTag('ALL')"><span>All Tags</span><span>${eps.length}</span></div>`;
       Object.keys(counts).sort().forEach(t => {
-        html += `<div class="tag-item ${activeTag === t ? 'active' : ''}" onclick="selectTag('${esc(t)}')"><span>${esc(t)}</span><span style="opacity:0.65;">${counts[t]}</span></div>`;
+        html += `<div class="tag-item ${activeTag === t ? 'active' : ''}" data-pcall="selectTag" data-parg="${esc(t)}"><span>${esc(t)}</span><span style="opacity:0.65;">${counts[t]}</span></div>`;
       });
       sb.innerHTML = html;
     }
@@ -172,7 +172,7 @@
           <div class="ep-summary">${esc(e.summary || '')}</div>
           <div class="ep-details">
             <span>Handler: <code>${esc(e.handler || '-')}</code></span>
-            <span>File: <span class="ep-link" onclick="openInReader('${esc(e.file)}')">${esc(e.file)}:${e.line || 1}</span></span>
+            <span>File: <span class="ep-link" data-pcall="openInReader" data-parg="${esc(e.file)}">${esc(e.file)}:${e.line || 1}</span></span>
             ${e.response_model ? `<span>Response: <code>${esc(e.response_model)}</code></span>` : ''}
             <span>Stack: ${esc(e.framework || 'HTTP')}</span>
           </div>

@@ -106,13 +106,13 @@
       const prs = d.prompts || [];
       document.getElementById('cnt-pr').textContent = prs.length;
       document.getElementById('list-pr').innerHTML = prs.length
-        ? prs.map(p => `<div class="row" onclick="openInReader('${esc(p.file)}')"><strong>${esc(p.name)}</strong> (~${p.est_tokens} tokens · ${esc(p.kind)}) — <code>${esc(p.file)}:${p.line}</code></div>`).join('')
+        ? prs.map(p => `<div class="row" data-pcall="openInReader" data-parg="${esc(p.file)}"><strong>${esc(p.name)}</strong> (~${p.est_tokens} tokens · ${esc(p.kind)}) — <code>${esc(p.file)}:${p.line}</code></div>`).join('')
         : '<div style="color:#737373;font-size:12px;">No prompt templates or SYSTEM_PROMPT constants detected.</div>';
 
       const grs = d.guardrails || [];
       document.getElementById('cnt-gr').textContent = grs.length;
       document.getElementById('list-gr').innerHTML = grs.length
-        ? grs.map(g => `<div class="row" onclick="openInReader('${esc(g.file)}')"><span class="pill p-${esc(g.severity)}">${esc(g.severity)}</span><strong>[${esc(g.rule)}]</strong> <code>${esc(g.file)}:${g.line}</code> — ${esc(g.detail)}</div>`).join('')
+        ? grs.map(g => `<div class="row" data-pcall="openInReader" data-parg="${esc(g.file)}"><span class="pill p-${esc(g.severity)}">${esc(g.severity)}</span><strong>[${esc(g.rule)}]</strong> <code>${esc(g.file)}:${g.line}</code> — ${esc(g.detail)}</div>`).join('')
         : '<div style="color:#737373;font-size:12px;">Zero LLM guardrail or prompt-injection risks detected!</div>';
     })();
   </script>
