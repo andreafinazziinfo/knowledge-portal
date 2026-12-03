@@ -14,6 +14,12 @@ services:
       # Host-header allowlist (comma-separated, '*' disables). Extend it when you
       # reach the portal through another hostname or IP.
       PORTAL_ALLOWED_HOSTS: "localhost,127.0.0.1"
+      # Generated data goes to the writable named volume below; the root fs and the project stay read-only.
+      PORTAL_DATA_DIR: /portal-data/data
+    volumes:
+      # Project to explore (read-only). Override with PORTAL_PROJECT_DIR=/path/to/project.
+      - ${PORTAL_PROJECT_DIR:-./sample_project}:/project:ro
+      - portal-data:/portal-data
     ports:
       - "127.0.0.1:8000:8000"
     healthcheck:
@@ -21,3 +27,7 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+
+# First run: docker compose run --rm knowledge-portal scan /project   (fills the portal-data volume)
+volumes:
+  portal-data:

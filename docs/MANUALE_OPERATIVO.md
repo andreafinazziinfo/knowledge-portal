@@ -56,8 +56,23 @@ pip install -e .
 ### Metodo B: Docker (Zero Setup)
 
 ```bash
-docker run -d -p 8000:8000 -v $(pwd):/app/data ghcr.io/your-org/knowledge-portal:latest
+# 1) genera i dati una volta (progetto montato in sola lettura, dati nel volume scrivibile /portal-data)
+docker run --rm -v "$(pwd)":/project:ro -v kp-data:/portal-data ghcr.io/your-org/knowledge-portal:latest scan /project
+# 2) servi il portale
+docker run -d -p 127.0.0.1:8000:8000 -v "$(pwd)":/project:ro -v kp-data:/portal-data ghcr.io/your-org/knowledge-portal:latest
 ```
+
+L'immagine imposta `PORTAL_DATA_DIR=/portal-data/data`: con `read_only: true` il filesystem root resta immutabile e solo il
+volume `portal-data` e scrivibile. Con `docker compose`: `docker compose run --rm knowledge-portal scan /project` e poi
+`docker compose up` (variabile `PORTAL_PROJECT_DIR` per scegliere il progetto, default `./sample_project`).
+
+### Dove finiscono i dati generati
+
+L'interfaccia web e distribuita dentro il pacchetto (`knowledge_portal._ui`, sorgente `template/`) ed e di sola lettura.
+I dati generati vanno in `<progetto>/.portal/data/` (JSON/JS, indice FTS), mentre `llms.txt`, `llms-full.txt` e la cache
+incrementale stanno in `<progetto>/.portal/`. La cartella e ignorata da git (`.portal/` in `.gitignore`).
+Priorita: `--data-dir` (o `scan --output`), poi la variabile `PORTAL_DATA_DIR`, poi `<progetto>/.portal/data`.
+Il server serve la UI dalla cartella del pacchetto e `/data/*`, `/views/data/*`, `/llms.txt` dalla cartella dati.
 
 ---
 
@@ -71,8 +86,11 @@ Scansiona la cartella di progetto ed estrae l'albero AST poliglotta generando `g
 # Scansione della directory corrente
 knowledge-portal scan
 
-# Scansione di una cartella specifica con output personalizzato
-knowledge-portal scan /path/to/my-codebase --output /path/to/output
+# Scansione di una cartella specifica: i dati vanno in /path/to/my-codebase/.portal/
+knowledge-portal scan /path/to/my-codebase
+
+# Cartella dati personalizzata (--output e un alias di --data-dir; vale anche PORTAL_DATA_DIR)
+knowledge-portal scan /path/to/my-codebase --data-dir /path/to/output
 
 # Scansione classica solo Python (se non si desidera analizzare JS/TS/Go/Rust)
 knowledge-portal scan --classic
@@ -83,7 +101,7 @@ knowledge-portal scan --classic
 Avvia il server HTTP locale con supporto SSE per il live-reload automatico quando i file vengono modificati:
 
 ```bash
-knowledge-portal serve --port 8000
+knowledge-portal serve --dir /path/to/my-codebase --port 8000   # legge /path/to/my-codebase/.portal/data
 ```
 Apri il browser su: `http://localhost:8000/dashboard.html`
 
@@ -111,7 +129,7 @@ git push -f origin gh-pages
 Compila una pianta topologica e mappa architetturale SVG a partire da un descrittore `architecture.yaml`:
 
 ```bash
-knowledge-portal floorplan architecture.yaml --output template/views/floorplan.html
+knowledge-portal floorplan architecture.yaml   # scrive in .portal/views/floorplan.html (servito come /views/floorplan.html)
 ```
 
 ### 3.5 Audit di Sicurezza OPSEC (`audit`)
@@ -163,7 +181,7 @@ knowledge-portal audit .
 - **`PORTAL_READ_ONLY=1`**: Blocca tutti gli endpoint mutanti (`POST`, rebuild, sync, console) con `403`, mantenendo attivi tutti i `GET` e `/api/telemetry`.
 - **`PORTAL_API_TOKEN`**: Se impostato, richiede `X-Portal-Token` o `Authorization: Bearer <token>` sulle operazioni di scrittura.
 - **`PORTAL_ACCESS_LOG=1`**: Emette access log JSON strutturati su `stdout`.
-- **Container Hardened**: Esegue come utente non-root `portaluser` con filesystem `read_only: true`, `no-new-privileges:true` e healthcheck su `/api/telemetry`.
+- **Container Hardened**: Esegue come utente non-root `portaluser` con filesystem `read_only: true` (i dati generati stanno nel volume `portal-data`, `PORTAL_DATA_DIR=/portal-data/data`), `no-new-privileges:true` e healthcheck su `/api/telemetry`.
 - **CLI & MCP Integration**: `knowledge-portal mcp`, `knowledge-portal status` e `knowledge-portal query` usano `PortalMcpEngine` + **SQLite FTS5 (`bm25` + prefix)** su `omni-search.fts.sqlite` (zero dipendenze esterne, `safe_resolve_under` attivo su `portal_read_doc`, tool `portal_graph_neighbors` incluso e extra opzionale `[treesitter]`).
 
 ### Pipeline CI/CD (`CI Suite`)

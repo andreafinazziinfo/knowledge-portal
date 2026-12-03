@@ -40,17 +40,23 @@ Requires Python 3.10+.
 ```bash
 git clone https://github.com/andreafinazziinfo/knowledge-portal.git
 cd knowledge-portal
-pip install -e .
+pip install -e .          # or: pip install knowledge-portal (the web UI ships inside the package)
 
-# Scan a project (writes graph.json, db-schema.json, process-flows.json, ...)
-knowledge-portal scan ./sample_project --output ./template/data
+# Scan a project. Generated data (graph.json, db-schema.json, llms.txt, ...) goes to
+# <project>/.portal/ (gitignored), never into the package or the UI directory.
+knowledge-portal scan ./sample_project
 
-# Serve the portal at http://127.0.0.1:8000
-knowledge-portal serve --dir . --port 8000
+# Serve the portal for that project at http://127.0.0.1:8000
+knowledge-portal serve --dir ./sample_project --port 8000
 
 # Or export a self-contained static site
 knowledge-portal export ./sample_project --output ./dist
 ```
+
+Generated data location: `<project>/.portal/data/` (plus `<project>/.portal/llms.txt`, `llms-full.txt`).
+Override it with `--data-dir DIR` (`scan`, `serve`, `export`, `mcp`, `query`, ...; `scan --output` is kept as an alias) or the
+`PORTAL_DATA_DIR` environment variable. Precedence: flag, then env, then `<project>/.portal/data`.
+Until a scan has run, the dashboard shows a "run `knowledge-portal scan`" banner and `/data/*` answers 404 JSON.
 
 `serve` binds to `127.0.0.1` by default. Docker: see [docs/MANUALE_OPERATIVO.md](docs/MANUALE_OPERATIVO.md).
 
@@ -71,14 +77,14 @@ Report vulnerabilities privately via GitHub Security Advisories.
 
 ## MCP setup
 
-Scan first so the server has data, then register it with your MCP client (stdio transport). Example client configuration:
+Scan first so the server has data (`--data-dir` is optional: it defaults to `<project>/.portal/data`), then register it with your MCP client (stdio transport). Example client configuration:
 
 ```json
 {
   "mcpServers": {
     "knowledge-portal": {
       "command": "knowledge-portal",
-      "args": ["mcp", "--dir", "/path/to/project", "--data-dir", "/path/to/project/template/data"]
+      "args": ["mcp", "--dir", "/path/to/project", "--data-dir", "/path/to/project/.portal/data"]
     }
   }
 }
@@ -94,9 +100,9 @@ knowledge-portal {scan,export,serve,floorplan,audit,mcp,status,query,report,gate
 
 | Command | Purpose |
 |---|---|
-| `scan` | Scan a codebase and generate graph data (`--no-cache`, `--workers`, `--static-js`) |
+| `scan` | Scan a codebase and generate graph data into `<project>/.portal/` (`--data-dir`/`--output`, `--no-cache`, `--workers`, `--static-js`) |
 | `export` | Export a static, serverless bundle |
-| `serve` | Start the HTTP server with SSE live-reload (`--host`, `--port`, `--dir`) |
+| `serve` | Start the HTTP server with SSE live-reload (`--host`, `--port`, `--dir`, `--data-dir`) |
 | `floorplan` | Generate the SVG floorplan from `architecture.yaml` |
 | `audit` | Sanitization audit |
 | `mcp` | Start the stdio MCP server |
