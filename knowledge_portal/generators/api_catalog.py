@@ -68,13 +68,8 @@ def _tag_from_path(rel: str, route_path: str) -> str:
     return stem.replace("_", " ").replace("-", " ").title()
 
 
-def _extract_python_routes(rel: str, src: str) -> list[dict[str, Any]]:
-    try:
-        tree = ast.parse(src)
-    except Exception:
-        return []
-
-    # Detect file-level APIRouter(prefix="...") or Blueprint(..., url_prefix="...")
+def _detect_router_prefix_and_tags(tree: ast.AST) -> tuple[str, list[str]]:
+    """Detect file-level APIRouter(prefix="...") or Blueprint(..., url_prefix="...")."""
     router_prefix = ""
     router_tags: list[str] = []
     for node in ast.walk(tree):
@@ -88,6 +83,118 @@ def _extract_python_routes(rel: str, src: str) -> list[dict[str, Any]]:
                         for elt in kw.value.elts:
                             if isinstance(elt, ast.Constant) and isinstance(elt.value, str):
                                 router_tags.append(elt.value)
+    return router_prefix, router_tags
+
+
+def _decorator_methods(dec: ast.Call, attr: str) -> list[str] | None:
+    """HTTP methods declared by a route decorator, or None if the decorator is not a route."""
+    if attr in _HTTP_METHODS:
+        return ["WS" if attr == "websocket" else attr.upper()]
+    if attr == "route":
+        methods: list[str] = []
+        for kw in dec.keywords:
+            if kw.arg == "methods" and isinstance(kw.value, (ast.List, ast.Tuple)):
+                for elt in kw.value.elts:
+                    if isinstance(elt, ast.Constant) and isinstance(elt.value, str):
+                        methods.append(elt.value.upper())
+        return methods or ["GET"]
+    return None
+
+
+def _decorator_route(dec: ast.Call) -> str:
+    if dec.args and isinstance(dec.args[0], ast.Constant) and isinstance(dec.args[0].value, str):
+        return dec.args[0].value
+    for kw in dec.keywords:
+        if kw.arg in ("path", "rule") and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
+            return kw.value.value
+    return ""
+
+
+def _detect_auth(node: ast.FunctionDef | ast.AsyncFunctionDef, dec_kw: dict[str, ast.expr]) -> str:
+    if "dependencies" in dec_kw:
+        return "Protected"
+    arg_names = [a.arg.lower() for a in node.args.args + node.args.kwonlyargs]
+    if any(any(h in an for h in _AUTH_HINTS) for an in arg_names):
+        return "Protected"
+    defaults = list(node.args.defaults) + [d for d in node.args.kw_defaults if d is not None]
+    for d in defaults:
+        if isinstance(d, ast.Call):
+            _, dn = _call_parts(d)
+            if dn in ("depends", "security"):
+                return "Protected"
+    return "Public"
+
+
+def _response_model(node: ast.FunctionDef | ast.AsyncFunctionDef, dec_kw: dict[str, ast.expr]) -> str | None:
+    if "response_model" in dec_kw:
+        return ast.unparse(dec_kw["response_model"]) if hasattr(ast, "unparse") else "Model"
+    if node.returns is not None:
+        return ast.unparse(node.returns) if hasattr(ast, "unparse") else "Typed"
+    return None
+
+
+def _endpoint_tag(rel: str, full_path: str, router_tags: list[str], dec_kw: dict[str, ast.expr]) -> str:
+    tag = router_tags[0] if router_tags else _tag_from_path(rel, full_path)
+    tags_node = dec_kw.get("tags")
+    if isinstance(tags_node, (ast.List, ast.Tuple)) and tags_node.elts:
+        first_t = tags_node.elts[0]
+        if isinstance(first_t, ast.Constant) and isinstance(first_t.value, str):
+            tag = first_t.value
+    return tag
+
+
+def _decorator_endpoints(
+    rel: str,
+    node: ast.FunctionDef | ast.AsyncFunctionDef,
+    dec: ast.Call,
+    router_prefix: str,
+    router_tags: list[str],
+    summary: str,
+) -> list[dict[str, Any]]:
+    recv, attr = _call_parts(dec)
+    if recv and recv not in _ROUTER_RECEIVERS and not recv.endswith("_router"):
+        return []
+    methods = _decorator_methods(dec, attr)
+    if methods is None:
+        return []
+    raw_route = _decorator_route(dec)
+    if not raw_route:
+        return []
+
+    full_path = f"{router_prefix}/{raw_route.lstrip('/')}" if router_prefix else raw_route
+    if not full_path.startswith("/"):
+        full_path = "/" + full_path
+    full_path = re.sub(r"//+", "/", full_path)
+
+    dec_kw = {kw.arg: kw.value for kw in dec.keywords if kw.arg}
+    auth = _detect_auth(node, dec_kw)
+    resp_model = _response_model(node, dec_kw)
+    tag = _endpoint_tag(rel, full_path, router_tags, dec_kw)
+    lineno = getattr(node, "lineno", 1)
+    return [
+        {
+            "method": m,
+            "path": full_path,
+            "tag": tag,
+            "summary": summary,
+            "handler": node.name,
+            "file": rel,
+            "line": lineno,
+            "auth": auth,
+            "response_model": resp_model,
+            "framework": "Python",
+        }
+        for m in methods
+    ]
+
+
+def _extract_python_routes(rel: str, src: str) -> list[dict[str, Any]]:
+    try:
+        tree = ast.parse(src)
+    except Exception:
+        return []
+
+    router_prefix, router_tags = _detect_router_prefix_and_tags(tree)
 
     endpoints: list[dict[str, Any]] = []
     for node in ast.walk(tree):
@@ -95,88 +202,9 @@ def _extract_python_routes(rel: str, src: str) -> list[dict[str, Any]]:
             continue
         doc = (ast.get_docstring(node) or "").strip()
         summary = doc.splitlines()[0][:140] if doc else node.name.replace("_", " ").title()
-        lineno = getattr(node, "lineno", 1)
-
         for dec in node.decorator_list:
-            if not isinstance(dec, ast.Call):
-                continue
-            recv, attr = _call_parts(dec)
-            if recv and recv not in _ROUTER_RECEIVERS and not recv.endswith("_router"):
-                continue
-
-            methods: list[str] = []
-            if attr in _HTTP_METHODS:
-                methods = ["WS" if attr == "websocket" else attr.upper()]
-            elif attr == "route":
-                for kw in dec.keywords:
-                    if kw.arg == "methods" and isinstance(kw.value, (ast.List, ast.Tuple)):
-                        for elt in kw.value.elts:
-                            if isinstance(elt, ast.Constant) and isinstance(elt.value, str):
-                                methods.append(elt.value.upper())
-                if not methods:
-                    methods = ["GET"]
-            else:
-                continue
-
-            raw_route = ""
-            if dec.args and isinstance(dec.args[0], ast.Constant) and isinstance(dec.args[0].value, str):
-                raw_route = dec.args[0].value
-            else:
-                for kw in dec.keywords:
-                    if kw.arg in ("path", "rule") and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
-                        raw_route = kw.value.value
-                        break
-            if not raw_route:
-                continue
-
-            full_path = f"{router_prefix}/{raw_route.lstrip('/')}" if router_prefix else raw_route
-            if not full_path.startswith("/"):
-                full_path = "/" + full_path
-            full_path = re.sub(r"//+", "/", full_path)
-
-            dec_kw = {kw.arg: kw.value for kw in dec.keywords if kw.arg}
-            # Auth detection
-            auth = "Public"
-            if "dependencies" in dec_kw:
-                auth = "Protected"
-            else:
-                arg_names = [a.arg.lower() for a in node.args.args + node.args.kwonlyargs]
-                if any(any(h in an for h in _AUTH_HINTS) for an in arg_names):
-                    auth = "Protected"
-                else:
-                    defaults = list(node.args.defaults) + [d for d in node.args.kw_defaults if d is not None]
-                    for d in defaults:
-                        if isinstance(d, ast.Call):
-                            _, dn = _call_parts(d)
-                            if dn in ("depends", "security"):
-                                auth = "Protected"
-                                break
-
-            resp_model = None
-            if "response_model" in dec_kw:
-                resp_model = ast.unparse(dec_kw["response_model"]) if hasattr(ast, "unparse") else "Model"
-            elif node.returns is not None:
-                resp_model = ast.unparse(node.returns) if hasattr(ast, "unparse") else "Typed"
-
-            tag = router_tags[0] if router_tags else _tag_from_path(rel, full_path)
-            if "tags" in dec_kw and isinstance(dec_kw["tags"], (ast.List, ast.Tuple)) and dec_kw["tags"].elts:
-                first_t = dec_kw["tags"].elts[0]
-                if isinstance(first_t, ast.Constant) and isinstance(first_t.value, str):
-                    tag = first_t.value
-
-            for m in methods:
-                endpoints.append({
-                    "method": m,
-                    "path": full_path,
-                    "tag": tag,
-                    "summary": summary,
-                    "handler": node.name,
-                    "file": rel,
-                    "line": lineno,
-                    "auth": auth,
-                    "response_model": resp_model,
-                    "framework": "Python",
-                })
+            if isinstance(dec, ast.Call):
+                endpoints.extend(_decorator_endpoints(rel, node, dec, router_prefix, router_tags, summary))
     return endpoints
 
 
@@ -241,14 +269,10 @@ def _build_openapi_spec(project_name: str, endpoints: list[dict[str, Any]]) -> d
     }
 
 
-def generate_api_catalog(project_dir: Path, data_dir: Path, max_files: int = 2500) -> dict[str, Any]:
-    """Scan project_dir for HTTP/WebSocket routes and write data/api-catalog.json + api_catalog.js."""
-    project_dir = Path(project_dir).resolve()
-    data_dir = Path(data_dir)
+def _scan_route_files(project_dir: Path, max_files: int) -> tuple[list[dict[str, Any]], set[tuple[str, str, str]]]:
     endpoints: list[dict[str, Any]] = []
     seen: set[tuple[str, str, str]] = set()
     scanned = 0
-
     for root, dirs, files in os.walk(project_dir):
         dirs[:] = [d for d in dirs if d not in _IGNORE_DIRS and not d.startswith(".")]
         for fname in files:
@@ -276,8 +300,43 @@ def generate_api_catalog(project_dir: Path, data_dir: Path, max_files: int = 250
                 if key not in seen:
                     seen.add(key)
                     endpoints.append(ep)
+    return endpoints, seen
 
-    # Optional OpenAPI JSON auto-ingestion if no routes found or to enrich
+
+def _openapi_endpoint(cand: str, path_str: str, m_name: str, op: dict[str, Any]) -> dict[str, Any]:
+    tags = op.get("tags") or [_tag_from_path(cand, path_str)]
+    return {
+        "method": m_name.upper(),
+        "path": path_str,
+        "tag": str(tags[0]),
+        "summary": str(op.get("summary") or f"{m_name.upper()} {path_str}"),
+        "handler": str(op.get("operationId") or "openapi"),
+        "file": cand,
+        "line": 1,
+        "auth": "Protected" if op.get("security") else "Public",
+        "response_model": None,
+        "framework": "OpenAPI",
+    }
+
+
+def _ingest_openapi_spec(
+    spec: dict[str, Any], cand: str, endpoints: list[dict[str, Any]], seen: set[tuple[str, str, str]]
+) -> None:
+    for path_str, methods_obj in spec["paths"].items():
+        if not isinstance(methods_obj, dict):
+            continue
+        for m_name, op in methods_obj.items():
+            if m_name.lower() not in _HTTP_METHODS or not isinstance(op, dict):
+                continue
+            if not any(e["method"] == m_name.upper() and e["path"] == path_str for e in endpoints):
+                seen.add((m_name.upper(), path_str, cand))
+                endpoints.append(_openapi_endpoint(cand, path_str, m_name, op))
+
+
+def _load_openapi(
+    project_dir: Path, endpoints: list[dict[str, Any]], seen: set[tuple[str, str, str]]
+) -> dict[str, Any] | None:
+    """Optional OpenAPI JSON auto-ingestion if no routes found or to enrich."""
     openapi_loaded: dict[str, Any] | None = None
     for cand in ("openapi.json", "swagger.json", "backend/openapi.json", "docs/openapi.json"):
         cp = project_dir / cand
@@ -286,31 +345,19 @@ def generate_api_catalog(project_dir: Path, data_dir: Path, max_files: int = 250
                 spec = json.loads(cp.read_text(encoding="utf-8"))
                 if isinstance(spec, dict) and isinstance(spec.get("paths"), dict):
                     openapi_loaded = spec
-                    for path_str, methods_obj in spec["paths"].items():
-                        if not isinstance(methods_obj, dict):
-                            continue
-                        for m_name, op in methods_obj.items():
-                            if m_name.lower() not in _HTTP_METHODS or not isinstance(op, dict):
-                                continue
-                            key = (m_name.upper(), path_str, cand)
-                            if not any(e["method"] == m_name.upper() and e["path"] == path_str for e in endpoints):
-                                seen.add(key)
-                                tags = op.get("tags") or [_tag_from_path(cand, path_str)]
-                                endpoints.append({
-                                    "method": m_name.upper(),
-                                    "path": path_str,
-                                    "tag": str(tags[0]),
-                                    "summary": str(op.get("summary") or f"{m_name.upper()} {path_str}"),
-                                    "handler": str(op.get("operationId") or "openapi"),
-                                    "file": cand,
-                                    "line": 1,
-                                    "auth": "Protected" if op.get("security") else "Public",
-                                    "response_model": None,
-                                    "framework": "OpenAPI",
-                                })
+                    _ingest_openapi_spec(spec, cand, endpoints, seen)
                     break
             except Exception:
                 pass
+    return openapi_loaded
+
+
+def generate_api_catalog(project_dir: Path, data_dir: Path, max_files: int = 2500) -> dict[str, Any]:
+    """Scan project_dir for HTTP/WebSocket routes and write data/api-catalog.json + api_catalog.js."""
+    project_dir = Path(project_dir).resolve()
+    data_dir = Path(data_dir)
+    endpoints, seen = _scan_route_files(project_dir, max_files)
+    openapi_loaded = _load_openapi(project_dir, endpoints, seen)
 
     endpoints.sort(key=lambda e: (e["tag"], e["path"], e["method"]))
     tag_counts = Counter(e["tag"] for e in endpoints)
