@@ -35,14 +35,17 @@ def _python_docstring_lines(tree: ast.AST) -> set[int]:
     """Return 1-based line numbers belonging to module, class, or function docstrings."""
     doc_lines: set[int] = set()
     for node in ast.walk(tree):
-        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
-            if node.body and isinstance(node.body[0], ast.Expr):
-                val = node.body[0].value
-                if isinstance(val, ast.Constant) and isinstance(val.value, str):
-                    start = getattr(node.body[0], "lineno", 0)
-                    end = getattr(node.body[0], "end_lineno", start) or start
-                    if start > 0:
-                        doc_lines.update(range(start, end + 1))
+        if (
+            isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.body
+            and isinstance(node.body[0], ast.Expr)
+        ):
+            val = node.body[0].value
+            if isinstance(val, ast.Constant) and isinstance(val.value, str):
+                start = getattr(node.body[0], "lineno", 0)
+                end = getattr(node.body[0], "end_lineno", start) or start
+                if start > 0:
+                    doc_lines.update(range(start, end + 1))
     return doc_lines
 
 
@@ -171,8 +174,7 @@ def _scan_security_hygiene(src: str, ext: str, rel: str) -> list[dict[str, Any]]
                     if 1 <= ln <= len(raw_lines) and "nosec" not in raw_lines[ln - 1]:
                         eval_lines.add(ln)
 
-        for ln in sorted(eval_lines):
-            findings.append({"rule": "EVAL_EXEC", "path": rel, "line": ln})
+        findings.extend({"rule": "EVAL_EXEC", "path": rel, "line": ln} for ln in sorted(eval_lines))
 
         for lineno, line in enumerate(raw_lines, 1):
             if lineno in doc_lines or lineno in eval_lines or "nosec" in line:

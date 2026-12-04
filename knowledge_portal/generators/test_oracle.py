@@ -114,9 +114,9 @@ def _is_test_file(rel: str) -> tuple[bool, str]:
     if name.endswith(".py"):
         if name.startswith("test_") or name.endswith("_test.py"):
             return True, "python"
-        if ("/tests/" in f"/{low}" or low.startswith("tests/")) and name != "__init__.py" and name != "conftest.py":
-            if "test" in name:
-                return True, "python"
+        in_tests_dir = "/tests/" in f"/{low}" or low.startswith("tests/")
+        if in_tests_dir and name != "__init__.py" and name != "conftest.py" and "test" in name:
+            return True, "python"
     elif name.endswith((".spec.ts", ".test.ts", ".spec.tsx", ".test.tsx", ".spec.js", ".test.js")):
         return True, "javascript" if name.endswith(".js") else "typescript"
     return False, ""

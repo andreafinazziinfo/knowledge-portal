@@ -309,7 +309,8 @@ class _SreState:
 
 def _fstring_log_finding(node: ast.Call, rel: str) -> dict[str, Any] | None:
     func = node.func
-    assert isinstance(func, ast.Attribute)
+    if not isinstance(func, ast.Attribute):
+        return None
     if func.attr not in _LOG_METHODS:
         return None
     owner = ""

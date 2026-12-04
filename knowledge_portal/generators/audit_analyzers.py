@@ -36,16 +36,6 @@ from pathlib import Path  # noqa: F401
 from typing import Any
 
 
-def _load_tomllib() -> Any:
-    """Return the stdlib ``tomllib`` module (Python 3.11+) or None on older interpreters."""
-    try:
-        return importlib.import_module("tomllib")
-    except ImportError:  # pragma: no cover
-        return None
-
-
-tomllib: Any = _load_tomllib()
-
 from knowledge_portal.generators.audit._common import (  # noqa: F401
     _IGNORE_DIRS,
     _is_ignored_path,
@@ -140,3 +130,14 @@ from knowledge_portal.generators.audit.security import (  # noqa: F401
     _scan_security_hygiene,
     analyze_extended_health_checks,
 )
+
+
+def _load_tomllib() -> Any:
+    """Return the stdlib ``tomllib`` module (Python 3.11+) or None on older interpreters."""
+    try:
+        return importlib.import_module("tomllib")
+    except ImportError:  # pragma: no cover
+        return None
+
+
+tomllib: Any = _load_tomllib()

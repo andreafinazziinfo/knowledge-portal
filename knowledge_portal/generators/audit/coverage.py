@@ -21,7 +21,7 @@ def analyze_coverage_reports(project_dir: Path) -> dict[str, Any]:
     for cand in (project_dir / "coverage.xml", project_dir / "backend" / "coverage.xml"):
         if cand.exists() and cand.is_file():
             try:
-                tree = ET.parse(cand)  # nosec B314
+                tree = ET.parse(cand)  # nosec B314  # noqa: S314  # local coverage report from the scanned project
                 for cls in tree.getroot().findall(".//class"):
                     fn = cls.attrib.get("filename", "")
                     rate = cls.attrib.get("line-rate")

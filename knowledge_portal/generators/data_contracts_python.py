@@ -97,9 +97,13 @@ def _orm_tablename(stmt: ast.stmt) -> str | None:
     if not isinstance(stmt, ast.Assign):
         return None
     for tgt in stmt.targets:
-        if isinstance(tgt, ast.Name) and tgt.id == "__tablename__":
-            if isinstance(stmt.value, ast.Constant) and isinstance(stmt.value.value, str):
-                return stmt.value.value.strip().lower()
+        if (
+            isinstance(tgt, ast.Name)
+            and tgt.id == "__tablename__"
+            and isinstance(stmt.value, ast.Constant)
+            and isinstance(stmt.value.value, str)
+        ):
+            return stmt.value.value.strip().lower()
     return None
 
 

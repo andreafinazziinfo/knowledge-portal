@@ -552,10 +552,7 @@ def generate_vertical_slices(project_dir: Path, data_dir: Path) -> dict[str, Any
         calls = _extract_fe_calls(content, rel)
         all_fe_calls.extend(calls)
 
-        imps: list[tuple[str, str]] = []
-        for im in _IMPORT_RE.finditer(content):
-            imps.append((im.group("spec"), im.group("mod")))
-        file_imports[rel] = imps
+        file_imports[rel] = [(im.group("spec"), im.group("mod")) for im in _IMPORT_RE.finditer(content)]
 
         if fpath.suffix.lower() in {".ts", ".js"}:
             sinfo = _extract_store_info(content, rel, calls)
@@ -709,9 +706,8 @@ def generate_vertical_slices(project_dir: Path, data_dir: Path) -> dict[str, Any
                     for comp in sinfo["consumers"]:
                         if comp not in sl["layers"]["components"]:
                             sl["layers"]["components"].append(comp)
-                elif consumer in component_files:
-                    if consumer not in sl["layers"]["components"]:
-                        sl["layers"]["components"].append(consumer)
+                elif consumer in component_files and consumer not in sl["layers"]["components"]:
+                    sl["layers"]["components"].append(consumer)
 
     slices = sorted(
         slices_by_key.values(),

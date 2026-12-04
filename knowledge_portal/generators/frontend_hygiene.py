@@ -192,9 +192,8 @@ def analyze_frontend_hygiene(project_dir: Path, max_files: int = 2000) -> dict[s
             fe_files_scanned += 1
             low_rel = rel.lower()
 
-            if _ERROR_BOUNDARY_RE.search(src):
-                if len(error_boundary_files) < 15:
-                    error_boundary_files.append(rel)
+            if _ERROR_BOUNDARY_RE.search(src) and len(error_boundary_files) < 15:
+                error_boundary_files.append(rel)
 
             if "/router/" in f"/{low_rel}" or low_rel.endswith(("router.ts", "router.js", "routes.ts", "routes.js")):
                 lazy_routes_count += len(_LAZY_ROUTE_RE.findall(src))
@@ -308,20 +307,19 @@ def analyze_frontend_hygiene(project_dir: Path, max_files: int = 2000) -> dict[s
                             )
 
     bundle_stats = _scan_bundle_stats(project_dir)
-    bundle_findings: list[dict[str, Any]] = []
-    for ch in bundle_stats.get("largest_chunks") or []:
-        if ch.get("type") == "js" and float(ch.get("size_kb", 0)) > 500.0:
-            bundle_findings.append(
-                {
-                    "rule": "FE_LARGE_BUNDLE_CHUNK",
-                    "severity": "MEDIUM",
-                    "category": "frontend",
-                    "path": str(ch["file"]),
-                    "line": 1,
-                    "detail": f"JS bundle chunk `{ch['file']}` is {ch['size_kb']} KB (> 500 KB threshold)",
-                    "remediation": "Split vendor/feature chunks via Vite `manualChunks` or dynamic `import()`.",
-                }
-            )
+    bundle_findings: list[dict[str, Any]] = [
+        {
+            "rule": "FE_LARGE_BUNDLE_CHUNK",
+            "severity": "MEDIUM",
+            "category": "frontend",
+            "path": str(ch["file"]),
+            "line": 1,
+            "detail": f"JS bundle chunk `{ch['file']}` is {ch['size_kb']} KB (> 500 KB threshold)",
+            "remediation": "Split vendor/feature chunks via Vite `manualChunks` or dynamic `import()`.",
+        }
+        for ch in bundle_stats.get("largest_chunks") or []
+        if ch.get("type") == "js" and float(ch.get("size_kb", 0)) > 500.0
+    ]
 
     extra_findings: list[dict[str, Any]] = []
     if fe_files_scanned >= 5 and not error_boundary_files:

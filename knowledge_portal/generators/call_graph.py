@@ -245,10 +245,14 @@ def _extract_route_decorator(node: ast.FunctionDef | ast.AsyncFunctionDef) -> st
     for dec in node.decorator_list:
         if isinstance(dec, ast.Call) and isinstance(dec.func, ast.Attribute):
             attr = dec.func.attr.lower()
-            if attr in ("get", "post", "put", "patch", "delete", "websocket", "route"):
-                if dec.args and isinstance(dec.args[0], ast.Constant) and isinstance(dec.args[0].value, str):
-                    m = "WS" if attr == "websocket" else ("ROUTE" if attr == "route" else attr.upper())
-                    return f"{m} {dec.args[0].value}"
+            if (
+                attr in ("get", "post", "put", "patch", "delete", "websocket", "route")
+                and dec.args
+                and isinstance(dec.args[0], ast.Constant)
+                and isinstance(dec.args[0].value, str)
+            ):
+                m = "WS" if attr == "websocket" else ("ROUTE" if attr == "route" else attr.upper())
+                return f"{m} {dec.args[0].value}"
     return None
 
 
@@ -290,10 +294,7 @@ def _module_candidates(rel: str) -> list[str]:
     parts = [p for p in no_ext.split("/") if p]
     if parts and parts[-1] == "__init__":
         parts = parts[:-1]
-    cands: list[str] = []
-    for i in range(len(parts)):
-        cands.append(".".join(parts[i:]))
-    return cands
+    return [".".join(parts[i:]) for i in range(len(parts))]
 
 
 def _extract_imports(tree: ast.Module, rel: str) -> dict[str, tuple[str, str]]:

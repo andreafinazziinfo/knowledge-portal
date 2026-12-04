@@ -494,20 +494,22 @@ def _scan_python_ast_v4(
                     )
 
             # Reliability: Missing timeout=
-            if not _has_nosec(lineno):
-                if (
+            if (
+                not _has_nosec(lineno)
+                and (
                     (recv in _HTTP_CLIENTS and fname in _HTTP_TIMEOUT_CALLS)
                     or (recv == "subprocess" and fname in _SUBPROCESS_CALLS)
                     or fname == "urlopen"
-                ):
-                    if "timeout" not in kw_names:
-                        missing_timeout.append(
-                            {
-                                "path": rel,
-                                "line": lineno,
-                                "call": f"{recv}.{fname}" if recv else fname,
-                            }
-                        )
+                )
+                and "timeout" not in kw_names
+            ):
+                missing_timeout.append(
+                    {
+                        "path": rel,
+                        "line": lineno,
+                        "call": f"{recv}.{fname}" if recv else fname,
+                    }
+                )
 
             # Reliability: Blocking I/O inside async def (ADR-080 P0.2 extended, excludes to_thread/run_in_executor)
             if in_async_fn and not in_thread_offload and not _has_nosec(lineno):

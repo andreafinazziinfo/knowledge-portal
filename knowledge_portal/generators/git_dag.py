@@ -32,7 +32,7 @@ STALE_DAYS_THRESHOLD = 14
 def _run_cmd(cmd: list[str], cwd: Path, timeout: float = 5.0) -> tuple[int, str, str]:
     """Run an external read-only CLI command safely without shell interpolation."""
     try:
-        proc = subprocess.run(  # nosec B603
+        proc = subprocess.run(  # nosec B603  # noqa: S603  # callers pass fixed git/gh argv; shell=False
             cmd,
             cwd=str(cwd),
             capture_output=True,
@@ -275,7 +275,7 @@ def _fetch_open_prs_rest_api(project_dir: Path, timeout: float = 5.0) -> tuple[b
         method="GET",
     )
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosec B310
+        with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosec B310  # noqa: S310  # fixed https://api.github.com URL
             if getattr(resp, "status", 200) >= 400:
                 return False, []
             raw = json.loads(resp.read().decode("utf-8", errors="replace"))

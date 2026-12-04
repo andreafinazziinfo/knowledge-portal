@@ -334,12 +334,13 @@ def _scan_repositories(root: Path) -> list[dict[str, Any]]:
     repos: list[dict[str, Any]] = []
     if (root / ".git").exists():
         try:
-            res = subprocess.run(
-                ["git", "remote", "-v"],
+            res = subprocess.run(  # fixed git argv, no shell, read-only
+                ["git", "remote", "-v"],  # noqa: S607
                 cwd=str(root),
                 capture_output=True,
                 text=True,
                 timeout=5,
+                check=False,
             )
             seen_remotes: set[tuple[str, str]] = set()
             for line in res.stdout.splitlines():
@@ -457,7 +458,7 @@ def _scan_mobile_manifests(root: Path) -> list[dict[str, Any]]:
         findings: list[dict[str, str]] = []
 
         try:
-            tree = ET.parse(mpath)  # nosec B314
+            tree = ET.parse(mpath)  # nosec B314  # noqa: S314  # local project manifest, same trust as the scanned source
             mroot = tree.getroot()
             package_name = mroot.attrib.get("package") or None
             for perm in mroot.findall("uses-permission"):

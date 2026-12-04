@@ -75,7 +75,7 @@ def _parse_coverage_by_domain(project_dir: Path) -> dict[str, Any]:
     for cand in cov_xml_cands:
         if cand.exists() and cand.is_file():
             try:
-                tree = ET.parse(cand)  # nosec B314
+                tree = ET.parse(cand)  # nosec B314  # noqa: S314  # local report file from the scanned project
                 matched = 0
                 for cls in tree.getroot().findall(".//class"):
                     fn = cls.attrib.get("filename", "")
@@ -191,7 +191,7 @@ def _parse_junit_reports(project_dir: Path) -> dict[str, Any]:
 
     for cand in cands:
         try:
-            tree = ET.parse(cand)  # nosec B314
+            tree = ET.parse(cand)  # nosec B314  # noqa: S314  # local report file from the scanned project
             root = tree.getroot()
         except (OSError, ET.ParseError) as exc:
             logger.debug("skip junit xml %s: %s", cand, exc)
@@ -563,9 +563,7 @@ def _parse_knip(project_dir: Path) -> dict[str, Any]:
         if "files" not in raw and "issues" not in raw:
             continue
         sources.append(str(cand.relative_to(project_dir)).replace("\\", "/"))
-        for f in raw.get("files") or []:
-            if isinstance(f, str):
-                unused_files.append(f)
+        unused_files.extend(f for f in raw.get("files") or [] if isinstance(f, str))
         for issue in raw.get("issues") or []:
             if not isinstance(issue, dict):
                 continue

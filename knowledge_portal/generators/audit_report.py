@@ -81,10 +81,10 @@ def render_markdown_report(report: dict[str, Any], project_name: str = "Reposito
         ]
     )
     if fq:
-        for item in fq:
-            lines.append(
-                f"- **[{item.get('priority', 'P2')}] [{item.get('category', 'General')}]** `{item.get('target', '')}` — {item.get('action', '')}"
-            )
+        lines.extend(
+            f"- **[{item.get('priority', 'P2')}] [{item.get('category', 'General')}]** `{item.get('target', '')}` — {item.get('action', '')}"
+            for item in fq
+        )
     else:
         lines.append("- Zero critical engineering actions queued.")
 

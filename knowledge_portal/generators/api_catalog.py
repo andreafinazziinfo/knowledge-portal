@@ -112,9 +112,11 @@ def _detect_router_prefix_and_tags(tree: ast.AST) -> tuple[str, list[str]]:
                     ):
                         router_prefix = kw.value.value.rstrip("/")
                     elif kw.arg == "tags" and isinstance(kw.value, (ast.List, ast.Tuple)):
-                        for elt in kw.value.elts:
-                            if isinstance(elt, ast.Constant) and isinstance(elt.value, str):
-                                router_tags.append(elt.value)
+                        router_tags.extend(
+                            elt.value
+                            for elt in kw.value.elts
+                            if isinstance(elt, ast.Constant) and isinstance(elt.value, str)
+                        )
     return router_prefix, router_tags
 
 
@@ -126,9 +128,11 @@ def _decorator_methods(dec: ast.Call, attr: str) -> list[str] | None:
         methods: list[str] = []
         for kw in dec.keywords:
             if kw.arg == "methods" and isinstance(kw.value, (ast.List, ast.Tuple)):
-                for elt in kw.value.elts:
-                    if isinstance(elt, ast.Constant) and isinstance(elt.value, str):
-                        methods.append(elt.value.upper())
+                methods.extend(
+                    elt.value.upper()
+                    for elt in kw.value.elts
+                    if isinstance(elt, ast.Constant) and isinstance(elt.value, str)
+                )
         return methods or ["GET"]
     return None
 

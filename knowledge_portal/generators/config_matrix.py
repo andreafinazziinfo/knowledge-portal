@@ -241,8 +241,7 @@ def _extract_py_env_vars(src: str) -> tuple[list[tuple[str, int, str | None]], l
             found.extend(_settings_fields(node))
 
     for lineno, line in enumerate(src.splitlines(), 1):
-        for m in _FLAG_SDK_RE.finditer(line):
-            flags.append((m.group(1), lineno))
+        flags.extend((m.group(1), lineno) for m in _FLAG_SDK_RE.finditer(line))
     return found, flags
 
 

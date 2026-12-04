@@ -110,8 +110,8 @@ def analyze_git_crime_scene(
         return empty_res
 
     try:
-        proc = subprocess.run(  # nosec B603 B607
-            [
+        proc = subprocess.run(  # nosec B603 B607  # noqa: S603  # fixed git argv, no shell, read-only
+            [  # noqa: S607
                 "git",
                 "-C",
                 str(project_dir),

@@ -272,9 +272,13 @@ def _extract_ws_and_sse_python(tree: ast.AST, rel_path: str) -> tuple[list[dict[
                 is_ws = True
                 if dec.args and isinstance(dec.args[0], ast.Constant) and isinstance(dec.args[0].value, str):
                     route_path = dec.args[0].value
-            elif attr in ("get", "post", "put", "patch", "delete", "api_route"):
-                if dec.args and isinstance(dec.args[0], ast.Constant) and isinstance(dec.args[0].value, str):
-                    route_path = dec.args[0].value
+            elif (
+                attr in ("get", "post", "put", "patch", "delete", "api_route")
+                and dec.args
+                and isinstance(dec.args[0], ast.Constant)
+                and isinstance(dec.args[0].value, str)
+            ):
+                route_path = dec.args[0].value
 
         if is_ws:
             ws_streams.append(
@@ -304,10 +308,13 @@ def _extract_ws_and_sse_python(tree: ast.AST, rel_path: str) -> tuple[list[dict[
                 break
             if cname == "StreamingResponse":
                 for kw in sub.keywords:
-                    if kw.arg == "media_type" and isinstance(kw.value, ast.Constant):
-                        if "event-stream" in str(kw.value.value).lower():
-                            is_sse = True
-                            break
+                    if (
+                        kw.arg == "media_type"
+                        and isinstance(kw.value, ast.Constant)
+                        and "event-stream" in str(kw.value.value).lower()
+                    ):
+                        is_sse = True
+                        break
                 if is_sse:
                     break
         if is_sse:
@@ -377,11 +384,15 @@ def _collect_constants(
                         local_consts[tgt.id] = stmt.value.value
                         if tgt.id.isupper() or any(k in tgt.id.upper() for k in _CONST_NAME_HINTS):
                             global_consts[tgt.id] = stmt.value.value
-            elif isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
-                if isinstance(stmt.value, ast.Constant) and isinstance(stmt.value.value, str):
-                    local_consts[stmt.target.id] = stmt.value.value
-                    if stmt.target.id.isupper():
-                        global_consts[stmt.target.id] = stmt.value.value
+            elif (
+                isinstance(stmt, ast.AnnAssign)
+                and isinstance(stmt.target, ast.Name)
+                and isinstance(stmt.value, ast.Constant)
+                and isinstance(stmt.value.value, str)
+            ):
+                local_consts[stmt.target.id] = stmt.value.value
+                if stmt.target.id.isupper():
+                    global_consts[stmt.target.id] = stmt.value.value
         parsed_trees.append((rel, tree, local_consts))
     return global_consts, parsed_trees
 

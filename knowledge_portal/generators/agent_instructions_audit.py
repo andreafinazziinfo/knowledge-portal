@@ -147,8 +147,7 @@ def generate_agent_instructions_audit(project_dir: Path, data_dir: Path) -> dict
             bloat_files_count += 1
 
         dead = _extract_dead_paths(project_dir, text)
-        for dp in dead[:30]:
-            dead_paths_all.append({"file": rel, "missing_path": dp})
+        dead_paths_all.extend({"file": rel, "missing_path": dp} for dp in dead[:30])
 
         for ln in lines:
             s = ln.strip()

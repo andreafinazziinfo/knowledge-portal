@@ -80,8 +80,8 @@ def generate_ownership_map(project_dir: Path, data_dir: Path, days: int = 180) -
 
     if (project_dir / ".git").exists():
         try:
-            proc = subprocess.run(  # nosec B603 B607
-                [
+            proc = subprocess.run(  # nosec B603 B607  # noqa: S603  # fixed git argv, no shell, read-only
+                [  # noqa: S607
                     "git",
                     "-C",
                     str(project_dir),

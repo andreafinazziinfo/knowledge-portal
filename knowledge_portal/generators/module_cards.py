@@ -189,17 +189,24 @@ def _extract_python_card(fpath: Path, rel: str) -> dict[str, Any]:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 if not node.name.startswith("_"):
                     exports.append(node.name)
-            elif isinstance(node, ast.ImportFrom) and node.module:
-                if node.level > 0 or node.module.split(".")[0] in (
-                    "app",
-                    "knowledge_portal",
-                    "scripts",
-                    "src",
-                    "core",
-                    "services",
-                ):
-                    if node.module not in imports_internal:
-                        imports_internal.append(node.module)
+            elif (
+                isinstance(node, ast.ImportFrom)
+                and node.module
+                and (
+                    node.level > 0
+                    or node.module.split(".")[0]
+                    in (
+                        "app",
+                        "knowledge_portal",
+                        "scripts",
+                        "src",
+                        "core",
+                        "services",
+                    )
+                )
+                and node.module not in imports_internal
+            ):
+                imports_internal.append(node.module)
 
         for walked in ast.walk(tree):
             if isinstance(walked, ast.ExceptHandler):
@@ -207,10 +214,14 @@ def _extract_python_card(fpath: Path, rel: str) -> dict[str, Any]:
                     swallowed += 1
             elif isinstance(walked, ast.AsyncFunctionDef):
                 for sub in ast.walk(walked):
-                    if isinstance(sub, ast.Call) and isinstance(sub.func, ast.Attribute):
-                        if sub.func.attr in _SYNC_IO_IN_ASYNC and isinstance(sub.func.value, ast.Name):
-                            if sub.func.value.id in ("time", "requests", "subprocess"):
-                                sync_in_async += 1
+                    if (
+                        isinstance(sub, ast.Call)
+                        and isinstance(sub.func, ast.Attribute)
+                        and sub.func.attr in _SYNC_IO_IN_ASYNC
+                        and isinstance(sub.func.value, ast.Name)
+                        and sub.func.value.id in ("time", "requests", "subprocess")
+                    ):
+                        sync_in_async += 1
     except SyntaxError:
         risk_flags.append("SYNTAX_ERROR")
 

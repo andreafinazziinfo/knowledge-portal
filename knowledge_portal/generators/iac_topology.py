@@ -412,7 +412,8 @@ class _ComposeParser:
 
     def _service_property(self, s: str, lineno: int) -> None:
         cur = self.cur
-        assert cur is not None
+        if cur is None:
+            return
         self.in_ports = s == "ports:"
         self.in_deps = s == "depends_on:"
         self.in_vols = s == "volumes:"
@@ -439,7 +440,8 @@ class _ComposeParser:
 
     def _list_item(self, s: str, lineno: int) -> None:
         cur = self.cur
-        assert cur is not None
+        if cur is None:
+            return
         val = s[2:].strip().strip("\"'")
         if self.in_ports:
             cur["ports"].append(val)
