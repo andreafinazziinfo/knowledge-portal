@@ -110,12 +110,17 @@ exclude_also = [
 [tool.mutmut]
 # Security-critical modules. Run a focused subset, e.g.:
 #   mutmut run 'knowledge_portal.core.gitsafe.*'
-#   mutmut run 'knowledge_portal.server.x_safe_resolve*' 'knowledge_portal.server.x_is_text_file_allowed*'
-#   mutmut run 'knowledge_portal.codemode_sandbox.x__*' 'knowledge_portal.codemode_sandbox.x_execute*'
+#   mutmut run 'knowledge_portal.http.security.x_safe_resolve*' 'knowledge_portal.http.security.x_is_text_file_allowed*'
+#   mutmut run 'knowledge_portal.codemode.limits.x__*' 'knowledge_portal.codemode.isolation.x_execute*' 'knowledge_portal.codemode.evaluator.x__SafeAstEvaluator__*'
 source_paths = [
     "knowledge_portal/core/gitsafe.py",
-    "knowledge_portal/server.py",
-    "knowledge_portal/codemode_sandbox.py",
+    "knowledge_portal/http/security.py",
+    "knowledge_portal/codemode/limits.py",
+    "knowledge_portal/codemode/safe_builtins.py",
+    "knowledge_portal/codemode/operators.py",
+    "knowledge_portal/codemode/evaluator.py",
+    "knowledge_portal/codemode/isolation.py",
+    "knowledge_portal/codemode/pool.py",
 ]
 also_copy = ["knowledge_portal/", "tests/", "sample_project/", "template/"]
 pytest_add_cli_args_test_selection = [

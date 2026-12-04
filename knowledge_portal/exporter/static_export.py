@@ -7,7 +7,8 @@ ready for GitHub Pages, Netlify, or local offline browsing (file://).
 import json
 import shutil
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any
+from knowledge_portal.core.console import emit
 from knowledge_portal.core.paths import portal_dir_for, resolve_ui_dir
 from knowledge_portal.indexer.search_index import generate_search_index
 from knowledge_portal.generators.floorplan import generate_floorplan_from_yaml
@@ -16,9 +17,9 @@ from knowledge_portal.generators.floorplan import generate_floorplan_from_yaml
 def export_static_portal(
     source_dir: Path,
     output_dir: Path,
-    project_name: Optional[str] = None,
-    data_dir: Optional[Path] = None,
-) -> Dict[str, Any]:
+    project_name: str | None = None,
+    data_dir: Path | None = None,
+) -> dict[str, Any]:
     """Bundle ui_dir + generated data into ``output_dir``.
 
     With ``data_dir`` pointing at an existing scan (graph.json present) that data is copied instead of
@@ -40,7 +41,7 @@ def export_static_portal(
     output_dir.mkdir(parents=True, exist_ok=True)
 
     # 1. Copy template files
-    print(f"📦 Copying portal template to: {output_dir}")
+    emit(f"📦 Copying portal template to: {output_dir}")
     for item in template_dir.iterdir():
         if item.name in ["data", ".git", "__init__.py", "__pycache__", "llms.txt", "llms-full.txt"]:
             continue
@@ -53,7 +54,7 @@ def export_static_portal(
     # 2. Generated data: reuse an existing scan, or run the 3-Wave rebuild with emit_js=True (file:// mode)
     data_dir = output_dir / "data"
     if reuse_dir is not None:
-        print(f"📁 Reusing generated data from: {reuse_dir}")
+        emit(f"📁 Reusing generated data from: {reuse_dir}")
         shutil.copytree(reuse_dir, data_dir)
         for name in ("llms.txt", "llms-full.txt"):
             src = portal_dir_for(reuse_dir) / name
@@ -69,7 +70,7 @@ def export_static_portal(
             "indexed_docs": 0,
         }
     else:
-        print(f"🔍 Scanning polyglot codebase: {source_dir}")
+        emit(f"🔍 Scanning polyglot codebase: {source_dir}")
         from knowledge_portal.orchestrator import run_portal_rebuild
 
         stats = run_portal_rebuild(
@@ -102,7 +103,7 @@ def export_static_portal(
         source_dir / "architecture.json",
     ]:
         if candidate.exists():
-            print(f"🏗️ Compiling project floorplan: {candidate.name}")
+            emit(f"🏗️ Compiling project floorplan: {candidate.name}")
             generate_floorplan_from_yaml(candidate, output_dir / "views" / "floorplan.html")
             break
 
@@ -133,7 +134,7 @@ def export_static_portal(
     # 5. Create .nojekyll for GitHub Pages compatibility
     (output_dir / ".nojekyll").touch()
 
-    print("✅ Static export completed successfully!")
-    print(f"   Root Entrypoint: {index_file}")
-    print(f"   Total Nodes: {stats['total_nodes']} | Edges: {stats['total_edges']} | Docs: {indexed_count}")
+    emit("✅ Static export completed successfully!")
+    emit(f"   Root Entrypoint: {index_file}")
+    emit(f"   Total Nodes: {stats['total_nodes']} | Edges: {stats['total_edges']} | Docs: {indexed_count}")
     return stats
