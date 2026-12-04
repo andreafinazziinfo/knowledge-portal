@@ -21,6 +21,52 @@ class ArchQueries(GraphQueries):
             return compute_arch_health(graph)
         return compute_arch_health({})
 
+    @staticmethod
+    def _context_hits(hits: list[dict[str, Any]]) -> list[str]:
+        """Markdown lines for the top search hits."""
+        lines = ["## Top Matches (FTS5 BM25)"]
+        if hits:
+            lines.extend(
+                f"- `{h.get('path') or h.get('name')}` [{h.get('category', 'item')}]: {h.get('subtitle', '')}"
+                for h in hits[:8]
+            )
+        else:
+            lines.append("- No direct index matches.")
+        lines.append("")
+        return lines
+
+    @staticmethod
+    def _context_blast(impact_res: dict[str, Any]) -> list[str]:
+        """Markdown lines for the blast radius (empty when nothing matched)."""
+        if not (impact_res and impact_res.get("matched_nodes")):
+            return []
+        c = impact_res.get("counts") or {}
+        lines = [
+            f"## Blast Radius (Risk: {impact_res.get('risk', 'UNKNOWN')})",
+            f"- Direct callers (d=1): {c.get('d1', 0)} | Indirect (d=2): {c.get('d2', 0)} | Total: {c.get('total', 0)}",
+        ]
+        lines.extend(
+            f"  - d=1 `{item.get('path') or item.get('id')}`"
+            for item in (impact_res.get("by_depth") or {}).get("d1", [])[:10]
+        )
+        lines.append("")
+        return lines
+
+    @staticmethod
+    def _context_flows(flows_res: dict[str, Any]) -> list[str]:
+        """Markdown lines for related execution flows (empty when none)."""
+        fls = flows_res.get("flows") or [] if isinstance(flows_res, dict) else []
+        if not fls:
+            return []
+        lines = ["## Related Execution Flows"]
+        lines.extend(
+            f"- **{fl.get('name') or fl.get('id', 'Flow')}**: {fl.get('description', '')}"
+            for fl in fls[:5]
+            if isinstance(fl, dict)
+        )
+        lines.append("")
+        return lines
+
     def context_pack(self, topic: str, max_tokens: int = 4000) -> dict[str, Any]:
         """Single-call compressed Markdown briefing fusing search, impact, flows, schema, and health."""
         q = (topic or "").strip()
@@ -33,44 +79,11 @@ class ArchQueries(GraphQueries):
         health_res = self.health_audit()
 
         sections: list[str] = [f"# Context Pack: {q or 'Repository Overview'}", ""]
+        sections.extend(self._context_hits(search_res.get("results") or []))
+        sections.extend(self._context_blast(impact_res))
+        sections.extend(self._context_flows(flows_res))
 
-        # 1. Top Search Hits
-        hits = search_res.get("results") or []
-        sections.append("## Top Matches (FTS5 BM25)")
-        if hits:
-            sections.extend(
-                f"- `{h.get('path') or h.get('name')}` [{h.get('category', 'item')}]: {h.get('subtitle', '')}"
-                for h in hits[:8]
-            )
-        else:
-            sections.append("- No direct index matches.")
-        sections.append("")
-
-        # 2. Blast Radius
-        if impact_res and impact_res.get("matched_nodes"):
-            c = impact_res.get("counts") or {}
-            sections.append(f"## Blast Radius (Risk: {impact_res.get('risk', 'UNKNOWN')})")
-            sections.append(
-                f"- Direct callers (d=1): {c.get('d1', 0)} | Indirect (d=2): {c.get('d2', 0)} | Total: {c.get('total', 0)}"
-            )
-            sections.extend(
-                f"  - d=1 `{item.get('path') or item.get('id')}`"
-                for item in (impact_res.get("by_depth") or {}).get("d1", [])[:10]
-            )
-            sections.append("")
-
-        # 3. Process Flows
-        fls = flows_res.get("flows") or [] if isinstance(flows_res, dict) else []
-        if fls:
-            sections.append("## Related Execution Flows")
-            sections.extend(
-                f"- **{fl.get('name') or fl.get('id', 'Flow')}**: {fl.get('description', '')}"
-                for fl in fls[:5]
-                if isinstance(fl, dict)
-            )
-            sections.append("")
-
-        # 4. Architectural Health Snapshot
+        # Architectural Health Snapshot
         h_sum = health_res.get("summary") or {}
         sections.append("## Architectural Health")
         sections.append(

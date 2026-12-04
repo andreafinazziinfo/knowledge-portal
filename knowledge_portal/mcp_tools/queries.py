@@ -9,6 +9,74 @@ from typing import Any
 from knowledge_portal.mcp_tools.budget_core import _load_or_generate, _truncate_to_token_cap, apply_detail_budget
 
 
+def _select_tests_for_files(
+    files: list[str] | None, s2t: dict[str, list[dict[str, Any]]], include_slow: bool
+) -> tuple[dict[str, dict[str, Any]], list[str]]:
+    """Map changed source files to tests; return ``(selected tests by path, files with no mapped test)``."""
+    selected: dict[str, dict[str, Any]] = {}
+    blind_spots: list[str] = []
+    for raw_f in files or []:
+        f = str(raw_f).replace("\\", "/").lstrip("./")
+        if not f:
+            continue
+        matches = s2t.get(f)
+        if not matches:
+            # suffix match
+            for k, v in s2t.items():
+                if k.endswith(f) or f.endswith(k):
+                    matches = v
+                    break
+        if not matches:
+            blind_spots.append(f)
+            continue
+        for m in matches:
+            if not include_slow and str(m.get("tier", "fast")) == "slow":
+                continue
+            tpath = str(m.get("test", ""))
+            if tpath and tpath not in selected:
+                selected[tpath] = m
+    return selected, blind_spots
+
+
+def _select_tests_for_symbols(
+    symbols: list[str] | None,
+    sym2t: dict[str, list[str]],
+    tests_meta: dict[str, dict[str, Any]],
+    include_slow: bool,
+    selected: dict[str, dict[str, Any]],
+) -> None:
+    """Add tests that exercise the given symbols to ``selected`` (in place)."""
+    for sym in symbols or []:
+        name = str(sym).strip()
+        if not name:
+            continue
+        for tpath in sym2t.get(name) or []:
+            meta = tests_meta.get(tpath) or {}
+            tier = str(meta.get("tier", "fast"))
+            if not include_slow and tier == "slow":
+                continue
+            if tpath not in selected:
+                selected[tpath] = {
+                    "test": tpath,
+                    "confidence": "symbol_patch",
+                    "tier": tier,
+                    "runtime_ms": meta.get("runtime_ms", 200),
+                    "fixtures": (meta.get("fixtures") or [])[:4],
+                }
+
+
+def _test_command(ordered: list[dict[str, Any]]) -> str:
+    """Build the ready-to-run pytest / vitest command line for the selected tests."""
+    py_tests = [str(x["test"]) for x in ordered if str(x.get("test", "")).endswith(".py")]
+    js_tests = [str(x["test"]) for x in ordered if not str(x.get("test", "")).endswith(".py")]
+    cmds: list[str] = []
+    if py_tests:
+        cmds.append("pytest -q " + " ".join(py_tests))
+    if js_tests:
+        cmds.append("npx vitest run " + " ".join(js_tests))
+    return " && ".join(cmds)
+
+
 def query_test_oracle(
     engine: Any,
     files: list[str] | None = None,
@@ -29,48 +97,8 @@ def query_test_oracle(
     raw_tests_meta = oracle.get("tests")
     tests_meta: dict[str, dict[str, Any]] = raw_tests_meta if isinstance(raw_tests_meta, dict) else {}
 
-    selected: dict[str, dict[str, Any]] = {}
-    blind_spots: list[str] = []
-
-    for raw_f in files or []:
-        f = str(raw_f).replace("\\", "/").lstrip("./")
-        if not f:
-            continue
-        matches = s2t.get(f)
-        if not matches:
-            # suffix match
-            for k, v in s2t.items():
-                if k.endswith(f) or f.endswith(k):
-                    matches = v
-                    break
-        if not matches:
-            blind_spots.append(f)
-            continue
-        for m in matches:
-            tier = str(m.get("tier", "fast"))
-            if not include_slow and tier == "slow":
-                continue
-            tpath = str(m.get("test", ""))
-            if tpath and tpath not in selected:
-                selected[tpath] = m
-
-    for sym in symbols or []:
-        s = str(sym).strip()
-        if not s:
-            continue
-        for tpath in sym2t.get(s) or []:
-            meta = tests_meta.get(tpath) or {}
-            tier = str(meta.get("tier", "fast"))
-            if not include_slow and tier == "slow":
-                continue
-            if tpath not in selected:
-                selected[tpath] = {
-                    "test": tpath,
-                    "confidence": "symbol_patch",
-                    "tier": tier,
-                    "runtime_ms": meta.get("runtime_ms", 200),
-                    "fixtures": (meta.get("fixtures") or [])[:4],
-                }
+    selected, blind_spots = _select_tests_for_files(files, s2t, include_slow)
+    _select_tests_for_symbols(symbols, sym2t, tests_meta, include_slow, selected)
 
     ordered = sorted(
         selected.values(),
@@ -80,15 +108,6 @@ def query_test_oracle(
             str(x.get("test", "")),
         ),
     )[:cap]
-
-    py_tests = [str(x["test"]) for x in ordered if str(x.get("test", "")).endswith(".py")]
-    js_tests = [str(x["test"]) for x in ordered if not str(x.get("test", "")).endswith(".py")]
-    cmds: list[str] = []
-    if py_tests:
-        cmds.append("pytest -q " + " ".join(py_tests))
-    if js_tests:
-        cmds.append("npx vitest run " + " ".join(js_tests))
-
     fixtures = sorted({fx for x in ordered for fx in (x.get("fixtures") or [])})[:8]
 
     return _truncate_to_token_cap(
@@ -96,7 +115,7 @@ def query_test_oracle(
             "summary": oracle.get("summary") or {},
             "matched_count": len(ordered),
             "tests": ordered,
-            "command": " && ".join(cmds),
+            "command": _test_command(ordered),
             "fixtures_required": fixtures,
             "blind_spot": bool(blind_spots and not ordered),
             "blind_spot_files": blind_spots[:8],
@@ -106,6 +125,41 @@ def query_test_oracle(
 
 
 # ── Vertical Slice & Async Topology Query Helpers (Wave 2) ──────────────────
+
+
+def _slice_blob(s: dict[str, Any]) -> str:
+    """Lower-cased searchable text of one vertical slice."""
+    layers = s.get("layers") or {}
+    return " ".join(
+        [
+            str(s.get("id", "")),
+            str(s.get("feature", "")),
+            str(s.get("endpoint", "")),
+            " ".join(str(x) for x in (layers.get("components") or [])),
+            " ".join(str(x) for x in (layers.get("stores") or [])),
+            " ".join(str(x) for x in (layers.get("api_clients") or [])),
+            str((layers.get("backend_route") or {}).get("file", "")),
+            str((layers.get("backend_route") or {}).get("handler", "")),
+            " ".join(str(x) for x in ((layers.get("services_and_tasks") or {}).get("celery_tasks") or [])),
+            " ".join(str(x) for x in ((layers.get("storage") or {}).get("db_tables") or [])),
+        ]
+    ).lower()
+
+
+_LAYER_KEYS: dict[str, tuple[str, ...]] = {
+    "frontend": ("components", "stores", "api_clients"),
+    "api": ("api_clients", "backend_route"),
+    "backend": ("backend_route", "services_and_tasks"),
+    "storage": ("storage",),
+}
+
+
+def _project_layer(s: dict[str, Any], lyr: str) -> dict[str, Any]:
+    """Return slice ``s`` restricted to the requested layer group."""
+    layers = s.get("layers") or {}
+    keys = _LAYER_KEYS.get(lyr)
+    sub = {k: layers.get(k) for k in keys} if keys else layers
+    return {**s, "layers": sub}
 
 
 def query_vertical_slice(
@@ -138,63 +192,30 @@ def query_vertical_slice(
     stores = list(data.get("stores") or [])
 
     if q:
-        filtered: list[dict[str, Any]] = []
-        for s in slices:
-            if not isinstance(s, dict):
-                continue
-            layers = s.get("layers") or {}
-            blob = " ".join(
-                [
-                    str(s.get("id", "")),
-                    str(s.get("feature", "")),
-                    str(s.get("endpoint", "")),
-                    " ".join(str(x) for x in (layers.get("components") or [])),
-                    " ".join(str(x) for x in (layers.get("stores") or [])),
-                    " ".join(str(x) for x in (layers.get("api_clients") or [])),
-                    str((layers.get("backend_route") or {}).get("file", "")),
-                    str((layers.get("backend_route") or {}).get("handler", "")),
-                    " ".join(str(x) for x in ((layers.get("services_and_tasks") or {}).get("celery_tasks") or [])),
-                    " ".join(str(x) for x in ((layers.get("storage") or {}).get("db_tables") or [])),
-                ]
-            ).lower()
-            if q in blob:
-                filtered.append(s)
-        slices = filtered
+        slices = [s for s in slices if isinstance(s, dict) and q in _slice_blob(s)]
         stores = [
             st
             for st in stores
             if isinstance(st, dict) and q in f"{st.get('name', '')} {st.get('id', '')} {st.get('file', '')}".lower()
         ]
-
     if lyr != "all":
-        projected: list[dict[str, Any]] = []
-        for s in slices:
-            layers = s.get("layers") or {}
-            if lyr == "frontend":
-                sub = {
-                    "components": layers.get("components"),
-                    "stores": layers.get("stores"),
-                    "api_clients": layers.get("api_clients"),
-                }
-            elif lyr == "api":
-                sub = {"api_clients": layers.get("api_clients"), "backend_route": layers.get("backend_route")}
-            elif lyr == "backend":
-                sub = {
-                    "backend_route": layers.get("backend_route"),
-                    "services_and_tasks": layers.get("services_and_tasks"),
-                }
-            elif lyr == "storage":
-                sub = {"storage": layers.get("storage")}
-            else:
-                sub = layers
-            projected.append({**s, "layers": sub})
-        slices = projected
+        slices = [_project_layer(s, lyr) for s in slices]
 
     scoped = {**data, "slices": slices, "stores": stores, "query": query, "layer": lyr}
     res = apply_detail_budget("portal_vertical_slice", scoped, detail=detail)
     if (detail or "summary").strip().lower() == "summary":
         res = _truncate_to_token_cap(res, cap=800)
     return res
+
+
+_ASYNC_SECTIONS = {
+    "celery": "celery_tasks",
+    "beat": "beat_schedules",
+    "redis": "redis_keys",
+    "pubsub": "pubsub_channels",
+    "ws": "ws_streams",
+    "sse": "sse_streams",
+}
 
 
 def query_async_topology(
@@ -225,9 +246,8 @@ def query_async_topology(
     q = (query or "").strip().lower()
 
     def _matches(item: Any) -> bool:
-        if not q:
-            return True
-        return q in json.dumps(item, ensure_ascii=False).lower()
+        """True when the item's JSON mentions the query (always True without a query)."""
+        return not q or q in json.dumps(item, ensure_ascii=False).lower()
 
     scoped: dict[str, Any] = {
         "schema_version": data.get("schema_version", "1.0"),
@@ -236,23 +256,11 @@ def query_async_topology(
         "kind": k,
         "query": query,
     }
-    section_map = {
-        "celery": "celery_tasks",
-        "beat": "beat_schedules",
-        "redis": "redis_keys",
-        "pubsub": "pubsub_channels",
-        "ws": "ws_streams",
-        "sse": "sse_streams",
-    }
-    if k in section_map:
-        key = section_map[k]
+    for key in [_ASYNC_SECTIONS[k]] if k in _ASYNC_SECTIONS else list(_ASYNC_SECTIONS.values()):
         scoped[key] = [x for x in (data.get(key) or []) if _matches(x)]
-    else:
-        for key in section_map.values():
-            scoped[key] = [x for x in (data.get(key) or []) if _matches(x)]
-        if (detail or "summary").strip().lower() == "full":
-            scoped["graph"] = data.get("graph") or {"nodes": [], "edges": []}
-            scoped["frontend_consumers"] = data.get("frontend_consumers") or {}
+    if k not in _ASYNC_SECTIONS and (detail or "summary").strip().lower() == "full":
+        scoped["graph"] = data.get("graph") or {"nodes": [], "edges": []}
+        scoped["frontend_consumers"] = data.get("frontend_consumers") or {}
 
     res = apply_detail_budget("portal_async_topology", scoped, detail=detail)
     if (detail or "summary").strip().lower() == "summary":

@@ -125,7 +125,44 @@ class FtsSearchEngine:
             return False
 
     @staticmethod
-    def _omni_rows(omni_file: Path) -> tuple[list[Row], set[str]]:
+    def _is_hidden(path: str) -> bool:
+        """True when any path segment is dot-prefixed or ``frozen``."""
+        return any(seg.startswith(".") or seg == "frozen" for seg in path.replace("\\", "/").split("/") if seg)
+
+    @staticmethod
+    def _omni_title(item: dict[str, Any], item_path: str) -> str:
+        """Entity title, falling back to a title-cased file stem when it is empty or ``---``."""
+        title = str(item.get("title") or item.get("name") or "").strip()
+        if title and title != "---":
+            return title
+        fallback_src = item_path or str(item.get("subtitle") or "")
+        if fallback_src:
+            return Path(fallback_src).stem.replace("-", " ").replace("_", " ").title()
+        return title
+
+    @classmethod
+    def _omni_row(cls, item: dict[str, Any]) -> Row | None:
+        """Convert one omni-search entity into an index row (None for hidden / frozen paths)."""
+        item_path = str(item.get("path") or "")
+        if cls._is_hidden(item_path):
+            return None
+        title = cls._omni_title(item, item_path)
+        text = item.get("search_text") or item.get("summary") or item.get("tags")
+        return (
+            title,
+            str(item.get("subtitle") or ""),
+            str(text or ""),
+            str(item.get("id") or title),
+            str(item.get("badge") or ""),
+            str(item.get("category") or "item"),
+            str(item.get("tab") or ""),
+            str(item.get("hash") or ""),
+            str(item.get("action") or ""),
+            item_path,
+        )
+
+    @classmethod
+    def _omni_rows(cls, omni_file: Path) -> tuple[list[Row], set[str]]:
         """Read index rows (and the titles seen) from omni-search-index.json; unreadable input yields no rows."""
         rows: list[Row] = []
         seen_titles: set[str] = set()
@@ -142,32 +179,12 @@ class FtsSearchEngine:
         if not isinstance(items, list):
             return rows, seen_titles
         for item in items:
-            if not isinstance(item, dict):
+            row = cls._omni_row(item) if isinstance(item, dict) else None
+            if row is None:
                 continue
-            item_path = str(item.get("path") or "")
-            if any(seg.startswith(".") or seg == "frozen" for seg in item_path.replace("\\", "/").split("/") if seg):
-                continue
-            title = str(item.get("title") or item.get("name") or "").strip()
-            if not title or title == "---":
-                fallback_src = item_path or str(item.get("subtitle") or "")
-                if fallback_src:
-                    title = Path(fallback_src).stem.replace("-", " ").replace("_", " ").title()
-            rows.append(
-                (
-                    title,
-                    str(item.get("subtitle") or ""),
-                    str(item.get("search_text") or item.get("summary") or item.get("tags") or ""),
-                    str(item.get("id") or title),
-                    str(item.get("badge") or ""),
-                    str(item.get("category") or "item"),
-                    str(item.get("tab") or ""),
-                    str(item.get("hash") or ""),
-                    str(item.get("action") or ""),
-                    str(item.get("path") or ""),
-                )
-            )
-            if title:
-                seen_titles.add(title)
+            rows.append(row)
+            if row[0]:
+                seen_titles.add(row[0])
         return rows, seen_titles
 
     @staticmethod
@@ -277,15 +294,7 @@ class FtsSearchEngine:
         for e in edges:
             if len(results) >= lim:
                 break
-            if not isinstance(e, dict):
-                continue
-            s = str(e.get("source", "")).replace("\\", "/")
-            t = str(e.get("target", "")).replace("\\", "/")
-            neighbor = ""
-            if s.lower() in seeds and t.lower() not in seen_paths:
-                neighbor = t
-            elif t.lower() in seeds and s.lower() not in seen_paths:
-                neighbor = s
+            neighbor = self._neighbor(e, seeds, seen_paths) if isinstance(e, dict) else ""
             if neighbor and "frozen/" not in neighbor.lower():
                 seen_paths.add(neighbor.lower())
                 results.append(
@@ -302,6 +311,17 @@ class FtsSearchEngine:
                         "graph_expanded": True,
                     }
                 )
+
+    @staticmethod
+    def _neighbor(edge: dict[str, Any], seeds: set[str], seen_paths: set[str]) -> str:
+        """Return the unseen endpoint of ``edge`` that touches a seed, or an empty string."""
+        s = str(edge.get("source", "")).replace("\\", "/")
+        t = str(edge.get("target", "")).replace("\\", "/")
+        if s.lower() in seeds and t.lower() not in seen_paths:
+            return t
+        if t.lower() in seeds and s.lower() not in seen_paths:
+            return s
+        return ""
 
     def search(self, query: str, limit: int = 30, expand_graph: bool = False) -> list[dict[str, Any]]:
         """Search the index; queries longer than ``MAX_QUERY_CHARS`` are truncated. Returns result dicts."""
