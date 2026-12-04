@@ -13,7 +13,7 @@
   "paths": {
     "/api/adr-graph": {
       "get": {
-        "summary": "Architecture Decision Record graph, filterable by domain and status.",
+        "summary": "Return the ADR decision graph, optionally filtered by domain and status.",
         "operationId": "get_api_adr_graph",
         "tags": [
           "api"
@@ -67,7 +67,7 @@
     },
     "/api/agent-instructions-audit": {
       "get": {
-        "summary": "Audit of agent instruction files (CLAUDE.md, AGENTS.md, ...).",
+        "summary": "Return the CLAUDE.md / AGENTS.md hygiene audit at the requested detail level.",
         "operationId": "get_api_agent_instructions_audit",
         "tags": [
           "api"
@@ -113,7 +113,7 @@
     },
     "/api/ai-registry": {
       "get": {
-        "summary": "AI/LLM SDK usages, model IDs and prompt templates.",
+        "summary": "Return the registry of AI/LLM usage found in the project.",
         "operationId": "get_api_ai_registry",
         "tags": [
           "api"
@@ -181,7 +181,7 @@
     },
     "/api/async-topology": {
       "get": {
-        "summary": "Async and event-driven topology (tasks, schedules, channels, streams).",
+        "summary": "Inspect Celery / Redis / Pub-Sub / WebSocket topology.",
         "operationId": "get_api_async_topology",
         "tags": [
           "api"
@@ -337,7 +337,7 @@
     },
     "/api/call-graph": {
       "get": {
-        "summary": "Callers and callees of a symbol.",
+        "summary": "Return call-graph chains, or the symbols matching ``symbol``.",
         "operationId": "get_api_call_graph",
         "tags": [
           "api"
@@ -504,7 +504,7 @@
     },
     "/api/compliance": {
       "get": {
-        "summary": "Compliance readiness controls and evidence, optionally for one framework.",
+        "summary": "Return compliance evidence, optionally for one framework.",
         "operationId": "get_api_compliance",
         "tags": [
           "api"
@@ -550,7 +550,7 @@
     },
     "/api/config-matrix": {
       "get": {
-        "summary": "Environment variable and feature flag matrix with drift detection.",
+        "summary": "Return the configuration matrix; ``drift_only`` keeps only variables that are not OK.",
         "operationId": "get_api_config_matrix",
         "tags": [
           "api"
@@ -656,7 +656,7 @@
     },
     "/api/cve-report": {
       "get": {
-        "summary": "Known-vulnerability report for detected dependencies.",
+        "summary": "Return the CVE report correlated with the SBOM.",
         "operationId": "get_api_cve_report",
         "tags": [
           "api"
@@ -754,7 +754,7 @@
     },
     "/api/dead-code": {
       "get": {
-        "summary": "Unreferenced symbols and files.",
+        "summary": "Return the symbol-level dead code report.",
         "operationId": "get_api_dead_code",
         "tags": [
           "api"
@@ -867,7 +867,7 @@
     },
     "/api/git-dag": {
       "get": {
-        "summary": "Git commit DAG and branch overview.",
+        "summary": "Return the git / stacked-PR DAG (``refresh`` regenerates it).",
         "operationId": "get_api_git_dag",
         "tags": [
           "api"
@@ -1014,7 +1014,7 @@
     },
     "/api/iac-topology": {
       "get": {
-        "summary": "Infrastructure-as-code topology.",
+        "summary": "Return the infrastructure-as-code topology.",
         "operationId": "get_api_iac_topology",
         "tags": [
           "api"
@@ -1108,7 +1108,7 @@
     },
     "/api/invariants": {
       "get": {
-        "summary": "Architecture invariants and their status.",
+        "summary": "Return the built-in architectural invariants plus any custom portal-rules.yaml.",
         "operationId": "get_api_invariants",
         "tags": [
           "api"
@@ -1244,7 +1244,7 @@
     },
     "/api/mission-control": {
       "get": {
-        "summary": "Mission Control aggregate view.",
+        "summary": "Return the executive mission-control dashboard (``refresh`` regenerates it).",
         "operationId": "get_api_mission_control",
         "tags": [
           "api"
@@ -1350,7 +1350,7 @@
     },
     "/api/module-cards": {
       "get": {
-        "summary": "Per-module summary cards.",
+        "summary": "Return the compact per-file module cards (cached or generated).",
         "operationId": "get_api_module_cards",
         "tags": [
           "api"
@@ -1384,7 +1384,7 @@
     },
     "/api/ownership": {
       "get": {
-        "summary": "Code ownership and bus-factor data.",
+        "summary": "Return the CODEOWNERS / contributor ownership map.",
         "operationId": "get_api_ownership",
         "tags": [
           "api"
@@ -1464,7 +1464,7 @@
     },
     "/api/quality-telemetry": {
       "get": {
-        "summary": "Quality telemetry (coverage, test and lint signals).",
+        "summary": "Return unified coverage / lint / type-check telemetry.",
         "operationId": "get_api_quality_telemetry",
         "tags": [
           "api"
@@ -1637,7 +1637,7 @@
     },
     "/api/sarif-findings": {
       "get": {
-        "summary": "Imported SARIF findings, filterable by tool and severity.",
+        "summary": "Return normalised SARIF findings filtered by tool and severity.",
         "operationId": "get_api_sarif_findings",
         "tags": [
           "api"
@@ -2078,7 +2078,7 @@
     },
     "/api/vertical-slices": {
       "get": {
-        "summary": "Vertical slices through the layers of the architecture.",
+        "summary": "Trace cross-stack vertical slices matching ``query``.",
         "operationId": "get_api_vertical_slices",
         "tags": [
           "api"
