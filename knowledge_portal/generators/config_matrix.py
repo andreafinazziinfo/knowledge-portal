@@ -17,6 +17,7 @@ import os
 import re
 import time
 from collections import defaultdict
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -49,6 +50,101 @@ def _is_ignored(rel: str) -> bool:
     return any(p in _IGNORE_DIRS or p.startswith(".") for p in parts[:-1]) or "frozen" in parts
 
 
+_ENV_NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]{1,}$")
+
+
+def _env_call(node: ast.Call) -> tuple[str, int, str | None] | None:
+    """os.getenv("VAR", "default") or os.environ.get("VAR", ...)."""
+    if not isinstance(node.func, ast.Attribute):
+        return None
+    attr = node.func.attr
+    if not (attr in ("getenv", "get") and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)):
+        return None
+    recv_src = ast.unparse(node.func.value) if hasattr(ast, "unparse") else ""
+    if not ((attr == "getenv" and "os" in recv_src) or (attr == "get" and "environ" in recv_src)):
+        return None
+    vname = node.args[0].value.strip()
+    if not _ENV_NAME_RE.match(vname):
+        return None
+    default_v: str | None = None
+    if len(node.args) >= 2 and isinstance(node.args[1], ast.Constant):
+        default_v = str(node.args[1].value)[:32]
+    return vname, getattr(node, "lineno", 1), default_v
+
+
+def _env_subscript(node: ast.Subscript) -> tuple[str, int, str | None] | None:
+    """os.environ["VAR"]."""
+    if not (isinstance(node.slice, ast.Constant) and isinstance(node.slice.value, str)):
+        return None
+    val_src = ast.unparse(node.value) if hasattr(ast, "unparse") else ""
+    if "environ" not in val_src:
+        return None
+    vname = node.slice.value.strip()
+    if not _ENV_NAME_RE.match(vname):
+        return None
+    return vname, getattr(node, "lineno", 1), None
+
+
+def _prefix_from_model_config(item: ast.Assign, env_prefix: str) -> str:
+    """model_config = SettingsConfigDict(env_prefix="...") or {"env_prefix": "..."}."""
+    for tgt in item.targets:
+        if isinstance(tgt, ast.Name) and tgt.id == "model_config":
+            if isinstance(item.value, ast.Call):
+                for kw in item.value.keywords:
+                    if kw.arg == "env_prefix" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
+                        env_prefix = kw.value.value.strip().upper()
+            elif isinstance(item.value, ast.Dict):
+                for dk, dv in zip(item.value.keys, item.value.values):
+                    if isinstance(dk, ast.Constant) and dk.value == "env_prefix" and isinstance(dv, ast.Constant) and isinstance(dv.value, str):
+                        env_prefix = dv.value.strip().upper()
+    return env_prefix
+
+
+def _prefix_from_config_class(item: ast.ClassDef, env_prefix: str) -> str:
+    """class Config: env_prefix = "..."."""
+    for c_item in item.body:
+        if isinstance(c_item, ast.Assign) and isinstance(c_item.value, ast.Constant) and isinstance(c_item.value.value, str):
+            for tgt in c_item.targets:
+                if isinstance(tgt, ast.Name) and tgt.id == "env_prefix":
+                    env_prefix = c_item.value.value.strip().upper()
+    return env_prefix
+
+
+def _settings_env_prefix(node: ast.ClassDef) -> str:
+    env_prefix = ""
+    for item in node.body:
+        if isinstance(item, ast.Assign):
+            env_prefix = _prefix_from_model_config(item, env_prefix)
+        elif isinstance(item, ast.ClassDef) and item.name == "Config":
+            env_prefix = _prefix_from_config_class(item, env_prefix)
+    return env_prefix
+
+
+def _field_alias(item: ast.AnnAssign) -> str | None:
+    if isinstance(item.value, ast.Call):
+        for kw in item.value.keywords:
+            if kw.arg in ("validation_alias", "alias") and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
+                return kw.value.value.strip().upper()
+    return None
+
+
+def _settings_fields(node: ast.ClassDef) -> list[tuple[str, int, str | None]]:
+    """Pydantic BaseSettings class fields (with env_prefix & Field validation_alias support)."""
+    bases = [ast.unparse(b) if hasattr(ast, "unparse") else "" for b in node.bases]
+    if not any("BaseSettings" in b for b in bases):
+        return []
+    env_prefix = _settings_env_prefix(node)
+    out: list[tuple[str, int, str | None]] = []
+    for item in node.body:
+        if isinstance(item, ast.AnnAssign) and isinstance(item.target, ast.Name):
+            nm = item.target.id
+            if not nm.startswith("_") and nm != "model_config":
+                alias_name = _field_alias(item)
+                full_name = alias_name if alias_name else f"{env_prefix}{nm.upper()}"
+                out.append((full_name, getattr(item, "lineno", 1), "settings"))
+    return out
+
+
 def _extract_py_env_vars(src: str) -> tuple[list[tuple[str, int, str | None]], list[tuple[str, int]]]:
     """Extract (var_name, lineno, default_hint) and SDK feature flags via Python AST."""
     found: list[tuple[str, int, str | None]] = []
@@ -59,63 +155,16 @@ def _extract_py_env_vars(src: str) -> tuple[list[tuple[str, int, str | None]], l
         return found, flags
 
     for node in ast.walk(tree):
-        # os.getenv("VAR", "default") or os.environ.get("VAR", ...)
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-            attr = node.func.attr
-            if attr in ("getenv", "get") and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
-                recv_src = ast.unparse(node.func.value) if hasattr(ast, "unparse") else ""
-                if (attr == "getenv" and "os" in recv_src) or (attr == "get" and "environ" in recv_src):
-                    vname = node.args[0].value.strip()
-                    if re.match(r"^[A-Z][A-Z0-9_]{1,}$", vname):
-                        default_v: str | None = None
-                        if len(node.args) >= 2 and isinstance(node.args[1], ast.Constant):
-                            default_v = str(node.args[1].value)[:32]
-                        found.append((vname, getattr(node, "lineno", 1), default_v))
-        # os.environ["VAR"]
+            hit = _env_call(node)
+            if hit is not None:
+                found.append(hit)
         elif isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant) and isinstance(node.slice.value, str):
-            val_src = ast.unparse(node.value) if hasattr(ast, "unparse") else ""
-            if "environ" in val_src:
-                vname = node.slice.value.strip()
-                if re.match(r"^[A-Z][A-Z0-9_]{1,}$", vname):
-                    found.append((vname, getattr(node, "lineno", 1), None))
-        # Pydantic BaseSettings class fields (with env_prefix & Field validation_alias support)
+            sub_hit = _env_subscript(node)
+            if sub_hit is not None:
+                found.append(sub_hit)
         elif isinstance(node, ast.ClassDef):
-            bases = [ast.unparse(b) if hasattr(ast, "unparse") else "" for b in node.bases]
-            if any("BaseSettings" in b for b in bases):
-                env_prefix = ""
-                for item in node.body:
-                    # model_config = SettingsConfigDict(env_prefix="...") or {"env_prefix": "..."}
-                    if isinstance(item, ast.Assign):
-                        for tgt in item.targets:
-                            if isinstance(tgt, ast.Name) and tgt.id == "model_config":
-                                if isinstance(item.value, ast.Call):
-                                    for kw in item.value.keywords:
-                                        if kw.arg == "env_prefix" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
-                                            env_prefix = kw.value.value.strip().upper()
-                                elif isinstance(item.value, ast.Dict):
-                                    for dk, dv in zip(item.value.keys, item.value.values):
-                                        if isinstance(dk, ast.Constant) and dk.value == "env_prefix" and isinstance(dv, ast.Constant) and isinstance(dv.value, str):
-                                            env_prefix = dv.value.strip().upper()
-                    # class Config: env_prefix = "..."
-                    elif isinstance(item, ast.ClassDef) and item.name == "Config":
-                        for c_item in item.body:
-                            if isinstance(c_item, ast.Assign) and isinstance(c_item.value, ast.Constant) and isinstance(c_item.value.value, str):
-                                for tgt in c_item.targets:
-                                    if isinstance(tgt, ast.Name) and tgt.id == "env_prefix":
-                                        env_prefix = c_item.value.value.strip().upper()
-
-                for item in node.body:
-                    if isinstance(item, ast.AnnAssign) and isinstance(item.target, ast.Name):
-                        nm = item.target.id
-                        if not nm.startswith("_") and nm != "model_config":
-                            alias_name: str | None = None
-                            if isinstance(item.value, ast.Call):
-                                for kw in item.value.keywords:
-                                    if kw.arg in ("validation_alias", "alias") and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
-                                        alias_name = kw.value.value.strip().upper()
-                                        break
-                            full_name = alias_name if alias_name else f"{env_prefix}{nm.upper()}"
-                            found.append((full_name, getattr(item, "lineno", 1), "settings"))
+            found.extend(_settings_fields(node))
 
     for lineno, line in enumerate(src.splitlines(), 1):
         for m in _FLAG_SDK_RE.finditer(line):
@@ -123,21 +172,75 @@ def _extract_py_env_vars(src: str) -> tuple[list[tuple[str, int, str | None]], l
     return found, flags
 
 
-def generate_config_matrix(project_dir: Path, data_dir: Path, max_files: int = 2500) -> dict[str, Any]:
-    """Build Config, Environment & Feature Flag Matrix (never reads real .env files)."""
-    project_dir = Path(project_dir).resolve()
-    data_dir = Path(data_dir)
+@dataclass
+class _ConfigScan:
+    code_refs: dict[str, list[dict[str, Any]]] = field(default_factory=lambda: defaultdict(list))
+    example_vars: dict[str, list[str]] = field(default_factory=lambda: defaultdict(list))
+    compose_vars: dict[str, list[str]] = field(default_factory=lambda: defaultdict(list))
+    sdk_flags: list[dict[str, Any]] = field(default_factory=list)
+    scanned: int = 0
 
-    code_refs: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    example_vars: dict[str, list[str]] = defaultdict(list)
-    compose_vars: dict[str, list[str]] = defaultdict(list)
-    sdk_flags: list[dict[str, Any]] = []
-    scanned = 0
 
+def _scan_example_file(scan: _ConfigScan, fpath: Path, rel: str) -> None:
+    try:
+        for line in fpath.read_text(encoding="utf-8", errors="ignore").splitlines():
+            s = line.strip()
+            if not s or s.startswith("#") or "=" not in s:
+                continue
+            k = s.split("=", 1)[0].strip().removeprefix("export ").strip()
+            if re.match(r"^[A-Z][A-Z0-9_]{1,}$", k):
+                scan.example_vars[k].append(rel)
+    except OSError:
+        pass
+
+
+def _scan_compose_file(scan: _ConfigScan, fpath: Path, rel: str) -> None:
+    try:
+        for line in fpath.read_text(encoding="utf-8", errors="ignore").splitlines():
+            m = _COMPOSE_ENV_RE.match(line)
+            if m:
+                scan.compose_vars[m.group(1)].append(rel)
+    except OSError:
+        pass
+
+
+def _is_scannable_source(fname: str, rel: str, ext: str) -> bool:
+    if ext not in (".py", ".ts", ".tsx", ".js", ".jsx", ".vue"):
+        return False
+    if fname.endswith((".min.js", ".bundle.js", ".d.ts")):
+        return False
+    return not any(h in f"/{rel.lower()}" for h in ("/tests/", "/test/", "/test_", "_test.py", ".spec.", ".test."))
+
+
+def _scan_source_file(scan: _ConfigScan, fpath: Path, rel: str, ext: str) -> None:
+    try:
+        if fpath.stat().st_size > 400_000:
+            return
+        src = fpath.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return
+    scan.scanned += 1
+
+    if ext == ".py":
+        py_vars, py_flags = _extract_py_env_vars(src)
+        for vname, ln, dflt in py_vars:
+            scan.code_refs[vname].append({"file": rel, "line": ln, "default": dflt})
+        for fl, ln in py_flags:
+            scan.sdk_flags.append({"flag": fl, "file": rel, "line": ln, "kind": "sdk"})
+        return
+    for lineno, line in enumerate(src.splitlines(), 1):
+        for m in _JS_ENV_RE.finditer(line):
+            scan.code_refs[m.group(1)].append({"file": rel, "line": lineno, "default": None})
+        for m in _FLAG_SDK_RE.finditer(line):
+            scan.sdk_flags.append({"flag": m.group(1), "file": rel, "line": lineno, "kind": "sdk"})
+
+
+def _scan_config_files(project_dir: Path, max_files: int) -> _ConfigScan:
+    scan = _ConfigScan()
     for root, dirs, files in os.walk(project_dir):
         dirs[:] = [d for d in dirs if d not in _IGNORE_DIRS and not d.startswith(".")]
         for fname in files:
-            if scanned >= max_files:
+            if scan.scanned >= max_files:
                 break
             fpath = Path(root) / fname
             rel = str(fpath.relative_to(project_dir)).replace("\\", "/")
@@ -147,82 +250,41 @@ def generate_config_matrix(project_dir: Path, data_dir: Path, max_files: int = 2
             low_name = fname.lower()
             # NEVER read real .env files! Only explicit example/sample/template files
             if low_name in _ENV_EXAMPLE_NAMES:
-                try:
-                    for line in fpath.read_text(encoding="utf-8", errors="ignore").splitlines():
-                        s = line.strip()
-                        if not s or s.startswith("#") or "=" not in s:
-                            continue
-                        k = s.split("=", 1)[0].strip().removeprefix("export ").strip()
-                        if re.match(r"^[A-Z][A-Z0-9_]{1,}$", k):
-                            example_vars[k].append(rel)
-                except OSError:
-                    pass
-                continue
-
-            if low_name.startswith("docker-compose") and low_name.endswith((".yml", ".yaml")):
-                try:
-                    for line in fpath.read_text(encoding="utf-8", errors="ignore").splitlines():
-                        m = _COMPOSE_ENV_RE.match(line)
-                        if m:
-                            compose_vars[m.group(1)].append(rel)
-                except OSError:
-                    pass
-                continue
-
-            ext = os.path.splitext(fname)[1].lower()
-            if ext not in (".py", ".ts", ".tsx", ".js", ".jsx", ".vue"):
-                continue
-            if fname.endswith((".min.js", ".bundle.js", ".d.ts")):
-                continue
-            if any(h in f"/{rel.lower()}" for h in ("/tests/", "/test/", "/test_", "_test.py", ".spec.", ".test.")):
-                continue
-            try:
-                if fpath.stat().st_size > 400_000:
-                    continue
-                src = fpath.read_text(encoding="utf-8", errors="replace")
-            except OSError:
-                continue
-            scanned += 1
-
-            if ext == ".py":
-                py_vars, py_flags = _extract_py_env_vars(src)
-                for vname, ln, dflt in py_vars:
-                    code_refs[vname].append({"file": rel, "line": ln, "default": dflt})
-                for fl, ln in py_flags:
-                    sdk_flags.append({"flag": fl, "file": rel, "line": ln, "kind": "sdk"})
+                _scan_example_file(scan, fpath, rel)
+            elif low_name.startswith("docker-compose") and low_name.endswith((".yml", ".yaml")):
+                _scan_compose_file(scan, fpath, rel)
             else:
-                for lineno, line in enumerate(src.splitlines(), 1):
-                    for m in _JS_ENV_RE.finditer(line):
-                        code_refs[m.group(1)].append({"file": rel, "line": lineno, "default": None})
-                    for m in _FLAG_SDK_RE.finditer(line):
-                        sdk_flags.append({"flag": m.group(1), "file": rel, "line": lineno, "kind": "sdk"})
+                ext = os.path.splitext(fname)[1].lower()
+                if _is_scannable_source(fname, rel, ext):
+                    _scan_source_file(scan, fpath, rel, ext)
+    return scan
 
-    all_names = sorted(set(code_refs.keys()) | set(example_vars.keys()) | set(compose_vars.keys()))
+
+def _variable_status(name: str, in_code: bool, in_example: bool, in_compose: bool) -> str:
+    if name in _BUILTIN_ENV_ALLOWLIST and not in_example and not in_compose:
+        return "BUILTIN"
+    if in_code and not in_example:
+        return "UNDOCUMENTED"
+    if in_example and not in_code and not in_compose:
+        return "UNUSED"
+    return "OK"
+
+
+def _classify_variables(scan: _ConfigScan) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    all_names = sorted(set(scan.code_refs.keys()) | set(scan.example_vars.keys()) | set(scan.compose_vars.keys()))
     variables: list[dict[str, Any]] = []
-    undocumented = 0
-    unused = 0
-    builtin_count = 0
-    flag_count = 0
+    counts = {"UNDOCUMENTED": 0, "UNUSED": 0, "BUILTIN": 0, "OK": 0, "flags": 0}
 
     for name in all_names:
-        in_code = name in code_refs
-        in_example = name in example_vars
-        in_compose = name in compose_vars
+        in_code = name in scan.code_refs
+        in_example = name in scan.example_vars
+        in_compose = name in scan.compose_vars
         is_flag = name.startswith(_FLAG_PREFIXES)
         if is_flag:
-            flag_count += 1
-        if name in _BUILTIN_ENV_ALLOWLIST and not in_example and not in_compose:
-            status = "BUILTIN"
-            builtin_count += 1
-        elif in_code and not in_example:
-            status = "UNDOCUMENTED"
-            undocumented += 1
-        elif in_example and not in_code and not in_compose:
-            status = "UNUSED"
-            unused += 1
-        else:
-            status = "OK"
-        refs = code_refs.get(name, [])
+            counts["flags"] += 1
+        status = _variable_status(name, in_code, in_example, in_compose)
+        counts[status] += 1
+        refs = scan.code_refs.get(name, [])
         variables.append({
             "name": name,
             "in_code": in_code,
@@ -232,23 +294,34 @@ def generate_config_matrix(project_dir: Path, data_dir: Path, max_files: int = 2
             "status": status,
             "usage_count": len(refs),
             "files": sorted({r["file"] for r in refs})[:8],
-            "example_files": sorted(set(example_vars.get(name, []))),
-            "compose_files": sorted(set(compose_vars.get(name, []))),
+            "example_files": sorted(set(scan.example_vars.get(name, []))),
+            "compose_files": sorted(set(scan.compose_vars.get(name, []))),
         })
 
     # Sort drift issues first
     order = {"UNDOCUMENTED": 0, "UNUSED": 1, "OK": 2, "BUILTIN": 3}
     variables.sort(key=lambda v: (order.get(v["status"], 4), -int(v["usage_count"]), v["name"]))
+    return variables, counts
+
+
+def generate_config_matrix(project_dir: Path, data_dir: Path, max_files: int = 2500) -> dict[str, Any]:
+    """Build Config, Environment & Feature Flag Matrix (never reads real .env files)."""
+    project_dir = Path(project_dir).resolve()
+    data_dir = Path(data_dir)
+
+    scan = _scan_config_files(project_dir, max_files)
+    variables, counts = _classify_variables(scan)
+    sdk_flags = scan.sdk_flags
 
     payload: dict[str, Any] = {
         "generated_at": time.time(),
         "summary": {
             "total_variables": len(variables),
-            "undocumented_count": undocumented,
-            "unused_count": unused,
-            "builtin_count": builtin_count,
-            "feature_flags_count": flag_count + len({f["flag"] for f in sdk_flags}),
-            "files_scanned": scanned,
+            "undocumented_count": counts["UNDOCUMENTED"],
+            "unused_count": counts["UNUSED"],
+            "builtin_count": counts["BUILTIN"],
+            "feature_flags_count": counts["flags"] + len({f["flag"] for f in sdk_flags}),
+            "files_scanned": scan.scanned,
         },
         "variables": variables[:400],
         "sdk_feature_flags": sdk_flags[:100],
