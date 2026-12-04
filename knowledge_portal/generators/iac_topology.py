@@ -17,6 +17,8 @@ import json
 import os
 import re
 import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -243,19 +245,321 @@ def _is_ignored(rel: str) -> bool:
     return any(p in _IGNORE_DIRS for p in parts)
 
 
-def generate_iac_topology(project_dir: Path, data_dir: Path) -> dict[str, Any]:
-    """Scan IaC, Docker, Nginx, Terraform, K8s, and GitHub Actions workflows."""
-    project_dir = Path(project_dir).resolve()
-    data_dir = Path(data_dir)
+@dataclass
+class _IacState:
+    dockerfiles: list[dict[str, Any]] = field(default_factory=list)
+    compose_services: list[dict[str, Any]] = field(default_factory=list)
+    nginx_proxies: list[dict[str, Any]] = field(default_factory=list)
+    ci_workflows: list[dict[str, Any]] = field(default_factory=list)
+    terraform_resources: list[dict[str, Any]] = field(default_factory=list)
+    k8s_workloads: list[dict[str, Any]] = field(default_factory=list)
+    misconfigs: list[dict[str, Any]] = field(default_factory=list)
 
-    dockerfiles: list[dict[str, Any]] = []
-    compose_services: list[dict[str, Any]] = []
-    nginx_proxies: list[dict[str, Any]] = []
-    ci_workflows: list[dict[str, Any]] = []
-    terraform_resources: list[dict[str, Any]] = []
-    k8s_workloads: list[dict[str, Any]] = []
-    misconfigs: list[dict[str, Any]] = []
 
+def _read_lines(fpath: Path) -> list[str] | None:
+    try:
+        return fpath.read_text(encoding="utf-8", errors="ignore").splitlines()
+    except OSError:
+        return None
+
+
+def _read_text(fpath: Path) -> str | None:
+    try:
+        return fpath.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return None
+
+
+# ── 1. Dockerfiles ───────────────────────────────────────────────────────────
+
+def _handle_dockerfile(st: _IacState, fpath: Path, rel: str, low: str) -> None:
+    lines = _read_lines(fpath)
+    if lines is None:
+        return
+    bases: list[str] = []
+    ports: list[str] = []
+    has_non_root = False
+    for lineno, ln in enumerate(lines, 1):
+        s = ln.strip()
+        if s.upper().startswith("FROM "):
+            img = s.split()[1]
+            bases.append(img)
+            if img.endswith(":latest") or (":" not in img and "@" not in img and img.lower() != "scratch"):
+                st.misconfigs.append({"severity": "MEDIUM", "rule": "DOCKER_UNPINNED_BASE", "file": rel, "line": lineno, "detail": f"Base image `{img}` is not pinned to a specific version/digest."})
+        elif s.upper().startswith("EXPOSE "):
+            ports.extend(s.split()[1:])
+        elif s.upper().startswith("USER "):
+            u = s.split()[1].strip().lower()
+            if u not in ("root", "0", "0:0"):
+                has_non_root = True
+    if bases and not has_non_root:
+        st.misconfigs.append({"severity": "HIGH", "rule": "DOCKER_ROOT_USER", "file": rel, "line": 1, "detail": "Dockerfile does not drop privileges with a non-root `USER` directive."})
+    st.dockerfiles.append({"file": rel, "base_images": bases, "exposed_ports": ports, "multi_stage": len(bases) > 1, "non_root": has_non_root})
+
+
+# ── 2. docker-compose*.yml (ADR-080 P0.3 hardening: privileged, docker.sock, host network, healthcheck) ──
+
+class _ComposeParser:
+    def __init__(self, st: _IacState, rel: str) -> None:
+        self.st = st
+        self.rel = rel
+        self.in_svc = False
+        self.cur: dict[str, Any] | None = None
+        self.cur_line = 1
+        self.has_healthcheck = False
+        self.in_ports = False
+        self.in_deps = False
+        self.in_vols = False
+
+    def finalize(self) -> None:
+        svc = self.cur
+        if not svc:
+            return
+        self.st.compose_services.append(svc)
+        sname_low = str(svc.get("name", "")).lower()
+        if not self.has_healthcheck and not any(h in sname_low for h in _COMPOSE_ONESHOT_HINTS):
+            self.st.misconfigs.append({
+                "severity": "LOW",
+                "rule": "COMPOSE_NO_HEALTHCHECK",
+                "file": self.rel,
+                "line": self.cur_line,
+                "detail": f"Service `{svc['name']}` has no `healthcheck:` directive defined.",
+                "remediation": "Add a `healthcheck:` block so orchestrators can detect unhealthy containers.",
+            })
+
+    def _flag(self, severity: str, rule: str, lineno: int, detail: str, remediation: str) -> None:
+        self.st.misconfigs.append({
+            "severity": severity, "rule": rule, "file": self.rel, "line": lineno,
+            "detail": detail, "remediation": remediation,
+        })
+
+    def _service_property(self, s: str, lineno: int) -> None:
+        cur = self.cur
+        assert cur is not None
+        self.in_ports = s == "ports:"
+        self.in_deps = s == "depends_on:"
+        self.in_vols = s == "volumes:"
+        if s.startswith("image:"):
+            cur["image"] = s.split(":", 1)[1].strip().strip("\"'")
+        elif s.startswith("healthcheck:"):
+            self.has_healthcheck = True
+        elif re.match(r"^privileged\s*:\s*true\b", s, re.IGNORECASE):
+            self._flag(
+                "CRITICAL", "COMPOSE_PRIVILEGED", lineno,
+                f"Service `{cur['name']}` runs with `privileged: true` (full host root capabilities).",
+                "Remove `privileged: true` and grant only specific Linux capabilities via `cap_add`.",
+            )
+        elif re.match(r"^network_mode\s*:\s*[\"']?host[\"']?\b", s, re.IGNORECASE):
+            self._flag(
+                "MEDIUM", "COMPOSE_HOST_NETWORK", lineno,
+                f"Service `{cur['name']}` uses `network_mode: host` (bypasses container network isolation).",
+                "Use a dedicated bridge network with explicit port mappings instead of host networking.",
+            )
+
+    def _list_item(self, s: str, lineno: int) -> None:
+        cur = self.cur
+        assert cur is not None
+        val = s[2:].strip().strip("\"'")
+        if self.in_ports:
+            cur["ports"].append(val)
+        elif self.in_deps:
+            cur["depends_on"].append(val)
+        elif self.in_vols and "/var/run/docker.sock" in val:
+            self._flag(
+                "HIGH", "COMPOSE_DOCKER_SOCK", lineno,
+                f"Service `{cur['name']}` mounts `/var/run/docker.sock` (container escape / host root risk).",
+                "Avoid mounting docker.sock directly or proxy read-only calls through a restricted socket proxy.",
+            )
+
+    def feed(self, lineno: int, ln: str) -> None:
+        s = ln.strip()
+        if not s or s.startswith("#"):
+            return
+        indent = len(ln) - len(ln.lstrip(" "))
+        if indent == 0 and s == "services:":
+            self.in_svc = True
+            return
+        if indent == 0 and s.endswith(":"):
+            self.finalize()
+            self.in_svc = False
+            self.cur = None
+            return
+        if self.in_svc and indent == 2 and s.endswith(":"):
+            self.finalize()
+            self.cur = {"name": s[:-1], "image": "build", "ports": [], "depends_on": [], "file": self.rel}
+            self.cur_line = lineno
+            self.has_healthcheck = False
+            self.in_ports = self.in_deps = self.in_vols = False
+        elif self.in_svc and self.cur and indent == 4:
+            self._service_property(s, lineno)
+        elif self.in_svc and self.cur and indent >= 6 and s.startswith("- "):
+            self._list_item(s, lineno)
+
+
+def _handle_compose(st: _IacState, fpath: Path, rel: str, low: str) -> None:
+    lines = _read_lines(fpath)
+    if lines is None:
+        return
+    parser = _ComposeParser(st, rel)
+    for lineno, ln in enumerate(lines, 1):
+        parser.feed(lineno, ln)
+    parser.finalize()
+
+
+# ── 3. GitHub Actions Workflows (ADR-080 P0.3: uncapped unpinned actions + supply-chain hardening) ──
+
+def _gha_permission_findings(text: str, rel: str) -> list[dict[str, Any]]:
+    """GHA_WRITE_ALL / GHA_MISSING_PERMISSIONS."""
+    m_wa = _GHA_WRITE_ALL_RE.search(text)
+    if m_wa:
+        wa_line = text[: m_wa.start()].count("\n") + 1
+        return [{
+            "severity": "CRITICAL",
+            "rule": "GHA_WRITE_ALL",
+            "file": rel,
+            "line": wa_line,
+            "detail": "Workflow grants `permissions: write-all` to GITHUB_TOKEN.",
+            "remediation": "Restrict token permissions to least privilege (e.g. `permissions: { contents: read }`).",
+        }]
+    if not _GHA_PERMISSIONS_RE.search(text):
+        return [{
+            "severity": "MEDIUM",
+            "rule": "GHA_MISSING_PERMISSIONS",
+            "file": rel,
+            "line": 1,
+            "detail": "Workflow does not declare an explicit `permissions:` block.",
+            "remediation": "Add top-level `permissions: { contents: read }` and elevate only specific jobs.",
+        }]
+    return []
+
+
+def _gha_trigger_findings(text: str, rel: str) -> list[dict[str, Any]]:
+    """GHA_PULL_REQUEST_TARGET and GHA_ISSUE_COMMENT_SELF_HOSTED."""
+    out: list[dict[str, Any]] = []
+    m_prt = _GHA_PR_TARGET_RE.search(text)
+    if m_prt:
+        prt_line = text[: m_prt.start()].count("\n") + 1
+        checks_out_head = "pull_request.head" in text
+        out.append({
+            "severity": "CRITICAL" if checks_out_head else "HIGH",
+            "rule": "GHA_PULL_REQUEST_TARGET",
+            "file": rel,
+            "line": prt_line,
+            "detail": "Workflow uses `pull_request_target` trigger" + (" with PR head checkout (untrusted code execution with repo secrets!)." if checks_out_head else " (runs with write token/secrets on fork PRs)."),
+            "remediation": "Use `pull_request` trigger or never checkout/execute untrusted PR head code inside `pull_request_target`.",
+        })
+    m_ic = _GHA_ISSUE_COMMENT_RE.search(text)
+    if m_ic and _GHA_SELF_HOSTED_RE.search(text) and "author_association" not in text:
+        ic_line = text[: m_ic.start()].count("\n") + 1
+        out.append({
+            "severity": "CRITICAL",
+            "rule": "GHA_ISSUE_COMMENT_SELF_HOSTED",
+            "file": rel,
+            "line": ic_line,
+            "detail": "`issue_comment` workflow runs on `self-hosted` runner without `author_association` guard.",
+            "remediation": "Restrict execution to trusted maintainers (`github.event.comment.author_association == 'OWNER'`).",
+        })
+    return out
+
+
+def _gha_line_findings(wf_lines: list[str], rel: str) -> tuple[list[dict[str, Any]], int, int]:
+    """Per-line checks: uncapped GHA_UNPINNED_ACTION + GHA_SCRIPT_INJECTION in run: blocks."""
+    findings: list[dict[str, Any]] = []
+    actions_count = 0
+    unpinned_actions = 0
+    in_run_block = False
+    run_indent = 0
+    for lineno, ln in enumerate(wf_lines, 1):
+        s = ln.strip()
+        indent = len(ln) - len(ln.lstrip(" "))
+        if s.startswith("run:") or s.startswith("- run:"):
+            in_run_block = True
+            run_indent = indent
+        elif s and not s.startswith("#") and indent <= run_indent and not s.startswith("|") and not s.startswith(">"):
+            in_run_block = False
+
+        if in_run_block and _GHA_SCRIPT_INJECTION_RE.search(ln):
+            findings.append({
+                "severity": "HIGH",
+                "rule": "GHA_SCRIPT_INJECTION",
+                "file": rel,
+                "line": lineno,
+                "detail": "Untrusted `${{ github.event.* }}` expression interpolated directly inside `run:` shell script.",
+                "remediation": "Pass the expression via an `env:` variable and reference it as `\"$VAR\"` in shell.",
+            })
+
+        m = _USES_RE.search(ln)
+        if m:
+            act = m.group(1)
+            actions_count += 1
+            if not _SHA_PIN_RE.search(act) and not act.startswith("./"):
+                unpinned_actions += 1
+                findings.append({
+                    "severity": "MEDIUM",
+                    "rule": "GHA_UNPINNED_ACTION",
+                    "file": rel,
+                    "line": lineno,
+                    "detail": f"GitHub Action `{act}` is not pinned to a full commit SHA.",
+                    "remediation": "Pin third-party actions to a 40-char commit SHA (`uses: owner/action@<sha> # vX`).",
+                })
+    return findings, actions_count, unpinned_actions
+
+
+def _handle_workflow(st: _IacState, fpath: Path, rel: str, low: str) -> None:
+    text = _read_text(fpath)
+    if text is None:
+        return
+    st.misconfigs.extend(_gha_permission_findings(text, rel))
+    st.misconfigs.extend(_gha_trigger_findings(text, rel))
+    findings, actions_count, unpinned_actions = _gha_line_findings(text.splitlines(), rel)
+    st.misconfigs.extend(findings)
+    st.ci_workflows.append({"name": Path(rel).stem, "file": rel, "actions_count": actions_count, "unpinned_actions": unpinned_actions})
+
+
+# ── 4-6. Nginx / Terraform / Kubernetes ──────────────────────────────────────
+
+def _handle_nginx(st: _IacState, fpath: Path, rel: str, low: str) -> None:
+    text = _read_text(fpath)
+    if text is None:
+        return
+    nginx_entry, nginx_mc = _parse_nginx_conf(rel, text)
+    st.nginx_proxies.append(nginx_entry)
+    st.misconfigs.extend(nginx_mc)
+
+
+def _handle_terraform(st: _IacState, fpath: Path, rel: str, low: str) -> None:
+    text = _read_text(fpath)
+    if text is None:
+        return
+    for rtype, rname in _TF_RES_RE.findall(text):
+        st.terraform_resources.append({"type": rtype, "name": rname, "file": rel})
+    if "0.0.0.0/0" in text:
+        st.misconfigs.append({"severity": "HIGH", "rule": "TF_OPEN_CIDR", "file": rel, "line": 1, "detail": "Open CIDR `0.0.0.0/0` found in Terraform configuration."})
+
+
+def _handle_k8s(st: _IacState, fpath: Path, rel: str, low: str) -> None:
+    text = _read_text(fpath)
+    if text is None:
+        return
+    m_kind = re.search(r"^kind:\s*(\w+)", text, re.MULTILINE)
+    m_name = re.search(r"^\s*name:\s*([a-zA-Z0-9_.-]+)", text, re.MULTILINE)
+    if m_kind:
+        st.k8s_workloads.append({"kind": m_kind.group(1), "name": m_name.group(1) if m_name else Path(rel).stem, "file": rel})
+
+
+# First matching rule wins (mirrors the original if/elif chain order).
+_FILE_RULES: list[tuple[Callable[[str, str], bool], Callable[[_IacState, Path, str, str], None]]] = [
+    (lambda rel, low: low == "dockerfile" or low.startswith("dockerfile.") or low.endswith(".dockerfile"), _handle_dockerfile),
+    (lambda rel, low: low.startswith("docker-compose") and low.endswith((".yml", ".yaml")), _handle_compose),
+    (lambda rel, low: ".github/workflows/" in rel and low.endswith((".yml", ".yaml")), _handle_workflow),
+    # check full relative path `rel`, e.g. frontend/nginx/default.conf
+    (lambda rel, low: ("nginx" in rel.lower() or "nginx" in low) and low.endswith(".conf"), _handle_nginx),
+    (lambda rel, low: low.endswith(".tf"), _handle_terraform),
+    (lambda rel, low: low.endswith((".yml", ".yaml")) and any(k in rel.lower() for k in ("k8s/", "kubernetes/", "helm/", "manifests/")), _handle_k8s),
+]
+
+
+def _walk_iac_files(project_dir: Path, st: _IacState) -> None:
     for root, dirs, files in os.walk(project_dir):
         dirs[:] = [d for d in dirs if d not in _IGNORE_DIRS and (not d.startswith(".") or d == ".github")]
         for fname in files:
@@ -264,257 +568,13 @@ def generate_iac_topology(project_dir: Path, data_dir: Path) -> dict[str, Any]:
             if _is_ignored(rel):
                 continue
             low = fname.lower()
+            for matches, handler in _FILE_RULES:
+                if matches(rel, low):
+                    handler(st, fpath, rel, low)
+                    break
 
-            # 1. Dockerfiles
-            if low == "dockerfile" or low.startswith("dockerfile.") or low.endswith(".dockerfile"):
-                try:
-                    lines = fpath.read_text(encoding="utf-8", errors="ignore").splitlines()
-                except OSError:
-                    continue
-                bases: list[str] = []
-                ports: list[str] = []
-                has_non_root = False
-                for lineno, ln in enumerate(lines, 1):
-                    s = ln.strip()
-                    if s.upper().startswith("FROM "):
-                        img = s.split()[1]
-                        bases.append(img)
-                        if img.endswith(":latest") or (":" not in img and "@" not in img and img.lower() != "scratch"):
-                            misconfigs.append({"severity": "MEDIUM", "rule": "DOCKER_UNPINNED_BASE", "file": rel, "line": lineno, "detail": f"Base image `{img}` is not pinned to a specific version/digest."})
-                    elif s.upper().startswith("EXPOSE "):
-                        ports.extend(s.split()[1:])
-                    elif s.upper().startswith("USER "):
-                        u = s.split()[1].strip().lower()
-                        if u not in ("root", "0", "0:0"):
-                            has_non_root = True
-                if bases and not has_non_root:
-                    misconfigs.append({"severity": "HIGH", "rule": "DOCKER_ROOT_USER", "file": rel, "line": 1, "detail": "Dockerfile does not drop privileges with a non-root `USER` directive."})
-                dockerfiles.append({"file": rel, "base_images": bases, "exposed_ports": ports, "multi_stage": len(bases) > 1, "non_root": has_non_root})
 
-            # 2. docker-compose*.yml (ADR-080 P0.3 hardening: privileged, docker.sock, host network, healthcheck)
-            elif low.startswith("docker-compose") and low.endswith((".yml", ".yaml")):
-                try:
-                    lines = fpath.read_text(encoding="utf-8", errors="ignore").splitlines()
-                except OSError:
-                    continue
-                in_svc = False
-                cur: dict[str, Any] | None = None
-                cur_line = 1
-                cur_has_healthcheck = False
-                in_ports = False
-                in_deps = False
-                in_vols = False
-
-                def _finalize_compose_svc(svc: dict[str, Any] | None, svc_ln: int, has_hc: bool) -> None:
-                    if not svc:
-                        return
-                    compose_services.append(svc)
-                    sname_low = str(svc.get("name", "")).lower()
-                    if not has_hc and not any(h in sname_low for h in _COMPOSE_ONESHOT_HINTS):
-                        misconfigs.append({
-                            "severity": "LOW",
-                            "rule": "COMPOSE_NO_HEALTHCHECK",
-                            "file": rel,
-                            "line": svc_ln,
-                            "detail": f"Service `{svc['name']}` has no `healthcheck:` directive defined.",
-                            "remediation": "Add a `healthcheck:` block so orchestrators can detect unhealthy containers.",
-                        })
-
-                for lineno, ln in enumerate(lines, 1):
-                    s = ln.strip()
-                    if not s or s.startswith("#"):
-                        continue
-                    indent = len(ln) - len(ln.lstrip(" "))
-                    if indent == 0 and s == "services:":
-                        in_svc = True
-                        continue
-                    if indent == 0 and s.endswith(":"):
-                        _finalize_compose_svc(cur, cur_line, cur_has_healthcheck)
-                        in_svc = False
-                        cur = None
-                        continue
-                    if in_svc and indent == 2 and s.endswith(":"):
-                        _finalize_compose_svc(cur, cur_line, cur_has_healthcheck)
-                        cur = {"name": s[:-1], "image": "build", "ports": [], "depends_on": [], "file": rel}
-                        cur_line = lineno
-                        cur_has_healthcheck = False
-                        in_ports = False
-                        in_deps = False
-                        in_vols = False
-                    elif in_svc and cur and indent == 4:
-                        in_ports = s == "ports:"
-                        in_deps = s == "depends_on:"
-                        in_vols = s == "volumes:"
-                        if s.startswith("image:"):
-                            cur["image"] = s.split(":", 1)[1].strip().strip("\"'")
-                        elif s.startswith("healthcheck:"):
-                            cur_has_healthcheck = True
-                        elif re.match(r"^privileged\s*:\s*true\b", s, re.IGNORECASE):
-                            misconfigs.append({
-                                "severity": "CRITICAL",
-                                "rule": "COMPOSE_PRIVILEGED",
-                                "file": rel,
-                                "line": lineno,
-                                "detail": f"Service `{cur['name']}` runs with `privileged: true` (full host root capabilities).",
-                                "remediation": "Remove `privileged: true` and grant only specific Linux capabilities via `cap_add`.",
-                            })
-                        elif re.match(r"^network_mode\s*:\s*[\"']?host[\"']?\b", s, re.IGNORECASE):
-                            misconfigs.append({
-                                "severity": "MEDIUM",
-                                "rule": "COMPOSE_HOST_NETWORK",
-                                "file": rel,
-                                "line": lineno,
-                                "detail": f"Service `{cur['name']}` uses `network_mode: host` (bypasses container network isolation).",
-                                "remediation": "Use a dedicated bridge network with explicit port mappings instead of host networking.",
-                            })
-                    elif in_svc and cur and indent >= 6 and s.startswith("- "):
-                        val = s[2:].strip().strip("\"'")
-                        if in_ports:
-                            cur["ports"].append(val)
-                        elif in_deps:
-                            cur["depends_on"].append(val)
-                        elif in_vols and "/var/run/docker.sock" in val:
-                            misconfigs.append({
-                                "severity": "HIGH",
-                                "rule": "COMPOSE_DOCKER_SOCK",
-                                "file": rel,
-                                "line": lineno,
-                                "detail": f"Service `{cur['name']}` mounts `/var/run/docker.sock` (container escape / host root risk).",
-                                "remediation": "Avoid mounting docker.sock directly or proxy read-only calls through a restricted socket proxy.",
-                            })
-                _finalize_compose_svc(cur, cur_line, cur_has_healthcheck)
-
-            # 3. GitHub Actions Workflows (ADR-080 P0.3: uncapped unpinned actions + supply-chain hardening)
-            elif ".github/workflows/" in rel and low.endswith((".yml", ".yaml")):
-                try:
-                    text = fpath.read_text(encoding="utf-8", errors="ignore")
-                except OSError:
-                    continue
-                actions: list[str] = []
-                unpinned_actions = 0
-                wf_lines = text.splitlines()
-
-                # GHA_WRITE_ALL / GHA_MISSING_PERMISSIONS
-                if _GHA_WRITE_ALL_RE.search(text):
-                    m_wa = _GHA_WRITE_ALL_RE.search(text)
-                    wa_line = text[: m_wa.start()].count("\n") + 1 if m_wa else 1
-                    misconfigs.append({
-                        "severity": "CRITICAL",
-                        "rule": "GHA_WRITE_ALL",
-                        "file": rel,
-                        "line": wa_line,
-                        "detail": "Workflow grants `permissions: write-all` to GITHUB_TOKEN.",
-                        "remediation": "Restrict token permissions to least privilege (e.g. `permissions: { contents: read }`).",
-                    })
-                elif not _GHA_PERMISSIONS_RE.search(text):
-                    misconfigs.append({
-                        "severity": "MEDIUM",
-                        "rule": "GHA_MISSING_PERMISSIONS",
-                        "file": rel,
-                        "line": 1,
-                        "detail": "Workflow does not declare an explicit `permissions:` block.",
-                        "remediation": "Add top-level `permissions: { contents: read }` and elevate only specific jobs.",
-                    })
-
-                # GHA_PULL_REQUEST_TARGET
-                m_prt = _GHA_PR_TARGET_RE.search(text)
-                if m_prt:
-                    prt_line = text[: m_prt.start()].count("\n") + 1
-                    checks_out_head = "pull_request.head" in text
-                    misconfigs.append({
-                        "severity": "CRITICAL" if checks_out_head else "HIGH",
-                        "rule": "GHA_PULL_REQUEST_TARGET",
-                        "file": rel,
-                        "line": prt_line,
-                        "detail": "Workflow uses `pull_request_target` trigger" + (" with PR head checkout (untrusted code execution with repo secrets!)." if checks_out_head else " (runs with write token/secrets on fork PRs)."),
-                        "remediation": "Use `pull_request` trigger or never checkout/execute untrusted PR head code inside `pull_request_target`.",
-                    })
-
-                # GHA_ISSUE_COMMENT_SELF_HOSTED
-                m_ic = _GHA_ISSUE_COMMENT_RE.search(text)
-                if m_ic and _GHA_SELF_HOSTED_RE.search(text) and "author_association" not in text:
-                    ic_line = text[: m_ic.start()].count("\n") + 1
-                    misconfigs.append({
-                        "severity": "CRITICAL",
-                        "rule": "GHA_ISSUE_COMMENT_SELF_HOSTED",
-                        "file": rel,
-                        "line": ic_line,
-                        "detail": "`issue_comment` workflow runs on `self-hosted` runner without `author_association` guard.",
-                        "remediation": "Restrict execution to trusted maintainers (`github.event.comment.author_association == 'OWNER'`).",
-                    })
-
-                # Per-line checks: uncapped GHA_UNPINNED_ACTION + GHA_SCRIPT_INJECTION in run: blocks
-                in_run_block = False
-                run_indent = 0
-                for lineno, ln in enumerate(wf_lines, 1):
-                    s = ln.strip()
-                    indent = len(ln) - len(ln.lstrip(" "))
-                    if s.startswith("run:") or s.startswith("- run:"):
-                        in_run_block = True
-                        run_indent = indent
-                    elif s and not s.startswith("#") and indent <= run_indent and not s.startswith("|") and not s.startswith(">"):
-                        in_run_block = False
-
-                    if in_run_block and _GHA_SCRIPT_INJECTION_RE.search(ln):
-                        misconfigs.append({
-                            "severity": "HIGH",
-                            "rule": "GHA_SCRIPT_INJECTION",
-                            "file": rel,
-                            "line": lineno,
-                            "detail": "Untrusted `${{ github.event.* }}` expression interpolated directly inside `run:` shell script.",
-                            "remediation": "Pass the expression via an `env:` variable and reference it as `\"$VAR\"` in shell.",
-                        })
-
-                    m = _USES_RE.search(ln)
-                    if m:
-                        act = m.group(1)
-                        actions.append(act)
-                        if not _SHA_PIN_RE.search(act) and not act.startswith("./"):
-                            unpinned_actions += 1
-                            misconfigs.append({
-                                "severity": "MEDIUM",
-                                "rule": "GHA_UNPINNED_ACTION",
-                                "file": rel,
-                                "line": lineno,
-                                "detail": f"GitHub Action `{act}` is not pinned to a full commit SHA.",
-                                "remediation": "Pin third-party actions to a 40-char commit SHA (`uses: owner/action@<sha> # vX`).",
-                            })
-                ci_workflows.append({"name": Path(rel).stem, "file": rel, "actions_count": len(actions), "unpinned_actions": unpinned_actions})
-
-            # 4. Nginx configs (check full relative path `rel`, e.g. frontend/nginx/default.conf)
-            elif ("nginx" in rel.lower() or "nginx" in low) and low.endswith(".conf"):
-                try:
-                    text = fpath.read_text(encoding="utf-8", errors="ignore")
-                except OSError:
-                    continue
-                nginx_entry, nginx_mc = _parse_nginx_conf(rel, text)
-                nginx_proxies.append(nginx_entry)
-                misconfigs.extend(nginx_mc)
-
-            # 5. Terraform (*.tf)
-            elif low.endswith(".tf"):
-                try:
-                    text = fpath.read_text(encoding="utf-8", errors="ignore")
-                except OSError:
-                    continue
-                for rtype, rname in _TF_RES_RE.findall(text):
-                    terraform_resources.append({"type": rtype, "name": rname, "file": rel})
-                if "0.0.0.0/0" in text:
-                    misconfigs.append({"severity": "HIGH", "rule": "TF_OPEN_CIDR", "file": rel, "line": 1, "detail": "Open CIDR `0.0.0.0/0` found in Terraform configuration."})
-
-            # 6. Kubernetes manifests
-            elif low.endswith((".yml", ".yaml")) and any(k in rel.lower() for k in ("k8s/", "kubernetes/", "helm/", "manifests/")):
-                try:
-                    text = fpath.read_text(encoding="utf-8", errors="ignore")
-                except OSError:
-                    continue
-                m_kind = re.search(r"^kind:\s*(\w+)", text, re.MULTILINE)
-                m_name = re.search(r"^\s*name:\s*([a-zA-Z0-9_.-]+)", text, re.MULTILINE)
-                if m_kind:
-                    k8s_workloads.append({"kind": m_kind.group(1), "name": m_name.group(1) if m_name else Path(rel).stem, "file": rel})
-
-    # 7. Shell scripts (*.sh) — compact ops/backup/deploy/ci metadata (env names only, never values)
-    shell_scripts = scan_shell_scripts(project_dir)
+def _shell_summary(shell_scripts: list[dict[str, Any]]) -> tuple[dict[str, int], list[dict[str, Any]]]:
     role_counts: dict[str, int] = {}
     cmd_counts: dict[str, int] = {}
     for sc in shell_scripts:
@@ -526,40 +586,54 @@ def generate_iac_topology(project_dir: Path, data_dir: Path) -> dict[str, Any]:
         {"command": k, "scripts_count": v}
         for k, v in sorted(cmd_counts.items(), key=lambda kv: (-kv[1], kv[0]))[:15]
     ]
+    return role_counts, top_infra_cmds
+
+
+def _sort_and_count_misconfigs(misconfigs: list[dict[str, Any]]) -> dict[str, int]:
+    sev_order = {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3}
+    misconfigs.sort(key=lambda m: (sev_order.get(str(m.get("severity", "MEDIUM")).upper(), 4), str(m.get("file", "")), int(m.get("line", 1))))
+    return {sev: sum(1 for m in misconfigs if str(m.get("severity", "")).upper() == sev) for sev in sev_order}
+
+
+def generate_iac_topology(project_dir: Path, data_dir: Path) -> dict[str, Any]:
+    """Scan IaC, Docker, Nginx, Terraform, K8s, and GitHub Actions workflows."""
+    project_dir = Path(project_dir).resolve()
+    data_dir = Path(data_dir)
+
+    st = _IacState()
+    _walk_iac_files(project_dir, st)
+
+    # 7. Shell scripts (*.sh) — compact ops/backup/deploy/ci metadata (env names only, never values)
+    shell_scripts = scan_shell_scripts(project_dir)
+    role_counts, top_infra_cmds = _shell_summary(shell_scripts)
+    nginx_proxies = st.nginx_proxies
     all_nginx_sec_headers = sorted({
         hdr
         for nx in nginx_proxies
         for hdr in (nx.get("security_headers") or {}).keys()
     })
     nginx_locations_total = sum(len(nx.get("locations") or []) for nx in nginx_proxies)
-
-    sev_order = {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3}
-    misconfigs.sort(key=lambda m: (sev_order.get(str(m.get("severity", "MEDIUM")).upper(), 4), str(m.get("file", "")), int(m.get("line", 1))))
-    by_sev = {
-        "CRITICAL": sum(1 for m in misconfigs if str(m.get("severity", "")).upper() == "CRITICAL"),
-        "HIGH": sum(1 for m in misconfigs if str(m.get("severity", "")).upper() == "HIGH"),
-        "MEDIUM": sum(1 for m in misconfigs if str(m.get("severity", "")).upper() == "MEDIUM"),
-        "LOW": sum(1 for m in misconfigs if str(m.get("severity", "")).upper() == "LOW"),
-    }
+    misconfigs = st.misconfigs
+    by_sev = _sort_and_count_misconfigs(misconfigs)
 
     payload: dict[str, Any] = {
         "generated_at": time.time(),
         "summary": {
-            "dockerfiles": len(dockerfiles),
-            "compose_services": len(compose_services),
+            "dockerfiles": len(st.dockerfiles),
+            "compose_services": len(st.compose_services),
             "nginx_configs": len(nginx_proxies),
             "nginx_locations_count": nginx_locations_total,
             "nginx_security_headers_count": len(all_nginx_sec_headers),
             "shell_scripts_count": len(shell_scripts),
             "shell_scripts_by_role": role_counts,
-            "ci_workflows": len(ci_workflows),
-            "terraform_resources": len(terraform_resources),
-            "k8s_workloads": len(k8s_workloads),
+            "ci_workflows": len(st.ci_workflows),
+            "terraform_resources": len(st.terraform_resources),
+            "k8s_workloads": len(st.k8s_workloads),
             "misconfigs_count": len(misconfigs),
             "by_severity": by_sev,
         },
-        "dockerfiles": dockerfiles[:30],
-        "compose_services": compose_services[:60],
+        "dockerfiles": st.dockerfiles[:30],
+        "compose_services": st.compose_services[:60],
         "nginx_proxies": nginx_proxies[:20],
         "nginx_security_headers": all_nginx_sec_headers,
         "shell_scripts_count": len(shell_scripts),
@@ -570,9 +644,9 @@ def generate_iac_topology(project_dir: Path, data_dir: Path) -> dict[str, Any]:
             "top_infra_commands": top_infra_cmds,
             "scripts": shell_scripts[:100],
         },
-        "ci_workflows": ci_workflows[:30],
-        "terraform_resources": terraform_resources[:60],
-        "k8s_workloads": k8s_workloads[:60],
+        "ci_workflows": st.ci_workflows[:30],
+        "terraform_resources": st.terraform_resources[:60],
+        "k8s_workloads": st.k8s_workloads[:60],
         "misconfigs": misconfigs[:150],
     }
 

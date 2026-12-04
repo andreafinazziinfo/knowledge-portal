@@ -1,0 +1,157 @@
+{
+ "_meta": "<meta>",
+ "anomalies": [],
+ "codescene_summary": {
+  "available": false,
+  "hidden_temporal_coupling_count": 0,
+  "hotspots_count": 0,
+  "max_codescene_risk": 0.0,
+  "top_hidden_coupling": [],
+  "top_hotspots": []
+ },
+ "fitness_gate": {
+  "available": false,
+  "errors_count": 0,
+  "passed": true,
+  "rules_count": 0,
+  "violations_count": 0
+ },
+ "generated_at": "<volatile>",
+ "hub_extension": null,
+ "kpis": {
+  "active_worktrees": 0,
+  "ai_guardrails": 0,
+  "ai_prompts": 0,
+  "ai_readiness": "READY",
+  "ai_sdks": 0,
+  "codescene_hotspots_count": 0,
+  "compliance_score": 64.0,
+  "controls_passed": 4,
+  "controls_total": 9,
+  "critical_findings": 0,
+  "cve_critical_high": 0,
+  "cve_total": 0,
+  "cycle_count": 0,
+  "dead_code_count": 3,
+  "dirty_worktrees": 0,
+  "fitness_gate_passed": true,
+  "fitness_gate_violations": 0,
+  "grade": "A",
+  "health_score": 92,
+  "hidden_temporal_coupling_count": 0,
+  "max_codescene_risk": 0.0,
+  "open_prs": 0,
+  "orphan_count": 0,
+  "proposed_adrs": 0,
+  "runtime_bugs_count": 0,
+  "stacked_chains": 0,
+  "stale_worktrees": 0,
+  "total_adrs": 0,
+  "total_edges": 3,
+  "total_nodes": 13,
+  "total_runbooks": 0,
+  "workflows_count": 0
+ },
+ "project_name": "sample_project",
+ "quick_jumps": [
+  {
+   "desc": "0 PRs · 0 worktrees",
+   "icon": "🌿",
+   "id": "git-pr-dag",
+   "title": "Git & Stacked-PR DAG"
+  },
+  {
+   "desc": "0 ADRs · 0 runbooks",
+   "icon": "📘",
+   "id": "adr-runbook-hub",
+   "title": "ADR & Runbook Hub"
+  },
+  {
+   "desc": "Mission Pack & CodeMode Workbench",
+   "icon": "🚀",
+   "id": "ai-mission-launcher",
+   "title": "AI Mission Launcher"
+  },
+  {
+   "desc": "Score 92/100 (A)",
+   "icon": "🩺",
+   "id": "arch-health",
+   "title": "Health & Audit 4.0"
+  },
+  {
+   "desc": "13 nodes · 3 edges",
+   "icon": "🕸️",
+   "id": "graph-studio",
+   "title": "Graph Studio"
+  },
+  {
+   "desc": "HTTP/WS endpoints & OpenAPI",
+   "icon": "🔌",
+   "id": "api-catalog",
+   "title": "API Catalog"
+  },
+  {
+   "desc": "0 workflows · infra map",
+   "icon": "🐳",
+   "id": "iac-topology",
+   "title": "IaC & CI/CD"
+  },
+  {
+   "desc": "0 SDKs · 0 prompts",
+   "icon": "🤖",
+   "id": "ai-registry",
+   "title": "AI / LLM Registry"
+  }
+ ],
+ "schema_version": "1.0",
+ "subsystems": [
+  {
+   "detail": "0 cycles · 0 orphans · 3 dead symbols",
+   "id": "architecture",
+   "metric": "92/100 (A)",
+   "status": "green",
+   "title": "Architecture & Health",
+   "view": "arch-health"
+  },
+  {
+   "detail": "0 CRITICAL · 3 SRE · 0 OWASP",
+   "id": "runtime_bugs",
+   "metric": "0 findings",
+   "status": "green",
+   "title": "Runtime Bugs & SRE",
+   "view": "arch-health"
+  },
+  {
+   "detail": "0 critical · 0 high · 0 CI workflows",
+   "id": "ci_cve",
+   "metric": "0 CVEs",
+   "status": "green",
+   "title": "CI/CD & CVE Supply Chain",
+   "view": "iac-topology"
+  },
+  {
+   "detail": "4/9 controls verified (SOC2 / ISO / EU AI)",
+   "id": "compliance",
+   "metric": "64.0%",
+   "status": "amber",
+   "title": "Compliance Readiness",
+   "view": "arch-health"
+  },
+  {
+   "detail": "0 stacked chains · 0 dirty · 0 stale",
+   "id": "git_worktrees",
+   "metric": "0 PRs · 0 WTs",
+   "status": "green",
+   "title": "Git, Worktrees & PR DAG",
+   "view": "git-pr-dag"
+  },
+  {
+   "detail": "0 proposed · 0 AI SDKs · 0 guardrail alerts",
+   "id": "adr_ai_ops",
+   "metric": "0 ADRs · 0 Runbooks",
+   "status": "green",
+   "title": "ADR, Runbooks & AI Copilot",
+   "view": "adr-runbook-hub"
+  }
+ ]
+}

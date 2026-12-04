@@ -1,0 +1,102 @@
+{
+ "_meta": "<meta>",
+ "controls": [
+  {
+   "control_id": "CC6.1",
+   "evidence": "0 unprotected mutating routes scanned (arch-health.json)",
+   "framework": "SOC2",
+   "status": "PASS",
+   "title": "Logical Access & Auth on Mutating APIs"
+  },
+  {
+   "control_id": "CC6.6",
+   "evidence": "0 CRITICAL OWASP, 0 CRITICAL CVEs (0 total), 0 CRITICAL SARIF (0 total)",
+   "framework": "SOC2",
+   "status": "PASS",
+   "title": "Zero Critical OWASP / CVE / SARIF Vulnerabilities"
+  },
+  {
+   "control_id": "CC7.1",
+   "evidence": "/health probe present=False, Reliability AST issues=0",
+   "framework": "SOC2",
+   "status": "FAIL",
+   "title": "System Monitoring & Health Probes"
+  },
+  {
+   "control_id": "CC8.1",
+   "evidence": "CI workflows=False, CODEOWNERS=False, Cycles=0",
+   "framework": "SOC2",
+   "status": "FAIL",
+   "title": "Change Management (CI Gates & Ownership)"
+  },
+  {
+   "control_id": "A.8.8",
+   "evidence": "CycloneDX SBOM=True (0 components), lockfile=False, cve_available=False, CVEs=0 (CRITICAL=0, HIGH=0)",
+   "framework": "ISO27001",
+   "status": "WARN",
+   "title": "Software Supply Chain, SBOM & CVE Management"
+  },
+  {
+   "control_id": "A.8.9",
+   "evidence": "0 IaC/Docker/GHA/Nginx misconfigs; nginx_configs=0, security_headers=0 (none)",
+   "framework": "ISO27001",
+   "status": "PASS",
+   "title": "Infrastructure, Nginx & Container Hardening"
+  },
+  {
+   "control_id": "A.8.25",
+   "evidence": "SECURITY.md=False, LICENSE=False",
+   "framework": "ISO27001",
+   "status": "WARN",
+   "title": "Secure Development Policy & Licensing"
+  },
+  {
+   "control_id": "ART.11",
+   "evidence": "llms.txt present=False, AI Models cataloged=0",
+   "framework": "EU_AI_ACT",
+   "status": "WARN",
+   "title": "Technical Documentation & AI Manifests"
+  },
+  {
+   "control_id": "ART.15",
+   "evidence": "0 LLM guardrail / prompt-injection findings (ai-registry.json)",
+   "framework": "EU_AI_ACT",
+   "status": "PASS",
+   "title": "AI Robustness & Prompt-Injection Guardrails"
+  }
+ ],
+ "frameworks": {
+  "EU_AI_ACT": {
+   "fail": 0,
+   "pass": 1,
+   "readiness_pct": 75,
+   "total": 2,
+   "warn": 1
+  },
+  "ISO27001": {
+   "fail": 0,
+   "pass": 1,
+   "readiness_pct": 67,
+   "total": 3,
+   "warn": 2
+  },
+  "SOC2": {
+   "fail": 2,
+   "pass": 2,
+   "readiness_pct": 50,
+   "total": 4,
+   "warn": 0
+  }
+ },
+ "generated_at": "<volatile>",
+ "project": "sample_project",
+ "summary": {
+  "fail_count": 2,
+  "nginx_configs": 0,
+  "nginx_security_headers": [],
+  "overall_readiness_pct": 64,
+  "pass_count": 4,
+  "total_controls": 9,
+  "warn_count": 3
+ }
+}

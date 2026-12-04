@@ -1,0 +1,77 @@
+{
+ "_meta": "<meta>",
+ "cards": {
+  "app/models/order.py": {
+   "exports": [
+    "Order"
+   ],
+   "fast_tests": [],
+   "imports_internal": [],
+   "lang": "python",
+   "loc": 10,
+   "purpose": "Order Entity Model",
+   "risk_flags": [],
+   "role": "python_module",
+   "routes": [],
+   "tables_touched": []
+  },
+  "app/models/user.py": {
+   "exports": [
+    "User"
+   ],
+   "fast_tests": [],
+   "imports_internal": [],
+   "lang": "python",
+   "loc": 9,
+   "purpose": "User Entity Model",
+   "risk_flags": [],
+   "role": "python_module",
+   "routes": [],
+   "tables_touched": []
+  },
+  "app/services/order_service.py": {
+   "exports": [
+    "OrderService"
+   ],
+   "fast_tests": [],
+   "imports_internal": [
+    "app.models.order",
+    "app.services.user_service"
+   ],
+   "lang": "python",
+   "loc": 16,
+   "purpose": "Order Processing Service",
+   "risk_flags": [],
+   "role": "service",
+   "routes": [],
+   "tables_touched": []
+  },
+  "app/services/user_service.py": {
+   "exports": [
+    "UserService"
+   ],
+   "fast_tests": [],
+   "imports_internal": [
+    "app.models.user"
+   ],
+   "lang": "python",
+   "loc": 14,
+   "purpose": "User Management Service",
+   "risk_flags": [],
+   "role": "service",
+   "routes": [],
+   "tables_touched": []
+  }
+ },
+ "generated_at": "<volatile>",
+ "schema_version": "1.0",
+ "summary": {
+  "avg_card_tokens": 54.0,
+  "by_lang": {
+   "python": 4
+  },
+  "max_card_tokens": 63,
+  "token_cap_per_card": 180,
+  "total_files": 4
+ }
+}

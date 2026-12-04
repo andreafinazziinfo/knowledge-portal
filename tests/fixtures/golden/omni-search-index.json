@@ -1,0 +1,26 @@
+{
+ "_meta": "<meta>",
+ "entities": [
+  {
+   "badge": "📖 Note",
+   "category": "documentation",
+   "id": "doc_docs/architecture.md",
+   "path": "docs/architecture.md",
+   "search_text": "# Architecture Overview\n\nThis is a generic microservices architecture sample demonstrating:\n- User Management (`UserService`)\n- Order Processing (`OrderService`)\n- Entity Domain Models (`User`, `Order`)\n",
+   "subtitle": "docs/architecture.md",
+   "tab": "reader",
+   "title": "Architecture Overview"
+  },
+  {
+   "badge": "📖 Note",
+   "category": "documentation",
+   "id": "doc_docs/adr-001.md",
+   "path": "docs/adr-001.md",
+   "search_text": "# ADR-001: Adoption of Hexagonal Architecture\n\n- **Status**: Accepted\n- **Context**: Decouple domain entities from external storage.\n- **Decision**: Implement domain-driven design with decoupled services.\n",
+   "subtitle": "docs/adr-001.md",
+   "tab": "reader",
+   "title": "ADR-001: Adoption of Hexagonal Architecture"
+  }
+ ],
+ "total": 2
+}

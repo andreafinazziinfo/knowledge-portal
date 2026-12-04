@@ -3,9 +3,32 @@ Declarative Interactive Floorplan & Architecture SVG Generator (Zero External De
 Parses architecture.yaml (or architecture.json) and compiles it into an interactive SVG floorplan.
 """
 
+import html as _html
 import json
+import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+
+
+DEFAULT_COLOR = "#38bdf8"
+_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{3,8}$")
+
+
+def _esc(value: Any) -> str:
+    """Escape any value for safe use in HTML text and quoted attributes."""
+    return _html.escape(str(value), quote=True)
+
+
+def _safe_color(value: Any) -> str:
+    """Return value only if it is a strict hex colour, else the default."""
+    text = str(value).strip() if value is not None else ""
+    return text if _COLOR_RE.match(text) else DEFAULT_COLOR
+
+
+def _dicts(items: Any) -> List[Dict[str, Any]]:
+    if not isinstance(items, list):
+        return []
+    return [x for x in items if isinstance(x, dict)]
 
 
 def parse_yaml_zero_dep(text: str) -> Dict[str, Any]:
@@ -150,12 +173,12 @@ def compile_floorplan_svg(arch: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
     """
     Renders vector SVG graphic string and coordinates registry from architecture dict.
     """
-    layers = arch.get("layers", [])
+    layers = _dicts(arch.get("layers"))
     if not layers:
         arch = get_default_architecture()
         layers = arch["layers"]
 
-    connections = arch.get("connections", [])
+    connections = _dicts(arch.get("connections"))
 
     svg_width = 1200
     layer_height = 160
@@ -192,26 +215,26 @@ def compile_floorplan_svg(arch: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
 
     # Render Layers
     for i, layer in enumerate(layers):
-        l_id = layer.get("id", f"layer_{i}")
-        l_name = layer.get("name", f"Layer {i+1}")
-        color = layer.get("color", "#38bdf8")
+        l_id = str(layer.get("id", f"layer_{i}"))
+        l_name = str(layer.get("name", f"Layer {i+1}"))
+        color = _safe_color(layer.get("color", DEFAULT_COLOR))
         y = margin_top + i * (layer_height + layer_gap)
 
         layer_coords[l_id] = (layer_x, y, layer_width, layer_height)
 
         svg_parts.append(f"""
-        <g id="layer-{l_id}" class="layer-container" data-layer-id="{l_id}">
+        <g id="layer-{_esc(l_id)}" class="layer-container" data-layer-id="{_esc(l_id)}">
           <rect x="{layer_x}" y="{y}" width="{layer_width}" height="{layer_height}" rx="12"
                 fill="#0b101d" stroke="{color}" stroke-opacity="0.35" stroke-width="1.5" />
           <rect x="{layer_x}" y="{y}" width="{layer_width}" height="32" rx="12"
                 fill="{color}" fill-opacity="0.1" />
           <text x="{layer_x + 18}" y="{y + 21}" fill="{color}" font-family="monospace" font-size="12" font-weight="700">
-            {l_name.upper()}
+            {_esc(l_name.upper())}
           </text>
         """)
 
         # Render Services inside Layer
-        services = layer.get("services", [])
+        services = _dicts(layer.get("services"))
         if services:
             num_services = len(services)
             card_gap = 20
@@ -221,9 +244,9 @@ def compile_floorplan_svg(arch: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
             start_x = layer_x + 20
 
             for j, s in enumerate(services):
-                s_id = s.get("id", f"{l_id}_s{j}")
-                s_name = s.get("name", s_id)
-                s_desc = s.get("desc", "")
+                s_id = str(s.get("id", f"{l_id}_s{j}"))
+                s_name = str(s.get("name", s_id))
+                s_desc = str(s.get("desc", ""))
                 s_status = str(s.get("status", "active")).lower()
                 status_color = STATUS_COLORS.get(s_status, "#10b981")
                 sx = start_x + j * (card_width + card_gap)
@@ -238,28 +261,28 @@ def compile_floorplan_svg(arch: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
                 badge_y = sy + 6
 
                 svg_parts.append(f"""
-                <g id="svc-{s_id}" class="service-node" data-id="{s_id}" data-name="{s_name.lower()}"
-                   data-desc="{s_desc.lower()}" data-status="{s_status}" data-layer="{l_id}" cursor="pointer"
-                   onclick="selectService('{s_id}', '{s_name}', '{s_desc}', '{color}', '{s_status}')">
+                <g id="svc-{_esc(s_id)}" class="service-node" data-id="{_esc(s_id)}" data-name="{_esc(s_name.lower())}"
+                   data-desc="{_esc(s_desc.lower())}" data-status="{_esc(s_status)}" data-layer="{_esc(l_id)}" cursor="pointer"
+                   role="button" tabindex="0" data-action="selectService" data-arg="{_esc(s_id)}" data-title="{_esc(s_name)}" data-text="{_esc(s_desc)}" data-color="{color}" data-state="{_esc(s_status)}">
                   <rect x="{sx}" y="{sy}" width="{card_width}" height="{card_height}" rx="8"
                         fill="#101524" stroke="rgba(255,255,255,0.08)" stroke-width="1" class="svc-box" />
                   <circle cx="{sx + 18}" cy="{sy + 20}" r="4.5" fill="{color}" />
                   <text x="{sx + 28}" y="{sy + 24}" fill="#f1f5f9" font-family="monospace" font-size="11.5" font-weight="600">
-                    {s_name}
+                    {_esc(s_name)}
                   </text>
                   <g class="status-badge">
                     <rect x="{badge_x}" y="{badge_y}" width="{badge_w}" height="{badge_h}" rx="3"
                           fill="{status_color}" fill-opacity="0.18" stroke="{status_color}" stroke-width="0.8" />
                     <text x="{badge_x + badge_w / 2}" y="{badge_y + 9.5}" fill="{status_color}"
                           font-family="monospace" font-size="7.5" font-weight="700" text-anchor="middle">
-                      {s_status.upper()}
+                      {_esc(s_status.upper())}
                     </text>
                   </g>
                   <text x="{sx + 14}" y="{sy + 52}" fill="#94a3b8" font-family="sans-serif" font-size="10.5">
-                    {safe_desc}
+                    {_esc(safe_desc)}
                   </text>
                   <text x="{sx + 14}" y="{sy + 76}" fill="{color}" font-family="monospace" font-size="9.5" opacity="0.8">
-                    id: {s_id}
+                    id: {_esc(s_id)}
                   </text>
                 </g>
                 """)
@@ -268,8 +291,8 @@ def compile_floorplan_svg(arch: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
 
     # Render Connections
     for conn in connections:
-        src = conn.get("from", "")
-        dst = conn.get("to", "")
+        src = str(conn.get("from", ""))
+        dst = str(conn.get("to", ""))
 
         src_rect = service_coords.get(src) or layer_coords.get(src)
         dst_rect = service_coords.get(dst) or layer_coords.get(dst)
@@ -284,7 +307,7 @@ def compile_floorplan_svg(arch: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
             path_d = f"M {x1} {y1} C {x1} {y1 + dy}, {x2} {y2 - dy}, {x2} {y2}"
             svg_parts.append(f"""
             <path d="{path_d}" fill="none" stroke="rgba(56, 189, 248, 0.4)" stroke-width="2"
-                  stroke-dasharray="4,4" marker-end="url(#arrow)" class="conn-line" id="conn-{src}-{dst}" />
+                  stroke-dasharray="4,4" marker-end="url(#arrow)" class="conn-line" id="conn-{_esc(src)}-{_esc(dst)}" />
             """)
 
     svg_parts.append("</svg>")
@@ -292,25 +315,29 @@ def compile_floorplan_svg(arch: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
 
 
 def generate_floorplan_html(arch: Dict[str, Any]) -> str:
-    """Compiles architecture into complete interactive HTML webpage."""
-    svg_content, safe_arch = compile_floorplan_svg(arch)
-    title = safe_arch.get("title", "Declarative Architecture Floorplan")
-    desc = safe_arch.get("description", "System layers and topology generated by Knowledge Portal")
+    """Compiles architecture into a complete interactive HTML page (CSP-safe).
 
-    layers = safe_arch.get("layers", [])
+    No inline scripts or on*= attributes: behaviour lives in js/floorplan.js and
+    is wired through data-action/data-arg delegation (portal-core.js). Every
+    interpolated value is HTML-escaped; colours must be strict hex.
+    """
+    svg_content, safe_arch = compile_floorplan_svg(arch)
+    title = _esc(safe_arch.get("title", "Declarative Architecture Floorplan"))
+    desc = _esc(safe_arch.get("description", "System layers and topology generated by Knowledge Portal"))
+
     layer_pills_html = []
-    for layer in layers:
-        lid = layer.get("id", "")
-        lname = layer.get("name", lid)
-        lcol = layer.get("color", "#38bdf8")
+    for layer in _dicts(safe_arch.get("layers")):
+        lid = _esc(layer.get("id", ""))
+        lname = _esc(layer.get("name", layer.get("id", "")))
+        lcol = _safe_color(layer.get("color", DEFAULT_COLOR))
         layer_pills_html.append(
-            f'<button class="layer-pill active" data-layer="{lid}" onclick="toggleLayer(\'{lid}\', this)" '
+            f'<button class="layer-pill active" data-layer="{lid}" data-action="toggleLayer" data-arg="{lid}" '
             f'style="border-left: 3px solid {lcol};">{lname}</button>'
         )
     layer_pills_str = "\n".join(layer_pills_html)
 
     html = f"""<!DOCTYPE html>
-<html lang="it">
+<html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -342,20 +369,21 @@ def generate_floorplan_html(arch: Dict[str, Any]) -> str:
   .search-wrap input {{
     background: #0f172a; border: 1px solid var(--border); color: #fff;
     padding: 5px 12px; border-radius: 6px; font-size: 11px; width: 190px;
-    outline: none; transition: all 0.2s;
+    outline: none; transition: color 0.15s ease-out, background-color 0.15s ease-out, border-color 0.15s ease-out;
   }}
-  .search-wrap input:focus {{ border-color: var(--cyan); box-shadow: 0 0 10px rgba(56,189,248,0.25); }}
+  .search-wrap input:focus {{ border-color: var(--cyan);
+ }}
   .layer-pills-bar {{ display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }}
   .layer-pill {{
     background: var(--panel); border: 1px solid var(--border); color: var(--muted);
-    padding: 4px 8px; border-radius: 4px; font-size: 10px; cursor: pointer; transition: all 0.2s;
+    padding: 4px 8px; border-radius: 4px; font-size: 10px; cursor: pointer; transition: color 0.15s ease-out, background-color 0.15s ease-out, border-color 0.15s ease-out;
     font-weight: 500;
   }}
   .layer-pill.active {{ color: #fff; background: rgba(255,255,255,0.06); }}
   .controls {{ display: flex; gap: 6px; align-items: center; }}
   .btn {{
     background: var(--panel); border: 1px solid var(--border); color: var(--text);
-    padding: 5px 10px; border-radius: 6px; font-size: 11px; cursor: pointer; transition: all 0.2s;
+    padding: 5px 10px; border-radius: 6px; font-size: 11px; cursor: pointer; transition: color 0.15s ease-out, background-color 0.15s ease-out, border-color 0.15s ease-out;
   }}
   .btn:hover {{ border-color: var(--cyan); color: #fff; }}
   #viewport {{
@@ -379,24 +407,26 @@ def generate_floorplan_html(arch: Dict[str, Any]) -> str:
     border-radius: 3px; border: 1px solid var(--emerald); color: var(--emerald); background: rgba(16,185,129,0.15);
   }}
 </style>
+<script src="portal-core.js"></script>
 <script src="live-reload.js"></script>
 </head>
 <body>
+<main id="main" style="display:contents">
 <header>
   <div class="title-wrap">
     <h1>🏗️ {title}</h1>
     <p>{desc} · Declarative Vector Floorplan</p>
   </div>
   <div class="search-wrap">
-    <input type="search" id="fp-search" placeholder="🔍 Cerca microservizio..." oninput="filterServices(this.value)" autocomplete="off">
+    <input type="search" id="fp-search" placeholder="🔍 Search services..." autocomplete="off">
   </div>
   <div class="layer-pills-bar">
     {layer_pills_str}
   </div>
   <div class="controls">
-    <button class="btn" onclick="zoom(1.15)">🔍 Zoom In</button>
-    <button class="btn" onclick="zoom(0.85)">🔍 Zoom Out</button>
-    <button class="btn" onclick="resetZoom()">↺ Reset</button>
+    <button class="btn" data-action="zoom" data-arg="1.15">🔍 Zoom In</button>
+    <button class="btn" data-action="zoom" data-arg="0.85">🔍 Zoom Out</button>
+    <button class="btn" data-action="resetZoom">↺ Reset</button>
   </div>
 </header>
 
@@ -407,86 +437,19 @@ def generate_floorplan_html(arch: Dict[str, Any]) -> str:
 </div>
 
 <div id="sidebar">
-  <button class="side-close" onclick="closeSidebar()">&times;</button>
+  <button class="side-close" data-action="closeSidebar">&times;</button>
   <div style="display:flex; align-items:center; gap:8px;">
     <div class="side-title" id="side-name">Service Details</div>
     <span id="side-status" class="badge-status">ACTIVE</span>
   </div>
   <div class="side-meta">
-    <p style="margin-bottom:8px"><b>Identificativo:</b> <code id="side-id" style="color:var(--cyan)">-</code></p>
-    <p style="margin-bottom:8px"><b>Descrizione:</b> <span id="side-desc">-</span></p>
+    <p style="margin-bottom:8px"><b>Identifier:</b> <code id="side-id" style="color:var(--cyan)">-</code></p>
+    <p style="margin-bottom:8px"><b>Description:</b> <span id="side-desc">-</span></p>
   </div>
 </div>
+</main>
 
-<script>
-let currentScale = 1.0;
-const STATUS_COLORS = {{
-  active: '#10b981',
-  dev: '#f59e0b',
-  frozen: '#a855f7',
-  deprecated: '#f43f5e'
-}};
-
-function zoom(factor) {{
-  currentScale *= factor;
-  document.getElementById('svg-wrap').style.transform = `scale(${{currentScale}})`;
-}}
-function resetZoom() {{
-  currentScale = 1.0;
-  document.getElementById('svg-wrap').style.transform = 'scale(1)';
-}}
-function selectService(id, name, desc, color, status) {{
-  document.getElementById('side-id').textContent = id;
-  document.getElementById('side-name').textContent = name;
-  document.getElementById('side-desc').textContent = desc || 'Nessuna descrizione specificata.';
-  const stElem = document.getElementById('side-status');
-  if (stElem) {{
-    const st = (status || 'active').toLowerCase();
-    stElem.textContent = st.toUpperCase();
-    const c = STATUS_COLORS[st] || '#10b981';
-    stElem.style.borderColor = c;
-    stElem.style.color = c;
-    stElem.style.background = c + '22';
-  }}
-  document.getElementById('sidebar').classList.add('open');
-}}
-function closeSidebar() {{
-  document.getElementById('sidebar').classList.remove('open');
-}}
-function filterServices(q) {{
-  const query = (q || '').trim().toLowerCase();
-  const nodes = document.querySelectorAll('.service-node');
-  nodes.forEach(node => {{
-    if (!query) {{
-      node.style.opacity = '1';
-      node.style.filter = 'none';
-      return;
-    }}
-    const name = node.getAttribute('data-name') || '';
-    const id = node.getAttribute('data-id') || '';
-    const desc = node.getAttribute('data-desc') || '';
-    if (name.includes(query) || id.includes(query) || desc.includes(query)) {{
-      node.style.opacity = '1';
-      node.style.filter = 'drop-shadow(0 0 6px #38bdf8)';
-    }} else {{
-      node.style.opacity = '0.2';
-      node.style.filter = 'none';
-    }}
-  }});
-}}
-function toggleLayer(layerId, btn) {{
-  const layerElem = document.getElementById('layer-' + layerId);
-  if (!layerElem) return;
-  const isHidden = layerElem.style.display === 'none';
-  if (isHidden) {{
-    layerElem.style.display = '';
-    btn.classList.add('active');
-  }} else {{
-    layerElem.style.display = 'none';
-    btn.classList.remove('active');
-  }}
-}}
-</script>
+<script src="js/floorplan.js"></script>
 </body>
 </html>"""
     return html

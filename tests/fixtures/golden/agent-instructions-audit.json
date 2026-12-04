@@ -1,0 +1,18 @@
+{
+ "_meta": "<meta>",
+ "contradictions": [],
+ "dead_paths": [],
+ "duplications": [],
+ "files": [],
+ "generated_at": "<volatile>",
+ "schema_version": "1.0",
+ "summary": {
+  "bloat_files_count": 0,
+  "contradictions_count": 0,
+  "dead_paths_count": 0,
+  "duplications_count": 0,
+  "files_found": 0,
+  "hygiene_score": 100,
+  "total_tokens": 0
+ }
+}

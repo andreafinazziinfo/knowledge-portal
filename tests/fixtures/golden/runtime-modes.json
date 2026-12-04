@@ -1,0 +1,202 @@
+{
+ "_meta": "<meta>",
+ "feature_flags": [],
+ "generated_at": "<volatile>",
+ "modes": [
+  {
+   "active_guards": [
+    {
+     "detected_in_code": false,
+     "files": [],
+     "guard": "dry_run_guard"
+    },
+    {
+     "detected_in_code": false,
+     "files": [],
+     "guard": "read_only_guard"
+    }
+   ],
+   "active_guards_detected_count": 0,
+   "code_references": [],
+   "controlling_env_vars": [],
+   "detected_in_code": false,
+   "label": "Offline / Air-Gapped",
+   "mode": "offline",
+   "required_services": [
+    "local_storage"
+   ],
+   "risk_level": "LOW"
+  },
+  {
+   "active_guards": [
+    {
+     "detected_in_code": false,
+     "files": [],
+     "guard": "paper_broker"
+    },
+    {
+     "detected_in_code": false,
+     "files": [],
+     "guard": "dry_run_guard"
+    }
+   ],
+   "active_guards_detected_count": 0,
+   "code_references": [],
+   "controlling_env_vars": [],
+   "detected_in_code": false,
+   "label": "Development / Local",
+   "mode": "dev",
+   "required_services": [
+    "database",
+    "redis"
+   ],
+   "risk_level": "LOW"
+  },
+  {
+   "active_guards": [
+    {
+     "detected_in_code": false,
+     "files": [],
+     "guard": "kill_switch"
+    },
+    {
+     "detected_in_code": false,
+     "files": [],
+     "guard": "paper_broker"
+    },
+    {
+     "detected_in_code": false,
+     "files": [],
+     "guard": "dry_run_guard"
+    },
+    {
+     "detected_in_code": false,
+     "files": [],
+     "guard": "auth_middleware"
+    },
+    {
+     "detected_in_code": false,
+     "files": [],
+     "guard": "circuit_breaker"
+    },
+    {
+     "detected_in_code": false,
+     "files": [],
+     "guard": "drawdown_guard"
+    }
+   ],
+   "active_guards_detected_count": 0,
+   "code_references": [],
+   "controlling_env_vars": [],
+   "detected_in_code": false,
+   "label": "Paper / Simulated Execution",
+   "mode": "paper",
+   "required_services": [
+    "paper_broker"
+   ],
+   "risk_level": "MEDIUM"
+  },
+  {
+   "active_guards": [
+    {
+     "detected_in_code": false,
+     "files": [],
+     "guard": "kill_switch"
+    },
+    {
+     "detected_in_code": false,
+     "files": [],
+     "guard": "dry_run_guard"
+    },
+    {
+     "detected_in_code": false,
+     "files": [],
+     "guard": "read_only_guard"
+    },
+    {
+     "detected_in_code": false,
+     "files": [],
+     "guard": "auth_middleware"
+    },
+    {
+     "detected_in_code": false,
+     "files": [],
+     "guard": "rate_limiter"
+    },
+    {
+     "detected_in_code": false,
+     "files": [],
+     "guard": "circuit_breaker"
+    },
+    {
+     "detected_in_code": false,
+     "files": [],
+     "guard": "drawdown_guard"
+    }
+   ],
+   "active_guards_detected_count": 0,
+   "code_references": [],
+   "controlling_env_vars": [],
+   "detected_in_code": false,
+   "label": "Shadow / Canary Observation",
+   "mode": "shadow",
+   "required_services": [
+    "live_feed"
+   ],
+   "risk_level": "HIGH"
+  },
+  {
+   "active_guards": [
+    {
+     "detected_in_code": false,
+     "files": [],
+     "guard": "kill_switch"
+    },
+    {
+     "detected_in_code": false,
+     "files": [],
+     "guard": "auth_middleware"
+    },
+    {
+     "detected_in_code": false,
+     "files": [],
+     "guard": "rate_limiter"
+    },
+    {
+     "detected_in_code": false,
+     "files": [],
+     "guard": "circuit_breaker"
+    },
+    {
+     "detected_in_code": false,
+     "files": [],
+     "guard": "drawdown_guard"
+    }
+   ],
+   "active_guards_detected_count": 0,
+   "code_references": [],
+   "controlling_env_vars": [],
+   "detected_in_code": false,
+   "label": "Live / Production Execution",
+   "mode": "live",
+   "required_services": [
+    "database",
+    "redis",
+    "worker",
+    "live_node",
+    "external_api"
+   ],
+   "risk_level": "CRITICAL"
+  }
+ ],
+ "schema_version": "1.0",
+ "summary": {
+  "detected_guards": [],
+  "detected_services": [],
+  "env_files_read": "templates_only_never_dotenv",
+  "feature_flags_count": 0,
+  "modes_count": 5,
+  "modes_detected_count": 0,
+  "total_env_vars_scanned": "<volatile>"
+ }
+}
