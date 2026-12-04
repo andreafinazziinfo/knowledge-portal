@@ -1,0 +1,15 @@
+{
+ "_meta": "<meta>",
+ "available_views": [
+  "home",
+  "reader",
+  "graph",
+  "canvas",
+  "tree",
+  "graph_3d",
+  "db-lineage",
+  "floorplan",
+  "api-catalog"
+ ],
+ "version": "1.0.0"
+}

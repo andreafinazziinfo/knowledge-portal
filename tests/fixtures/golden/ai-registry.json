@@ -1,0 +1,16 @@
+{
+ "_meta": "<meta>",
+ "generated_at": "<volatile>",
+ "guardrails": [],
+ "model_refs": [],
+ "prompts": [],
+ "sdk_usages": [],
+ "summary": {
+  "files_scanned": "<volatile>",
+  "guardrail_findings_count": 0,
+  "model_references_count": 0,
+  "prompts_cataloged": 0,
+  "sdks_detected": {},
+  "unique_models_count": 0
+ }
+}

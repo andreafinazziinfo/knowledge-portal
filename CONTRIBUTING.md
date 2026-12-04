@@ -1,0 +1,90 @@
+# Contributing
+
+Thanks for helping improve Knowledge Portal. The runtime is Python standard library only (no
+third-party runtime dependencies); please keep it that way.
+
+## Reporting security issues
+
+Do **not** open a public issue. Follow [SECURITY.md](SECURITY.md) and use GitHub's private
+"Report a vulnerability" form.
+
+## Development setup
+
+```bash
+git clone https://github.com/andreafinazziinfo/knowledge-portal.git
+cd knowledge-portal
+python3 -m venv .venv && . .venv/bin/activate
+pip install -e '.[test]'
+```
+
+Python 3.10 or newer is required (CI runs 3.10, 3.11 and 3.12).
+
+## Running the tests
+
+```bash
+pytest tests --ignore=tests/e2e -q                                             # all Python suites
+pytest tests --ignore=tests/e2e -q --cov=knowledge_portal --cov-fail-under=75  # the CI gate
+pytest tests/unit -q                                                           # unit tests only
+pytest tests/security -q                                                       # security regressions
+pytest tests/unit/codemode -q                                                  # one area
+```
+
+Unit tests live under `tests/unit/<module>/` (named after the module under test). Security
+regressions that exercise the HTTP server end to end live in `tests/security/`. The browser
+(E2E) suite needs Node and Playwright and is described in [tests/README.md](tests/README.md):
+
+```bash
+npm install --no-save playwright
+PORTAL_BASE_URL=http://127.0.0.1:18999 node tests/e2e/playwright_smoke.mjs
+```
+
+Test servers must bind `127.0.0.1` on an ephemeral port and be shut down by the test.
+
+## Lint, types and static checks
+
+CI runs exactly these; run them before pushing:
+
+```bash
+ruff check knowledge_portal
+mypy knowledge_portal --ignore-missing-imports
+bandit -r knowledge_portal -s B104 -ll
+python verify_sanitization.py .
+python scripts/vendor_manifest.py --check
+```
+
+If you change anything under `template/assets` or `template/vendor`, regenerate the manifest
+with `python scripts/vendor_manifest.py --write` and commit it.
+
+## Commit style
+
+Use [Conventional Commits](https://www.conventionalcommits.org/):
+`feat(server): ...`, `fix(scanner): ...`, `docs: ...`, `test: ...`, `refactor: ...`,
+`chore(ci): ...`. Keep the subject under about 72 characters, in the imperative, and explain the
+why in the body. One logical change per commit. Add a line to the `Unreleased` section of
+[CHANGELOG.md](CHANGELOG.md) for user-visible changes.
+
+## Pull requests
+
+- Branch from `main`; keep the PR focused.
+- Add or update tests; behaviour changes without tests will be asked for them.
+- Never commit secrets, generated data from private projects or proprietary keywords
+  (`verify_sanitization.py` enforces this).
+- GitHub Actions must be pinned to a full commit SHA with a version comment.
+
+## Releasing (maintainers)
+
+Pushing a tag `vX.Y.Z` that matches `knowledge_portal.__version__` and points at a commit on
+`main` triggers `.github/workflows/release.yml`: build sdist and wheel, run the test suite against
+the installed wheel, generate CycloneDX SBOMs (Python package and vendored JS), create build
+provenance attestations, publish to PyPI via Trusted Publishing and create the GitHub Release.
+
+One-time repository setup:
+
+1. PyPI: add a (pending) trusted publisher for project `knowledge-portal` with owner
+   `andreafinazziinfo`, repository `knowledge-portal`, workflow `release.yml`, environment `pypi`.
+2. GitHub: create an environment named `pypi` (Settings, Environments) and add required reviewers
+   so every publish needs a manual approval.
+3. GitHub: add a tag ruleset restricting who can create `v*` tags. Attestations need no setup on public repositories.
+4. Optional: protect `main` (required reviews and status checks) to raise the OpenSSF Scorecard.
+
+Verify a release artifact with `gh attestation verify <file> --repo andreafinazziinfo/knowledge-portal`.

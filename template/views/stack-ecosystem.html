@@ -4,8 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Tech Stack, Dependencies &amp; Ecosystem</title>
+  <script src="portal-core.js"></script>
   <script src="live-reload.js"></script>
-  <script src="data/stack_ecosystem.js" onerror="void(0)"></script>
+  <script src="data/stack_ecosystem.js"></script>
   <style>
     :root {
       --bg: #0f0f0f;
@@ -159,6 +160,7 @@
   </style>
 </head>
 <body>
+<main id="main" style="display:contents">
   <div class="header">
     <div>
       <h1>Tech Stack, Dependencies &amp; Ecosystem</h1>
@@ -197,13 +199,13 @@
       <h2>Live Ecosystem Matrix</h2>
     </div>
     <div class="controls">
-      <input class="search" id="searchInput" type="text" placeholder="Filter by package, image, tool, version, or source file..." oninput="renderTable()" />
-      <button class="chip active" onclick="setFilter('all', this)">All</button>
-      <button class="chip" onclick="setFilter('python', this)">Python</button>
-      <button class="chip" onclick="setFilter('node', this)">Frontend / npm</button>
-      <button class="chip" onclick="setFilter('docker', this)">Docker &amp; Infra</button>
-      <button class="chip" onclick="setFilter('tools', this)">Tools &amp; CI</button>
-      <button class="chip" onclick="setFilter('repos', this)">Repositories</button>
+      <input class="search" id="searchInput" type="text" placeholder="Filter by package, image, tool, version, or source file..." />
+      <button class="chip active" data-action="setFilter" data-arg="all">All</button>
+      <button class="chip" data-action="setFilter" data-arg="python">Python</button>
+      <button class="chip" data-action="setFilter" data-arg="node">Frontend / npm</button>
+      <button class="chip" data-action="setFilter" data-arg="docker">Docker &amp; Infra</button>
+      <button class="chip" data-action="setFilter" data-arg="tools">Tools &amp; CI</button>
+      <button class="chip" data-action="setFilter" data-arg="repos">Repositories</button>
     </div>
     <div style="overflow-x:auto;">
       <table>
@@ -221,136 +223,8 @@
       </table>
     </div>
   </div>
+</main>
 
-  <script>
-    let allRows = [];
-    let activeFilter = 'all';
-
-    function setFilter(cat, el) {
-      activeFilter = cat;
-      document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
-      if (el) el.classList.add('active');
-      renderTable();
-    }
-
-    function escapeHtml(s) {
-      return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
-    }
-
-    function renderTable() {
-      const q = document.getElementById('searchInput').value.trim().toLowerCase();
-      const tbody = document.getElementById('tableBody');
-      const filtered = allRows.filter(r => {
-        if (activeFilter !== 'all' && r.group !== activeFilter) return false;
-        if (!q) return true;
-        return (r.name + ' ' + r.category + ' ' + r.detail + ' ' + r.scope + ' ' + r.source).toLowerCase().includes(q);
-      });
-      if (!filtered.length) {
-        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:24px;">No matching items found.</td></tr>';
-        return;
-      }
-      tbody.innerHTML = filtered.slice(0, 400).map(r => `
-        <tr>
-          <td><strong>${escapeHtml(r.name)}</strong></td>
-          <td><span class="badge ${r.badgeClass}">${escapeHtml(r.category)}</span></td>
-          <td class="mono">${escapeHtml(r.detail)}</td>
-          <td><span class="badge">${escapeHtml(r.license || '-')}</span></td>
-          <td>${escapeHtml(r.scope)}</td>
-          <td class="mono" style="color:var(--muted);">${escapeHtml(r.source)}</td>
-        </tr>
-      `).join('');
-    }
-
-    function hydrate(data) {
-      if (!data) return;
-      const s = data.summary || {};
-      document.getElementById('kpi-total').textContent = s.total_dependencies ?? 0;
-      document.getElementById('kpi-py').textContent = s.python_dependencies ?? 0;
-      document.getElementById('kpi-node').textContent = s.node_dependencies ?? 0;
-      document.getElementById('kpi-docker').textContent = s.docker_services ?? 0;
-      document.getElementById('kpi-tools').textContent = s.tools_and_ci ?? 0;
-      document.getElementById('kpi-repos').textContent = s.repositories ?? 0;
-      const licEl = document.getElementById('kpi-lic');
-      if (licEl) licEl.textContent = `${data.project_license || 'Unknown'} (${s.copyleft_count ?? 0})`;
-      if (data.project) {
-        document.getElementById('subtitle').textContent = `Project: ${data.project} — Unified inventory, CycloneDX 1.5 SBOM, licenses, containers, CI/CD, and repositories.`;
-      }
-
-      allRows = [];
-      (data.dependencies || []).forEach(d => {
-        const isPy = (d.ecosystem || '').includes('Python');
-        allRows.push({
-          group: isPy ? 'python' : 'node',
-          badgeClass: isPy ? 'py' : 'js',
-          name: d.name,
-          category: d.ecosystem,
-          detail: d.version || '*',
-          license: d.license || 'Unknown',
-          scope: d.scope || 'runtime',
-          source: d.source || ''
-        });
-      });
-      (data.docker_services || []).forEach(svc => {
-        allRows.push({
-          group: 'docker',
-          badgeClass: 'docker',
-          name: svc.name,
-          category: 'Docker Service',
-          detail: svc.image || 'custom-build',
-          scope: 'container',
-          source: svc.source || ''
-        });
-      });
-      (data.tools || []).forEach(t => {
-        allRows.push({
-          group: 'tools',
-          badgeClass: 'tool',
-          name: t.name,
-          category: t.category || 'Tooling',
-          detail: 'configured',
-          scope: 'dev/ci',
-          source: t.source || ''
-        });
-      });
-      (data.repositories || []).forEach(repo => {
-        allRows.push({
-          group: 'repos',
-          badgeClass: 'repo',
-          name: repo.name,
-          category: repo.type || 'git-remote',
-          detail: repo.url || '',
-          scope: 'vcs',
-          source: '.git'
-        });
-      });
-      renderTable();
-    }
-
-    async function checkDiagram() {
-      try {
-        const res = await fetch('stack-diagram.html', { method: 'HEAD' });
-        if (res.ok) {
-          document.getElementById('diagram-status').textContent = 'Self-contained SVG/HTML (Offline)';
-          document.getElementById('openDiagramBtn').style.display = 'inline-block';
-          document.getElementById('diagram-container').innerHTML =
-            '<iframe class="diagram-frame" src="stack-diagram.html" title="Stack Architecture Diagram"></iframe>';
-          return;
-        }
-      } catch (e) {}
-      document.getElementById('diagram-status').textContent = 'Not generated';
-    }
-
-    (async function init() {
-      if (window.STACK_ECOSYSTEM) {
-        hydrate(window.STACK_ECOSYSTEM);
-      } else {
-        try {
-          const r = await fetch('data/stack-ecosystem.json');
-          if (r.ok) hydrate(await r.json());
-        } catch (e) {}
-      }
-      checkDiagram();
-    })();
-  </script>
+  <script src="js/stack-ecosystem.js"></script>
 </body>
 </html>

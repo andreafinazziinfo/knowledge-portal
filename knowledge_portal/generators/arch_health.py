@@ -13,8 +13,11 @@ import json
 import re
 import time
 from collections import defaultdict
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+from .arch_health_scc import _tarjan_scc  # noqa: F401  (re-export)
 
 _ENTRY_HINTS = (
     "main", "index", "app", "cli", "server", "dashboard", "__init__",
@@ -40,128 +43,90 @@ def _domain_of(path_str: str) -> str:
     return parts[0] if parts else "root"
 
 
-def _tarjan_scc(adj: dict[str, set[str]]) -> list[list[str]]:
-    """Iterative Tarjan Strongly Connected Components (returns cycles of size >= 2)."""
-    index_counter = 0
-    stack: list[str] = []
-    on_stack: set[str] = set()
-    indices: dict[str, int] = {}
-    lowlink: dict[str, int] = {}
-    cycles: list[list[str]] = []
+@dataclass
+class _ModuleIndex:
+    """File-level modules plus ID/path/stem/label lookup tables."""
 
-    for start in list(adj.keys()):
-        if start in indices:
-            continue
-        call_stack: list[tuple[str, list[str], int]] = [(start, sorted(adj.get(start, ())), 0)]
-        indices[start] = lowlink[start] = index_counter
-        index_counter += 1
-        stack.append(start)
-        on_stack.add(start)
+    modules: dict[str, dict[str, Any]] = field(default_factory=dict)
+    id_to_mod: dict[str, str] = field(default_factory=dict)
+    path_to_mod: dict[str, str] = field(default_factory=dict)
+    stem_to_mod: dict[str, str] = field(default_factory=dict)
+    label_to_mod: dict[str, str] = field(default_factory=dict)
+    symbol_count_total: int = 0
 
-        while call_stack:
-            v, neighbors, idx = call_stack[-1]
-            if idx < len(neighbors):
-                call_stack[-1] = (v, neighbors, idx + 1)
-                w = neighbors[idx]
-                if w not in indices:
-                    indices[w] = lowlink[w] = index_counter
-                    index_counter += 1
-                    stack.append(w)
-                    on_stack.add(w)
-                    call_stack.append((w, sorted(adj.get(w, ())), 0))
-                elif w in on_stack:
-                    if indices[w] < lowlink[v]:
-                        lowlink[v] = indices[w]
-            else:
-                call_stack.pop()
-                if call_stack:
-                    parent = call_stack[-1][0]
-                    if lowlink[v] < lowlink[parent]:
-                        lowlink[parent] = lowlink[v]
-                if lowlink[v] == indices[v]:
-                    comp: list[str] = []
-                    while True:
-                        w = stack.pop()
-                        on_stack.remove(w)
-                        comp.append(w)
-                        if w == v:
-                            break
-                    if len(comp) >= 2:
-                        cycles.append(sorted(comp))
-
-    cycles.sort(key=lambda c: (-len(c), c[0]))
-    return cycles
+    def resolve(self, ref: str) -> str | None:
+        if ref in self.modules:
+            return ref
+        if ref in self.id_to_mod:
+            return self.id_to_mod[ref]
+        norm = ref.replace("\\", "/").lower()
+        if norm in self.path_to_mod:
+            return self.path_to_mod[norm]
+        stem = norm.rsplit(".", 1)[0] if "." in norm.rsplit("/", 1)[-1] else norm
+        if stem in self.stem_to_mod:
+            return self.stem_to_mod[stem]
+        return self.label_to_mod.get(norm)
 
 
-def compute_arch_health(graph_data: dict[str, Any]) -> dict[str, Any]:
-    """Compute file-level architectural health, Martin metrics, DSM, and 6-axis radar."""
-    raw_nodes = graph_data.get("nodes") or []
-    raw_edges = graph_data.get("edges") or graph_data.get("links") or []
+def _update_module_types(m: dict[str, Any], n: dict[str, Any], lbl_low: str) -> None:
+    m["symbols"] += 1
+    m["loc"] = max(m["loc"], int(n.get("loc") or n.get("lines") or n.get("size") or 0))
+    ntype = str(n.get("type") or "").lower()
+    if ntype in ("interface", "protocol", "abstract", "type") or lbl_low.startswith(("base", "abstract", "i_")):
+        m["abstract_types"] += 1
+        m["total_types"] += 1
+    elif ntype in ("class", "struct", "table"):
+        m["total_types"] += 1
 
-    # Collapse symbol nodes into file-level modules while keeping ID/path/stem lookup tables
-    modules: dict[str, dict[str, Any]] = {}
-    id_to_mod: dict[str, str] = {}
-    path_to_mod: dict[str, str] = {}
-    stem_to_mod: dict[str, str] = {}
-    label_to_mod: dict[str, str] = {}
 
-    symbol_count_total = 0
+def _index_node(idx: _ModuleIndex, n: dict[str, Any]) -> None:
+    nid = str(n["id"])
+    raw_path = str(n.get("path") or n.get("label") or nid).replace("\\", "/")
+    if _is_denied(raw_path) or _is_denied(nid):
+        return
+    idx.symbol_count_total += 1
+    # Use file path as canonical module key when present, else node ID
+    mod_key = raw_path if ("/" in raw_path or "." in raw_path) else nid
+    if mod_key not in idx.modules:
+        idx.modules[mod_key] = {
+            "id": nid,
+            "path": raw_path,
+            "label": n.get("label") or Path(raw_path).name or nid,
+            "domain": _domain_of(raw_path),
+            "loc": 0,
+            "symbols": 0,
+            "abstract_types": 0,
+            "total_types": 0,
+        }
+    lbl_low = str(n.get("label") or "").lower()
+    _update_module_types(idx.modules[mod_key], n, lbl_low)
+
+    idx.id_to_mod[nid] = mod_key
+    p_low = raw_path.lower()
+    idx.path_to_mod.setdefault(p_low, mod_key)
+    stem = p_low.rsplit(".", 1)[0] if "." in p_low.rsplit("/", 1)[-1] else p_low
+    idx.stem_to_mod.setdefault(stem, mod_key)
+    parts = stem.split("/")
+    if len(parts) >= 2 and parts[0] in ("backend", "frontend", "src"):
+        idx.stem_to_mod.setdefault("/".join(parts[1:]), mod_key)
+    if lbl_low:
+        idx.label_to_mod.setdefault(lbl_low.rstrip("()"), mod_key)
+
+
+def _build_module_index(raw_nodes: list[Any]) -> _ModuleIndex:
+    """Collapse symbol nodes into file-level modules while keeping ID/path/stem lookup tables."""
+    idx = _ModuleIndex()
     for n in raw_nodes:
         if not isinstance(n, dict) or n.get("id") is None:
             continue
-        nid = str(n["id"])
-        raw_path = str(n.get("path") or n.get("label") or nid).replace("\\", "/")
-        if _is_denied(raw_path) or _is_denied(nid):
-            continue
-        symbol_count_total += 1
-        # Use file path as canonical module key when present, else node ID
-        mod_key = raw_path if ("/" in raw_path or "." in raw_path) else nid
-        if mod_key not in modules:
-            modules[mod_key] = {
-                "id": nid,
-                "path": raw_path,
-                "label": n.get("label") or Path(raw_path).name or nid,
-                "domain": _domain_of(raw_path),
-                "loc": 0,
-                "symbols": 0,
-                "abstract_types": 0,
-                "total_types": 0,
-            }
-        m = modules[mod_key]
-        m["symbols"] += 1
-        m["loc"] = max(m["loc"], int(n.get("loc") or n.get("lines") or n.get("size") or 0))
-        ntype = str(n.get("type") or "").lower()
-        lbl_low = str(n.get("label") or "").lower()
-        if ntype in ("interface", "protocol", "abstract", "type") or lbl_low.startswith(("base", "abstract", "i_")):
-            m["abstract_types"] += 1
-            m["total_types"] += 1
-        elif ntype in ("class", "struct", "table"):
-            m["total_types"] += 1
+        _index_node(idx, n)
+    return idx
 
-        id_to_mod[nid] = mod_key
-        p_low = raw_path.lower()
-        path_to_mod.setdefault(p_low, mod_key)
-        stem = p_low.rsplit(".", 1)[0] if "." in p_low.rsplit("/", 1)[-1] else p_low
-        stem_to_mod.setdefault(stem, mod_key)
-        parts = stem.split("/")
-        if len(parts) >= 2 and parts[0] in ("backend", "frontend", "src"):
-            stem_to_mod.setdefault("/".join(parts[1:]), mod_key)
-        if lbl_low:
-            label_to_mod.setdefault(lbl_low.rstrip("()"), mod_key)
 
-    def _resolve_mod(ref: str) -> str | None:
-        if ref in modules:
-            return ref
-        if ref in id_to_mod:
-            return id_to_mod[ref]
-        norm = ref.replace("\\", "/").lower()
-        if norm in path_to_mod:
-            return path_to_mod[norm]
-        stem = norm.rsplit(".", 1)[0] if "." in norm.rsplit("/", 1)[-1] else norm
-        if stem in stem_to_mod:
-            return stem_to_mod[stem]
-        return label_to_mod.get(norm)
-
+def _build_module_edges(
+    idx: _ModuleIndex, raw_edges: list[Any]
+) -> tuple[dict[str, set[str]], dict[str, int], dict[str, int], list[dict[str, str]], dict[tuple[str, str], int]]:
+    modules = idx.modules
     adj: dict[str, set[str]] = {mk: set() for mk in modules}
     in_deg: dict[str, int] = defaultdict(int)
     out_deg: dict[str, int] = defaultdict(int)
@@ -171,17 +136,15 @@ def compute_arch_health(graph_data: dict[str, Any]) -> dict[str, Any]:
     for e in raw_edges:
         if not isinstance(e, dict):
             continue
-        s = _resolve_mod(str(e.get("source", "")))
-        t = _resolve_mod(str(e.get("target", "")))
+        s = idx.resolve(str(e.get("source", "")))
+        t = idx.resolve(str(e.get("target", "")))
         if not s or not t or s == t:
             continue
         if t not in adj[s]:
             adj[s].add(t)
             out_deg[s] += 1
             in_deg[t] += 1
-            sd = modules[s]["domain"]
-            td = modules[t]["domain"]
-            domain_edges[(sd, td)] += 1
+            domain_edges[(modules[s]["domain"], modules[t]["domain"])] += 1
 
             s_path = modules[s]["path"].lower()
             t_path = modules[t]["path"].lower()
@@ -192,14 +155,12 @@ def compute_arch_health(graph_data: dict[str, Any]) -> dict[str, Any]:
                     "rule": "UI_TO_DB_DIRECT_DEPENDENCY",
                     "detail": f"{s_path} -> {t_path}",
                 })
+    return adj, in_deg, out_deg, layer_violations, domain_edges
 
-    cycles_mod = _tarjan_scc(adj)
-    # Map cycle entries back to node id when single-node module, or path for file-level clarity
-    cycles = [
-        [modules[mk]["id"] if modules[mk]["symbols"] == 1 and "/" not in mk else mk for mk in comp]
-        for comp in cycles_mod
-    ]
 
+def _classify_modules(
+    modules: dict[str, dict[str, Any]], in_deg: dict[str, int], out_deg: dict[str, int]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, list[str]]]:
     orphans: list[dict[str, Any]] = []
     hubs: list[dict[str, Any]] = []
     domain_files: dict[str, list[str]] = defaultdict(list)
@@ -230,10 +191,24 @@ def compute_arch_health(graph_data: dict[str, Any]) -> dict[str, Any]:
 
     hubs.sort(key=lambda h: (-h["total_degree"], -h["symbols"], -h["loc"], h["path"]))
     orphans.sort(key=lambda o: o["path"])
-    layer_violations.sort(key=lambda v: (v["source"], v["target"]))
+    return orphans, hubs, domain_files
 
-    # Robert C. Martin Metrics per Domain (top 20 domains)
-    top_domains = sorted(domain_files.keys(), key=lambda d: (-len(domain_files[d]), d))[:20]
+
+def _martin_zone(instability: float, abstractness: float, distance: float) -> str:
+    if distance <= 0.35:
+        return "Balanced"
+    if instability < 0.5 and abstractness < 0.5:
+        return "Zone of Pain"
+    return "Zone of Uselessness"
+
+
+def _martin_metrics(
+    top_domains: list[str],
+    domain_files: dict[str, list[str]],
+    domain_edges: dict[tuple[str, str], int],
+    modules: dict[str, dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Robert C. Martin metrics per domain."""
     martin_metrics: list[dict[str, Any]] = []
     for dom in top_domains:
         fkeys = domain_files[dom]
@@ -244,12 +219,6 @@ def compute_arch_health(graph_data: dict[str, Any]) -> dict[str, Any]:
         tot_t = sum(modules[k]["total_types"] for k in fkeys)
         abstractness = round(abs_t / tot_t, 3) if tot_t > 0 else 0.0
         distance = round(abs(abstractness + instability - 1.0), 3)
-        if distance <= 0.35:
-            zone = "Balanced"
-        elif instability < 0.5 and abstractness < 0.5:
-            zone = "Zone of Pain"
-        else:
-            zone = "Zone of Uselessness"
         martin_metrics.append({
             "domain": dom,
             "files": len(fkeys),
@@ -258,21 +227,23 @@ def compute_arch_health(graph_data: dict[str, Any]) -> dict[str, Any]:
             "instability": instability,
             "abstractness": abstractness,
             "distance": distance,
-            "zone": zone,
+            "zone": _martin_zone(instability, abstractness, distance),
         })
+    return martin_metrics
 
-    # Domain-level DSM (Dependency Structure Matrix) for top 15 domains
-    dsm_domains = top_domains[:15]
-    dsm_matrix = [
-        [domain_edges.get((sd, td), 0) for td in dsm_domains]
-        for sd in dsm_domains
-    ]
 
-    total_modules = len(modules)
+def _radar_scores(
+    cycles: list[Any],
+    layer_violations: list[Any],
+    orphans: list[Any],
+    hubs: list[dict[str, Any]],
+    martin_metrics: list[dict[str, Any]],
+    total_modules: int,
+) -> tuple[dict[str, int], int, str, float]:
+    """6-Axis Radar Scores (0..100) -> (radar, score, grade, avg_distance)."""
     orphan_ratio = (len(orphans) / total_modules) if total_modules > 0 else 0.0
     avg_dist = (sum(m["distance"] for m in martin_metrics) / len(martin_metrics)) if martin_metrics else 0.0
 
-    # 6-Axis Radar Scores (0..100)
     s_cycles = max(0, 100 - len(cycles) * 15)
     s_layers = max(0, 100 - len(layer_violations) * 12)
     s_orphans = max(0, round(100 * (1.0 - min(1.0, orphan_ratio))))
@@ -295,13 +266,55 @@ def compute_arch_health(graph_data: dict[str, Any]) -> dict[str, Any]:
         s_cycles * 0.28 + s_layers * 0.22 + s_orphans * 0.15 + s_main_seq * 0.15 + s_modularity * 0.10 + s_coupling * 0.10
     )
     grade = "A" if score >= 88 else ("B" if score >= 74 else ("C" if score >= 58 else "D"))
+    radar = {
+        "Zero Cycles": s_cycles,
+        "Layer Purity": s_layers,
+        "Low Orphans": s_orphans,
+        "Main Sequence": s_main_seq,
+        "Modularity": s_modularity,
+        "Coupling Balance": s_coupling,
+    }
+    return radar, score, grade, avg_dist
+
+
+def compute_arch_health(graph_data: dict[str, Any]) -> dict[str, Any]:
+    """Compute file-level architectural health, Martin metrics, DSM, and 6-axis radar."""
+    raw_nodes = graph_data.get("nodes") or []
+    raw_edges = graph_data.get("edges") or graph_data.get("links") or []
+
+    idx = _build_module_index(raw_nodes)
+    modules = idx.modules
+    adj, in_deg, out_deg, layer_violations, domain_edges = _build_module_edges(idx, raw_edges)
+
+    cycles_mod = _tarjan_scc(adj)
+    # Map cycle entries back to node id when single-node module, or path for file-level clarity
+    cycles = [
+        [modules[mk]["id"] if modules[mk]["symbols"] == 1 and "/" not in mk else mk for mk in comp]
+        for comp in cycles_mod
+    ]
+
+    orphans, hubs, domain_files = _classify_modules(modules, in_deg, out_deg)
+    layer_violations.sort(key=lambda v: (v["source"], v["target"]))
+
+    top_domains = sorted(domain_files.keys(), key=lambda d: (-len(domain_files[d]), d))[:20]
+    martin_metrics = _martin_metrics(top_domains, domain_files, domain_edges, modules)
+
+    # Domain-level DSM (Dependency Structure Matrix) for top 15 domains
+    dsm_domains = top_domains[:15]
+    dsm_matrix = [
+        [domain_edges.get((sd, td), 0) for td in dsm_domains]
+        for sd in dsm_domains
+    ]
+
+    total_modules = len(modules)
+    radar, score, grade, avg_dist = _radar_scores(cycles, layer_violations, orphans, hubs, martin_metrics, total_modules)
 
     return {
         "generated_at": time.time(),
         "summary": {
             "health_score": score,
             "grade": grade,
-            "total_nodes": symbol_count_total,
+            "total_nodes": idx.symbol_count_total,
             "total_modules": total_modules,
             "total_edges": sum(out_deg.values()),
             "cycle_count": len(cycles),
@@ -310,14 +323,7 @@ def compute_arch_health(graph_data: dict[str, Any]) -> dict[str, Any]:
             "layer_violation_count": len(layer_violations),
             "avg_main_sequence_distance": round(avg_dist, 3),
         },
-        "radar": {
-            "Zero Cycles": s_cycles,
-            "Layer Purity": s_layers,
-            "Low Orphans": s_orphans,
-            "Main Sequence": s_main_seq,
-            "Modularity": s_modularity,
-            "Coupling Balance": s_coupling,
-        },
+        "radar": radar,
         "martin_metrics": martin_metrics,
         "dsm": {"domains": dsm_domains, "matrix": dsm_matrix},
         "cycles": cycles[:30],
@@ -364,57 +370,53 @@ def _match_arch_pattern(path_str: str, pattern: str) -> bool:
     return bool(re.search(regex, norm))
 
 
-def evaluate_arch_rules(
-    graph_data: dict[str, Any],
-    project_dir: Path | None = None,
-    rules_file: Path | None = None,
-) -> dict[str, Any]:
-    """Evaluate declarative `.arch-rules.json` boundaries against graph.json edges."""
-    rpath: Path | None = None
+def _locate_rules_file(project_dir: Path | None, rules_file: Path | None) -> Path | None:
     if rules_file is not None and Path(rules_file).is_file():
-        rpath = Path(rules_file).resolve()
-    elif project_dir is not None:
+        return Path(rules_file).resolve()
+    if project_dir is not None:
         cand = Path(project_dir).resolve() / ".arch-rules.json"
         if cand.is_file():
-            rpath = cand
+            return cand
+    return None
 
-    if rpath is None:
-        return {
-            "available": False,
-            "rules_file": None,
-            "rules_count": 0,
-            "violations_count": 0,
-            "errors_count": 0,
-            "warnings_count": 0,
-            "violations": [],
-            "passed": True,
-        }
 
-    try:
-        raw_cfg = json.loads(rpath.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        return {
-            "available": True,
-            "rules_file": str(rpath.name),
-            "rules_count": 0,
-            "violations_count": 1,
-            "errors_count": 1,
-            "warnings_count": 0,
-            "violations": [{
-                "rule_id": "invalid-arch-rules-json",
-                "severity": "ERROR",
-                "source": str(rpath.name),
-                "target": "",
-                "message": f"Failed to parse .arch-rules.json: {exc}",
-            }],
-            "passed": False,
-        }
+def _rules_unavailable() -> dict[str, Any]:
+    return {
+        "available": False,
+        "rules_file": None,
+        "rules_count": 0,
+        "violations_count": 0,
+        "errors_count": 0,
+        "warnings_count": 0,
+        "violations": [],
+        "passed": True,
+    }
 
-    rules = [r for r in (raw_cfg.get("rules") or []) if isinstance(r, dict)]
+
+def _rules_invalid(rpath: Path, exc: Exception) -> dict[str, Any]:
+    return {
+        "available": True,
+        "rules_file": str(rpath.name),
+        "rules_count": 0,
+        "violations_count": 1,
+        "errors_count": 1,
+        "warnings_count": 0,
+        "violations": [{
+            "rule_id": "invalid-arch-rules-json",
+            "severity": "ERROR",
+            "source": str(rpath.name),
+            "target": "",
+            "message": f"Failed to parse .arch-rules.json: {exc}",
+        }],
+        "passed": False,
+    }
+
+
+def _path_edges(graph_data: dict[str, Any]) -> tuple[set[str], set[tuple[str, str]], dict[str, set[str]]]:
+    """Normalized node paths, deduplicated directed file-level edges, and per-file fan-out."""
     raw_nodes = graph_data.get("nodes") or []
     raw_edges = graph_data.get("edges") or graph_data.get("links") or []
 
-    # Map node IDs to normalized relative paths
     id_to_path: dict[str, str] = {}
     all_paths: set[str] = set()
     for n in raw_nodes:
@@ -425,7 +427,6 @@ def evaluate_arch_rules(
         id_to_path[nid] = p
         all_paths.add(p)
 
-    # Deduplicated directed file-level edges
     dir_edges: set[tuple[str, str]] = set()
     fan_out: dict[str, set[str]] = defaultdict(set)
     for e in raw_edges:
@@ -439,6 +440,70 @@ def evaluate_arch_rules(
             continue
         dir_edges.add((sp, tp))
         fan_out[sp].add(tp)
+    return all_paths, dir_edges, fan_out
+
+
+def _forbidden_edge_violations(
+    rule: dict[str, Any], rule_id: str, severity: str, msg: str, dir_edges: set[tuple[str, str]]
+) -> list[dict[str, str]]:
+    """Mode A: forbidden edge rule (`from` -> `forbid` / `to_forbidden`)."""
+    from_pat = str(rule.get("from") or "")
+    forbid_pat = str(rule.get("forbid") or rule.get("to_forbidden") or "")
+    allow_from = [str(p) for p in (rule.get("allow_from") or []) if p]
+    out: list[dict[str, str]] = []
+    if not (from_pat and forbid_pat):
+        return out
+    for sp, tp in sorted(dir_edges):
+        if not _match_arch_pattern(sp, from_pat):
+            continue
+        if any(_match_arch_pattern(sp, ap) for ap in allow_from):
+            continue
+        if _match_arch_pattern(tp, forbid_pat):
+            out.append({"rule_id": rule_id, "severity": severity, "source": sp, "target": tp, "message": msg})
+    return out
+
+
+def _fan_out_violations(
+    rule: dict[str, Any], rule_id: str, severity: str, msg: str, all_paths: set[str], fan_out: dict[str, set[str]]
+) -> list[dict[str, str]]:
+    """Mode B: fan-out ceiling rule (`match` + `max_fan_out`)."""
+    match_pat = str(rule.get("match") or "")
+    max_fo = rule.get("max_fan_out")
+    out: list[dict[str, str]] = []
+    if not (match_pat and isinstance(max_fo, int)):
+        return out
+    for sp in sorted(all_paths):
+        if not _match_arch_pattern(sp, match_pat):
+            continue
+        fo = len(fan_out.get(sp, set()))
+        if fo > max_fo:
+            out.append({
+                "rule_id": rule_id,
+                "severity": severity,
+                "source": sp,
+                "target": f"fan_out={fo} (max {max_fo})",
+                "message": msg,
+            })
+    return out
+
+
+def evaluate_arch_rules(
+    graph_data: dict[str, Any],
+    project_dir: Path | None = None,
+    rules_file: Path | None = None,
+) -> dict[str, Any]:
+    """Evaluate declarative `.arch-rules.json` boundaries against graph.json edges."""
+    rpath = _locate_rules_file(project_dir, rules_file)
+    if rpath is None:
+        return _rules_unavailable()
+
+    try:
+        raw_cfg = json.loads(rpath.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return _rules_invalid(rpath, exc)
+
+    rules = [r for r in (raw_cfg.get("rules") or []) if isinstance(r, dict)]
+    all_paths, dir_edges, fan_out = _path_edges(graph_data)
 
     violations: list[dict[str, str]] = []
     for idx, rule in enumerate(rules):
@@ -447,42 +512,8 @@ def evaluate_arch_rules(
         if severity not in ("ERROR", "WARN"):
             severity = "ERROR"
         msg = str(rule.get("message") or f"Architecture rule `{rule_id}` violated")
-
-        # Mode A: Forbidden edge rule (`from` -> `forbid` / `to_forbidden`)
-        from_pat = str(rule.get("from") or "")
-        forbid_pat = str(rule.get("forbid") or rule.get("to_forbidden") or "")
-        allow_from = [str(p) for p in (rule.get("allow_from") or []) if p]
-        if from_pat and forbid_pat:
-            for sp, tp in sorted(dir_edges):
-                if not _match_arch_pattern(sp, from_pat):
-                    continue
-                if any(_match_arch_pattern(sp, ap) for ap in allow_from):
-                    continue
-                if _match_arch_pattern(tp, forbid_pat):
-                    violations.append({
-                        "rule_id": rule_id,
-                        "severity": severity,
-                        "source": sp,
-                        "target": tp,
-                        "message": msg,
-                    })
-
-        # Mode B: Fan-out ceiling rule (`match` + `max_fan_out`)
-        match_pat = str(rule.get("match") or "")
-        max_fo = rule.get("max_fan_out")
-        if match_pat and isinstance(max_fo, int):
-            for sp in sorted(all_paths):
-                if not _match_arch_pattern(sp, match_pat):
-                    continue
-                fo = len(fan_out.get(sp, set()))
-                if fo > max_fo:
-                    violations.append({
-                        "rule_id": rule_id,
-                        "severity": severity,
-                        "source": sp,
-                        "target": f"fan_out={fo} (max {max_fo})",
-                        "message": msg,
-                    })
+        violations.extend(_forbidden_edge_violations(rule, rule_id, severity, msg, dir_edges))
+        violations.extend(_fan_out_violations(rule, rule_id, severity, msg, all_paths, fan_out))
 
     errors_cnt = sum(1 for v in violations if v["severity"] == "ERROR")
     warns_cnt = sum(1 for v in violations if v["severity"] == "WARN")
@@ -632,13 +663,7 @@ def generate_arch_health(data_dir: Path, project_dir: Path | None = None, rules_
     return report
 
 
-def generate_arch_diff(data_dir: Path) -> dict[str, Any]:
-    """Compare graph-prev.json vs graph.json + arch-health-history.json and write arch-diff.json (ADR-074)."""
-    data_dir = Path(data_dir)
-    curr_path = data_dir / "graph.json"
-    prev_path = data_dir / "graph-prev.json"
-    hist_path = data_dir / "arch-health-history.json"
-
+def _load_current_graph(curr_path: Path) -> tuple[set[str], set[tuple[str, str]]]:
     curr_mods: set[str] = set()
     curr_edges: set[tuple[str, str]] = set()
     if curr_path.exists():
@@ -657,7 +682,10 @@ def generate_arch_diff(data_dir: Path) -> dict[str, Any]:
                         curr_edges.add((s, t))
         except Exception:
             pass
+    return curr_mods, curr_edges
 
+
+def _load_previous_snapshot(prev_path: Path) -> tuple[bool, set[str], set[tuple[str, str]]]:
     has_prev = prev_path.exists()
     prev_mods: set[str] = set()
     prev_edges: set[tuple[str, str]] = set()
@@ -673,7 +701,10 @@ def generate_arch_diff(data_dir: Path) -> dict[str, Any]:
                         prev_edges.add((s, t))
         except Exception:
             has_prev = False
+    return has_prev, prev_mods, prev_edges
 
+
+def _load_history(hist_path: Path) -> list[dict[str, Any]]:
     history: list[dict[str, Any]] = []
     if hist_path.exists():
         try:
@@ -682,6 +713,15 @@ def generate_arch_diff(data_dir: Path) -> dict[str, Any]:
                 history = loaded
         except Exception:
             pass
+    return history
+
+
+def generate_arch_diff(data_dir: Path) -> dict[str, Any]:
+    """Compare graph-prev.json vs graph.json + arch-health-history.json and write arch-diff.json (ADR-074)."""
+    data_dir = Path(data_dir)
+    curr_mods, curr_edges = _load_current_graph(data_dir / "graph.json")
+    has_prev, prev_mods, prev_edges = _load_previous_snapshot(data_dir / "graph-prev.json")
+    history = _load_history(data_dir / "arch-health-history.json")
 
     score_delta = 0
     cycle_delta = 0

@@ -43,6 +43,20 @@
   }
   ApiError.prototype = Object.create(Error.prototype);
 
+  // One prompt shared by every request that hits 401 at the same time (PORTAL_REQUIRE_AUTH=all makes
+  // reads need the token too, and a page fires many reads in parallel).
+  var pendingAsk = null;
+  function askToken() {
+    if (!pendingAsk) {
+      pendingAsk = Promise.resolve().then(function () {
+        var entered = window.prompt('The portal API token is required (printed by "knowledge-portal serve" at startup):');
+        if (entered) token.set(entered.trim());
+        return entered ? entered.trim() : '';
+      }).finally(function () { setTimeout(function () { pendingAsk = null; }, 0); });
+    }
+    return pendingAsk;
+  }
+
   function api(path, opts) {
     opts = opts || {};
     var method = (opts.method || (opts.json !== undefined ? 'POST' : 'GET')).toUpperCase();
@@ -58,12 +72,11 @@
       return r.text().then(function (txt) {
         var body = null;
         try { body = txt ? JSON.parse(txt) : null; } catch (e) { body = { raw: txt }; }
-        if (r.status === 401 && !opts._retried && method !== 'GET') {
-          var entered = window.prompt('This action needs the portal API token (printed by "knowledge-portal serve" at startup):');
-          if (entered) {
-            token.set(entered.trim());
+        if (r.status === 401 && !opts._retried) {
+          return askToken().then(function (entered) {
+            if (!entered) throw new ApiError(r.status, body);
             return api(path, Object.assign({}, opts, { _retried: true }));
-          }
+          });
         }
         if (!r.ok) throw new ApiError(r.status, body);
         return body;

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="it">
+<html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -69,26 +69,28 @@
     border-radius: 3px; border: 1px solid var(--emerald); color: var(--emerald); background: rgba(16,185,129,0.15);
   }
 </style>
+<script src="portal-core.js"></script>
 <script src="live-reload.js"></script>
 </head>
 <body>
+<main id="main" style="display:contents">
 <header>
   <div class="title-wrap">
     <h1>🏗️ Knowledge Portal Architecture</h1>
     <p>Universal AST Knowledge Engine and Interactive Documentation Topology · Declarative Vector Floorplan</p>
   </div>
   <div class="search-wrap">
-    <input type="search" id="fp-search" placeholder="🔍 Cerca microservizio..." oninput="filterServices(this.value)" autocomplete="off">
+    <input type="search" id="fp-search" placeholder="🔍 Search services..." autocomplete="off">
   </div>
   <div class="layer-pills-bar">
-    <button class="layer-pill active" data-layer="client" onclick="toggleLayer('client', this)" style="border-left: 3px solid #38bdf8;">Layer 1: Presentation and Web Shell</button>
-<button class="layer-pill active" data-layer="engine" onclick="toggleLayer('engine', this)" style="border-left: 3px solid #8b5cf6;">Layer 2: Core Analysis and AST Engine</button>
-<button class="layer-pill active" data-layer="distribution" onclick="toggleLayer('distribution', this)" style="border-left: 3px solid #10b981;">Layer 3: Delivery and Serving Modes</button>
+    <button class="layer-pill active" data-layer="client" data-action="toggleLayer" data-arg="client" style="border-left: 3px solid #38bdf8;">Layer 1: Presentation and Web Shell</button>
+<button class="layer-pill active" data-layer="engine" data-action="toggleLayer" data-arg="engine" style="border-left: 3px solid #8b5cf6;">Layer 2: Core Analysis and AST Engine</button>
+<button class="layer-pill active" data-layer="distribution" data-action="toggleLayer" data-arg="distribution" style="border-left: 3px solid #10b981;">Layer 3: Delivery and Serving Modes</button>
   </div>
   <div class="controls">
-    <button class="btn" onclick="zoom(1.15)">🔍 Zoom In</button>
-    <button class="btn" onclick="zoom(0.85)">🔍 Zoom Out</button>
-    <button class="btn" onclick="resetZoom()">↺ Reset</button>
+    <button class="btn" data-action="zoom" data-arg="1.15">🔍 Zoom In</button>
+    <button class="btn" data-action="zoom" data-arg="0.85">🔍 Zoom Out</button>
+    <button class="btn" data-action="resetZoom">↺ Reset</button>
   </div>
 </header>
 
@@ -123,7 +125,7 @@
 
                 <g id="svc-dashboard" class="service-node" data-id="dashboard" data-name="dashboard shell"
                    data-desc="adaptive spa shell with dynamic view detection" data-status="active" data-layer="client" cursor="pointer"
-                   onclick="selectService('dashboard', 'Dashboard Shell', 'Adaptive SPA shell with dynamic view detection', '#38bdf8', 'active')">
+                   role="button" tabindex="0" data-action="selectService" data-arg="dashboard" data-title="Dashboard Shell" data-text="Adaptive SPA shell with dynamic view detection" data-color="#38bdf8" data-state="active">
                   <rect x="80" y="86" width="245" height="95" rx="8"
                         fill="#101524" stroke="rgba(255,255,255,0.08)" stroke-width="1" class="svc-box" />
                   <circle cx="98" cy="106" r="4.5" fill="#38bdf8" />
@@ -149,7 +151,7 @@
 
                 <g id="svc-graph-2d" class="service-node" data-id="graph-2d" data-name="vis.js 2d network"
                    data-desc="physics-based organic ast network graph with radar minimap" data-status="active" data-layer="client" cursor="pointer"
-                   onclick="selectService('graph-2d', 'Vis.js 2D Network', 'Physics-based organic AST network graph with radar minimap', '#38bdf8', 'active')">
+                   role="button" tabindex="0" data-action="selectService" data-arg="graph-2d" data-title="Vis.js 2D Network" data-text="Physics-based organic AST network graph with radar minimap" data-color="#38bdf8" data-state="active">
                   <rect x="345" y="86" width="245" height="95" rx="8"
                         fill="#101524" stroke="rgba(255,255,255,0.08)" stroke-width="1" class="svc-box" />
                   <circle cx="363" cy="106" r="4.5" fill="#38bdf8" />
@@ -175,7 +177,7 @@
 
                 <g id="svc-graph-3d" class="service-node" data-id="graph-3d" data-name="three.js webgl"
                    data-desc="3d force-directed layout and volumetric viewer with fly-to" data-status="active" data-layer="client" cursor="pointer"
-                   onclick="selectService('graph-3d', 'Three.js WebGL', '3D force-directed layout and volumetric viewer with fly-to', '#38bdf8', 'active')">
+                   role="button" tabindex="0" data-action="selectService" data-arg="graph-3d" data-title="Three.js WebGL" data-text="3D force-directed layout and volumetric viewer with fly-to" data-color="#38bdf8" data-state="active">
                   <rect x="610" y="86" width="245" height="95" rx="8"
                         fill="#101524" stroke="rgba(255,255,255,0.08)" stroke-width="1" class="svc-box" />
                   <circle cx="628" cy="106" r="4.5" fill="#38bdf8" />
@@ -201,7 +203,7 @@
 
                 <g id="svc-db-lineage" class="service-node" data-id="db-lineage" data-name="db lineage explorer"
                    data-desc="interactive sql catalog and fk dependency map with ddl/join" data-status="active" data-layer="client" cursor="pointer"
-                   onclick="selectService('db-lineage', 'DB Lineage Explorer', 'Interactive SQL catalog and FK dependency map with DDL/JOIN', '#38bdf8', 'active')">
+                   role="button" tabindex="0" data-action="selectService" data-arg="db-lineage" data-title="DB Lineage Explorer" data-text="Interactive SQL catalog and FK dependency map with DDL/JOIN" data-color="#38bdf8" data-state="active">
                   <rect x="875" y="86" width="245" height="95" rx="8"
                         fill="#101524" stroke="rgba(255,255,255,0.08)" stroke-width="1" class="svc-box" />
                   <circle cx="893" cy="106" r="4.5" fill="#38bdf8" />
@@ -238,7 +240,7 @@
 
                 <g id="svc-polyglot" class="service-node" data-id="polyglot" data-name="polyglot ast scanner"
                    data-desc="10-language native parser with ai process flow bridge" data-status="active" data-layer="engine" cursor="pointer"
-                   onclick="selectService('polyglot', 'Polyglot AST Scanner', '10-language native parser with AI process flow bridge', '#8b5cf6', 'active')">
+                   role="button" tabindex="0" data-action="selectService" data-arg="polyglot" data-title="Polyglot AST Scanner" data-text="10-language native parser with AI process flow bridge" data-color="#8b5cf6" data-state="active">
                   <rect x="80" y="296" width="260" height="95" rx="8"
                         fill="#101524" stroke="rgba(255,255,255,0.08)" stroke-width="1" class="svc-box" />
                   <circle cx="98" cy="316" r="4.5" fill="#8b5cf6" />
@@ -264,7 +266,7 @@
 
                 <g id="svc-search-indexer" class="service-node" data-id="search-indexer" data-name="omni-search indexer"
                    data-desc="deep document and symbol token search indexer" data-status="active" data-layer="engine" cursor="pointer"
-                   onclick="selectService('search-indexer', 'Omni-Search Indexer', 'Deep document and symbol token search indexer', '#8b5cf6', 'active')">
+                   role="button" tabindex="0" data-action="selectService" data-arg="search-indexer" data-title="Omni-Search Indexer" data-text="Deep document and symbol token search indexer" data-color="#8b5cf6" data-state="active">
                   <rect x="360" y="296" width="260" height="95" rx="8"
                         fill="#101524" stroke="rgba(255,255,255,0.08)" stroke-width="1" class="svc-box" />
                   <circle cx="378" cy="316" r="4.5" fill="#8b5cf6" />
@@ -290,7 +292,7 @@
 
                 <g id="svc-floorplan-gen" class="service-node" data-id="floorplan-gen" data-name="floorplan generator"
                    data-desc="zero-dependency declarative svg vector compiler" data-status="active" data-layer="engine" cursor="pointer"
-                   onclick="selectService('floorplan-gen', 'Floorplan Generator', 'Zero-dependency declarative SVG vector compiler', '#8b5cf6', 'active')">
+                   role="button" tabindex="0" data-action="selectService" data-arg="floorplan-gen" data-title="Floorplan Generator" data-text="Zero-dependency declarative SVG vector compiler" data-color="#8b5cf6" data-state="active">
                   <rect x="640" y="296" width="260" height="95" rx="8"
                         fill="#101524" stroke="rgba(255,255,255,0.08)" stroke-width="1" class="svc-box" />
                   <circle cx="658" cy="316" r="4.5" fill="#8b5cf6" />
@@ -327,7 +329,7 @@
 
                 <g id="svc-server" class="service-node" data-id="server" data-name="http dev server"
                    data-desc="python stdlib http server with sse live-reload" data-status="active" data-layer="distribution" cursor="pointer"
-                   onclick="selectService('server', 'HTTP Dev Server', 'Python stdlib HTTP server with SSE live-reload', '#10b981', 'active')">
+                   role="button" tabindex="0" data-action="selectService" data-arg="server" data-title="HTTP Dev Server" data-text="Python stdlib HTTP server with SSE live-reload" data-color="#10b981" data-state="active">
                   <rect x="80" y="506" width="260" height="95" rx="8"
                         fill="#101524" stroke="rgba(255,255,255,0.08)" stroke-width="1" class="svc-box" />
                   <circle cx="98" cy="526" r="4.5" fill="#10b981" />
@@ -353,7 +355,7 @@
 
                 <g id="svc-exporter" class="service-node" data-id="exporter" data-name="static exporter"
                    data-desc="zero-server offline bundle generator for github pages" data-status="active" data-layer="distribution" cursor="pointer"
-                   onclick="selectService('exporter', 'Static Exporter', 'Zero-server offline bundle generator for GitHub Pages', '#10b981', 'active')">
+                   role="button" tabindex="0" data-action="selectService" data-arg="exporter" data-title="Static Exporter" data-text="Zero-server offline bundle generator for GitHub Pages" data-color="#10b981" data-state="active">
                   <rect x="360" y="506" width="260" height="95" rx="8"
                         fill="#101524" stroke="rgba(255,255,255,0.08)" stroke-width="1" class="svc-box" />
                   <circle cx="378" cy="526" r="4.5" fill="#10b981" />
@@ -379,7 +381,7 @@
 
                 <g id="svc-docker" class="service-node" data-id="docker" data-name="ghcr container"
                    data-desc="alpine-based multi-arch secure container image" data-status="active" data-layer="distribution" cursor="pointer"
-                   onclick="selectService('docker', 'GHCR Container', 'Alpine-based multi-arch secure container image', '#10b981', 'active')">
+                   role="button" tabindex="0" data-action="selectService" data-arg="docker" data-title="GHCR Container" data-text="Alpine-based multi-arch secure container image" data-color="#10b981" data-state="active">
                   <rect x="640" y="506" width="260" height="95" rx="8"
                         fill="#101524" stroke="rgba(255,255,255,0.08)" stroke-width="1" class="svc-box" />
                   <circle cx="658" cy="526" r="4.5" fill="#10b981" />
@@ -416,85 +418,18 @@
 </div>
 
 <div id="sidebar">
-  <button class="side-close" onclick="closeSidebar()">&times;</button>
+  <button class="side-close" data-action="closeSidebar">&times;</button>
   <div style="display:flex; align-items:center; gap:8px;">
     <div class="side-title" id="side-name">Service Details</div>
     <span id="side-status" class="badge-status">ACTIVE</span>
   </div>
   <div class="side-meta">
-    <p style="margin-bottom:8px"><b>Identificativo:</b> <code id="side-id" style="color:var(--cyan)">-</code></p>
-    <p style="margin-bottom:8px"><b>Descrizione:</b> <span id="side-desc">-</span></p>
+    <p style="margin-bottom:8px"><b>Identifier:</b> <code id="side-id" style="color:var(--cyan)">-</code></p>
+    <p style="margin-bottom:8px"><b>Description:</b> <span id="side-desc">-</span></p>
   </div>
 </div>
+</main>
 
-<script>
-let currentScale = 1.0;
-const STATUS_COLORS = {
-  active: '#10b981',
-  dev: '#f59e0b',
-  frozen: '#a855f7',
-  deprecated: '#f43f5e'
-};
-
-function zoom(factor) {
-  currentScale *= factor;
-  document.getElementById('svg-wrap').style.transform = `scale(${currentScale})`;
-}
-function resetZoom() {
-  currentScale = 1.0;
-  document.getElementById('svg-wrap').style.transform = 'scale(1)';
-}
-function selectService(id, name, desc, color, status) {
-  document.getElementById('side-id').textContent = id;
-  document.getElementById('side-name').textContent = name;
-  document.getElementById('side-desc').textContent = desc || 'Nessuna descrizione specificata.';
-  const stElem = document.getElementById('side-status');
-  if (stElem) {
-    const st = (status || 'active').toLowerCase();
-    stElem.textContent = st.toUpperCase();
-    const c = STATUS_COLORS[st] || '#10b981';
-    stElem.style.borderColor = c;
-    stElem.style.color = c;
-    stElem.style.background = c + '22';
-  }
-  document.getElementById('sidebar').classList.add('open');
-}
-function closeSidebar() {
-  document.getElementById('sidebar').classList.remove('open');
-}
-function filterServices(q) {
-  const query = (q || '').trim().toLowerCase();
-  const nodes = document.querySelectorAll('.service-node');
-  nodes.forEach(node => {
-    if (!query) {
-      node.style.opacity = '1';
-      node.style.filter = 'none';
-      return;
-    }
-    const name = node.getAttribute('data-name') || '';
-    const id = node.getAttribute('data-id') || '';
-    const desc = node.getAttribute('data-desc') || '';
-    if (name.includes(query) || id.includes(query) || desc.includes(query)) {
-      node.style.opacity = '1';
-      node.style.filter = 'drop-shadow(0 0 6px #38bdf8)';
-    } else {
-      node.style.opacity = '0.2';
-      node.style.filter = 'none';
-    }
-  });
-}
-function toggleLayer(layerId, btn) {
-  const layerElem = document.getElementById('layer-' + layerId);
-  if (!layerElem) return;
-  const isHidden = layerElem.style.display === 'none';
-  if (isHidden) {
-    layerElem.style.display = '';
-    btn.classList.add('active');
-  } else {
-    layerElem.style.display = 'none';
-    btn.classList.remove('active');
-  }
-}
-</script>
+<script src="js/floorplan.js"></script>
 </body>
 </html>

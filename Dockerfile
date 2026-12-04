@@ -33,7 +33,7 @@ USER portaluser
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
-  CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/dashboard.html')" || exit 1
+  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')" || exit 1
 
 ENTRYPOINT ["knowledge-portal"]
 # Bind explicitly to all interfaces inside the container (the CLI default is 127.0.0.1).
