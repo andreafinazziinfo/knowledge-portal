@@ -70,6 +70,25 @@ def _domain_bucket(rel: str) -> str:
     return parts[0]
 
 
+def _match_domain_leaf(tokens: list[str], scoped: list[str]) -> str | None:
+    """First domain (sorted) whose leaf folder equals a token (or its singular/plural form)."""
+    for tok in tokens:
+        for d in sorted(scoped):
+            leaf = d.rsplit("/", 1)[-1].lower()
+            if tok == leaf or tok == leaf.rstrip("s") or leaf == f"{tok}s":
+                return d
+    return None
+
+
+def _backend_fallback(fallback: str, stem_tokens: list[str], prod_domains: set[str]) -> str:
+    """Pick api/core backend domains for api-ish or core-ish test names, else the given fallback."""
+    if any(t in stem_tokens for t in ("api", "route", "endpoint")) and "backend/app/api" in prod_domains:
+        return "backend/app/api"
+    if any(t in stem_tokens for t in ("core", "config", "auth")) and "backend/app/core" in prod_domains:
+        return "backend/app/core"
+    return fallback
+
+
 def _resolve_test_domain(rel: str, prod_domains: set[str]) -> str:
     """Resolve a test file path to the best matching production domain bucket (ADR-080 P0.1)."""
     base = _domain_bucket(rel)
@@ -86,34 +105,20 @@ def _resolve_test_domain(rel: str, prod_domains: set[str]) -> str:
     root_prefix = parts[0] if parts else ""
     scoped = [d for d in prod_domains if d.startswith(f"{root_prefix}/")] or list(prod_domains)
 
-    # 1. Exact folder token match in test path against prod domain leaf
+    # 1. Exact folder token match in test path against prod domain leaf, then 2. filename stem token match
     folder_tokens = [
         p for p in parts[:-1] if p not in _TEST_SUBDIR_SKIP and p not in ("tests", "test", "backend", "frontend")
     ]
-    for tok in folder_tokens:
-        for d in sorted(scoped):
-            leaf = d.rsplit("/", 1)[-1].lower()
-            if tok == leaf or tok == leaf.rstrip("s") or leaf == f"{tok}s":
-                return d
-
-    # 2. Filename stem token match against prod domain leaf
-    for tok in stem_tokens:
-        for d in sorted(scoped):
-            leaf = d.rsplit("/", 1)[-1].lower()
-            if tok == leaf or tok == leaf.rstrip("s") or leaf == f"{tok}s":
-                return d
+    for tokens in (folder_tokens, stem_tokens):
+        matched = _match_domain_leaf(tokens, scoped)
+        if matched:
+            return matched
 
     # 3. Domain-specific prefix heuristics (e.g., backend/tests/test_x.py -> backend/app/services or backend/app)
     if root_prefix == "backend":
         for fallback in ("backend/app/services", "backend/app/api", "backend/app/core", "backend/app"):
             if fallback in prod_domains:
-                if "api" in stem_tokens or "route" in stem_tokens or "endpoint" in stem_tokens:
-                    if "backend/app/api" in prod_domains:
-                        return "backend/app/api"
-                if "core" in stem_tokens or "config" in stem_tokens or "auth" in stem_tokens:
-                    if "backend/app/core" in prod_domains:
-                        return "backend/app/core"
-                return fallback
+                return _backend_fallback(fallback, stem_tokens, prod_domains)
     elif root_prefix == "frontend":
         for fallback in ("frontend/src/components", "frontend/src/stores", "frontend/src/views", "frontend/src"):
             if fallback in prod_domains:
