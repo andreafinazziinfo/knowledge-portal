@@ -29,7 +29,9 @@ import os
 import re
 import sys
 from pathlib import Path
-from typing import Dict, FrozenSet, Iterable, List, Optional, Set, Tuple
+from collections.abc import Iterable
+
+from knowledge_portal.core.console import emit
 
 DEFAULT_HASHES_FILE = Path(__file__).resolve().parent / "data" / "sanitize_hashes.txt"
 DEFAULT_KEYWORDS_FILENAME = ".sanitize-keywords"
@@ -72,12 +74,12 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.strip().lower().encode("utf-8")).hexdigest()
 
 
-def load_hashes(path: Optional[Path] = None) -> Dict[str, FrozenSet[str]]:
+def load_hashes(path: Path | None = None) -> dict[str, frozenset[str]]:
     """Return {sha256: allowed basenames}. Lines: ``<hash> [name1,name2]``; ``#`` comments."""
     if path is None:
         env = os.environ.get("SANITIZE_HASHES_FILE")
         path = Path(env) if env else DEFAULT_HASHES_FILE
-    result: Dict[str, FrozenSet[str]] = {}
+    result: dict[str, frozenset[str]] = {}
     if not path.is_file():
         return result
     for raw in path.read_text(encoding="utf-8").splitlines():
@@ -88,16 +90,16 @@ def load_hashes(path: Optional[Path] = None) -> Dict[str, FrozenSet[str]]:
         digest = parts[0].lower()
         if not re.fullmatch(r"[0-9a-f]{64}", digest):
             continue
-        allowed: Set[str] = set()
+        allowed: set[str] = set()
         if len(parts) > 1:
             allowed = {p.strip() for p in parts[1].split(",") if p.strip()}
         result[digest] = frozenset(allowed)
     return result
 
 
-def load_keywords(root: Optional[Path] = None) -> List[str]:
+def load_keywords(root: Path | None = None) -> list[str]:
     """Plain-text keywords from the environment / private (gitignored) file."""
-    found: List[str] = []
+    found: list[str] = []
 
     def add(blob: str) -> None:
         for chunk in re.split(r"[,\n]", blob):
@@ -136,21 +138,65 @@ def line_token_hashes(line: str) -> Iterable[str]:
                 yield hashlib.sha256(acc.strip("._-/").encode()).hexdigest()
 
 
+def _scan_content(
+    rel_path: str, fname: str, content: str, hashes: dict[str, frozenset[str]], keywords: list[str]
+) -> list[tuple[str, int, str]]:
+    """Return the violations (path, line, message) found in one file's text."""
+    found: list[tuple[str, int, str]] = []
+    for lineno, line in enumerate(content.splitlines(), 1):
+        lower = line.lower()
+        reported: set[str] = set()
+        for digest in line_token_hashes(line):
+            if digest in hashes and digest not in reported:
+                if fname in hashes[digest]:
+                    continue
+                reported.add(digest)
+                found.append((rel_path, lineno, f"Protected token detected (sha256:{digest[:12]})"))
+        found.extend(
+            (rel_path, lineno, f"Protected keyword detected (sha256:{hash_token(kw)[:12]})")
+            for kw in keywords
+            if kw in lower
+        )
+        found.extend(
+            (rel_path, lineno, f"{desc} detected") for pattern, desc in FORBIDDEN_PATTERNS if re.search(pattern, line)
+        )
+    return found
+
+
+def _emit_summary(scanned_files: int, clean_files: int, violations: list[tuple[str, int, str]]) -> None:
+    """Print the audit summary and up to 30 violations."""
+    emit("=" * 70)
+    emit("Audit Summary:")
+    emit(f"   Files Scanned: {scanned_files}")
+    emit(f"   Clean Files:   {clean_files}")
+    emit(f"   Violations:    {len(violations)}")
+    emit("=" * 70)
+    if violations:
+        emit("\nFAILED! Proprietary leaks or sensitive tokens found:")
+        for file, line_no, msg in violations[:30]:
+            emit(f"   - {file}:{line_no} -> {msg}")
+        if len(violations) > 30:
+            emit(f"   ... and {len(violations) - 30} more violations.")
+    else:
+        emit("\nPASSED! No protected tokens or sensitive patterns detected.\n")
+
+
 def audit_directory(
     root_dir: Path,
-    hashes: Optional[Dict[str, FrozenSet[str]]] = None,
-    keywords: Optional[List[str]] = None,
+    hashes: dict[str, frozenset[str]] | None = None,
+    keywords: list[str] | None = None,
     quiet: bool = False,
 ) -> bool:
+    """Audit ``root_dir`` for protected tokens, keywords and secret patterns; True when clean."""
     hashes = load_hashes() if hashes is None else hashes
     keywords = load_keywords(root_dir) if keywords is None else keywords
-    violations: List[Tuple[str, int, str]] = []
+    violations: list[tuple[str, int, str]] = []
     scanned_files = 0
     clean_files = 0
 
     if not quiet:
-        print(f"\n[Audit] Scanning directory: {root_dir.resolve()}")
-        print(
+        emit(f"\n[Audit] Scanning directory: {root_dir.resolve()}")
+        emit(
             f"[Audit] {len(hashes)} hashed tokens, {len(keywords)} local keywords, "
             f"{len(FORBIDDEN_PATTERNS)} regex rules\n"
         )
@@ -168,47 +214,17 @@ def audit_directory(
             except OSError as exc:
                 violations.append((rel_path, 0, f"Error reading file: {exc}"))
                 continue
-
-            before = len(violations)
-            for lineno, line in enumerate(content.splitlines(), 1):
-                lower = line.lower()
-                reported: Set[str] = set()
-                for digest in line_token_hashes(line):
-                    if digest in hashes and digest not in reported:
-                        if fpath.name in hashes[digest]:
-                            continue
-                        reported.add(digest)
-                        violations.append((rel_path, lineno, f"Protected token detected (sha256:{digest[:12]})"))
-                for kw in keywords:
-                    if kw in lower:
-                        violations.append(
-                            (rel_path, lineno, f"Protected keyword detected (sha256:{hash_token(kw)[:12]})")
-                        )
-                for pattern, desc in FORBIDDEN_PATTERNS:
-                    if re.search(pattern, line):
-                        violations.append((rel_path, lineno, f"{desc} detected"))
-            if len(violations) == before:
+            file_violations = _scan_content(rel_path, fpath.name, content, hashes, keywords)
+            violations.extend(file_violations)
+            if not file_violations:
                 clean_files += 1
 
     if not quiet:
-        print("=" * 70)
-        print("Audit Summary:")
-        print(f"   Files Scanned: {scanned_files}")
-        print(f"   Clean Files:   {clean_files}")
-        print(f"   Violations:    {len(violations)}")
-        print("=" * 70)
-        if violations:
-            print("\nFAILED! Proprietary leaks or sensitive tokens found:")
-            for file, line_no, msg in violations[:30]:
-                print(f"   - {file}:{line_no} -> {msg}")
-            if len(violations) > 30:
-                print(f"   ... and {len(violations) - 30} more violations.")
-        else:
-            print("\nPASSED! No protected tokens or sensitive patterns detected.\n")
+        _emit_summary(scanned_files, clean_files, violations)
     return not violations
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="verify_sanitization", description="Zero-Proprietary Sanitization Audit")
     parser.add_argument("path", nargs="?", default=".", help="Directory to audit")
     parser.add_argument(
@@ -219,11 +235,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = parser.parse_args(argv)
     if args.hash:
         for kw in load_keywords(Path(args.path)):
-            print(hash_token(kw))
+            emit(hash_token(kw))
         return 0
     root = Path(args.path)
     if not root.is_dir():
-        print(f"error: not a directory: {root}", file=sys.stderr)
+        emit(f"error: not a directory: {root}", err=True)
         return 2
     return 0 if audit_directory(root) else 1
 

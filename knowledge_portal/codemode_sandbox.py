@@ -18,7 +18,6 @@ Isolation (reported as `"isolation"` in every response):
   process isolation available).
 """
 
-# ruff: noqa: F401
 from __future__ import annotations
 
 from knowledge_portal.codemode import (
@@ -106,6 +105,72 @@ from knowledge_portal.codemode.safe_builtins import (
 from knowledge_portal.codemode.sdk import PortalReadOnlySDK
 from knowledge_portal.codemode.sdk_reference import get_codemode_sdk_reference
 from knowledge_portal.core.facade import install_forwarding
+
+__all__ = [
+    "DEFAULT_MAX_MEM_MB",
+    "DEFAULT_RECYCLE_AFTER",
+    "DEFAULT_TIMEOUT_S",
+    "MAX_CODE_BYTES",
+    "MAX_COLLECTION_LEN",
+    "MAX_INT_BITS",
+    "MAX_OUTPUT_BYTES",
+    "MAX_RANGE",
+    "MAX_STEPS",
+    "MAX_STR_LEN",
+    "_ACQUIRE_TIMEOUT_MARGIN_S",
+    "_BIN_OPS",
+    "_CMP_OPS",
+    "_COLLECTION_TYPES",
+    "_POOL_LOCK",
+    "_SAFE_DICT_METHODS",
+    "_SAFE_LIST_METHODS",
+    "_SAFE_STR_METHODS",
+    "_SEQ_TYPES",
+    "_TIMEOUT_MARGIN_S",
+    "_UNARY_OPS",
+    "_WORKER_START_TIMEOUT_S",
+    "CodeModeLimitError",
+    "CodeModeSecurityError",
+    "PortalReadOnlySDK",
+    "_SafeAstEvaluator",
+    "_Worker",
+    "_WorkerPool",
+    "_apply_limits",
+    "_check_value",
+    "_child_main",
+    "_consume",
+    "_current_vm_bytes",
+    "_data_fingerprint",
+    "_engine_is_rebuildable",
+    "_env_float",
+    "_env_int",
+    "_get_pool",
+    "_inline_forced",
+    "_minmax",
+    "_pool_start_method",
+    "_process_isolation_available",
+    "_run_in_pool",
+    "_run_in_process",
+    "_run_inline",
+    "_safe_all",
+    "_safe_any",
+    "_safe_dict",
+    "_safe_enumerate",
+    "_safe_list",
+    "_safe_range",
+    "_safe_set",
+    "_safe_sum",
+    "_safe_tuple",
+    "_safe_zip",
+    "_seq_cap",
+    "_unpack_payload",
+    "_worker_execute",
+    "_worker_main",
+    "execute_codemode",
+    "get_codemode_sdk_reference",
+    "pool_status",
+    "shutdown_pool",
+]
 
 _IMPLEMENTATION_MODULES = (
     errors,

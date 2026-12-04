@@ -20,6 +20,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from collections.abc import Mapping
 
+from knowledge_portal.core.log import get_logger
+
+_log = get_logger(__name__)
+
 ENV_DATA_DIR = "PORTAL_DATA_DIR"
 PORTAL_DIRNAME = ".portal"
 DATA_DIRNAME = "data"
@@ -80,7 +84,7 @@ def resolve_ui_dir() -> Path:
         if _is_ui_dir(candidate):
             return candidate
     except (ImportError, ModuleNotFoundError, TypeError, ValueError, OSError):
-        pass
+        _log.debug("packaged UI directory not found via importlib.resources", exc_info=True)
     # Source checkout: knowledge_portal/core/paths.py -> <repo>/template
     checkout = Path(__file__).resolve().parents[2] / "template"
     if _is_ui_dir(checkout):

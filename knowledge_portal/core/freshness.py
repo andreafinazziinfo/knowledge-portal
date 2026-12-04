@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -21,7 +22,12 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+import contextlib
 from collections.abc import Iterable
+
+from knowledge_portal.core.log import get_logger
+
+_log = get_logger(__name__)
 
 _DEFAULT_IGNORE_DIRS: frozenset[str] = frozenset(
     {
@@ -65,10 +71,8 @@ def atomic_write_text(path: Path, content: str, mode: int = 0o644) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(content)
-        try:
+        with contextlib.suppress(OSError):
             os.chmod(tmp_path, mode)
-        except OSError:
-            pass
         os.replace(tmp_path, path)
     except BaseException:
         tmp_path.unlink(missing_ok=True)
@@ -92,9 +96,10 @@ def _probe_git_info(project_dir: Path, *, use_cache: bool = True, ttl_sec: float
 
     sha = "unknown"
     branch = "unknown"
+    git = shutil.which("git") or "git"
     try:
-        r_sha = subprocess.run(
-            ["git", "rev-parse", "--short", "HEAD"],
+        r_sha = subprocess.run(  # noqa: S603 - fixed argv, resolved git binary
+            [git, "rev-parse", "--short", "HEAD"],
             cwd=key,
             capture_output=True,
             text=True,
@@ -103,8 +108,8 @@ def _probe_git_info(project_dir: Path, *, use_cache: bool = True, ttl_sec: float
         )
         if r_sha.returncode == 0 and r_sha.stdout.strip():
             sha = r_sha.stdout.strip()
-        r_br = subprocess.run(
-            ["git", "rev-parse", "--abbrev-ref", "HEAD"],
+        r_br = subprocess.run(  # noqa: S603 - fixed argv, resolved git binary
+            [git, "rev-parse", "--abbrev-ref", "HEAD"],
             cwd=key,
             capture_output=True,
             text=True,
@@ -114,7 +119,7 @@ def _probe_git_info(project_dir: Path, *, use_cache: bool = True, ttl_sec: float
         if r_br.returncode == 0 and r_br.stdout.strip():
             branch = r_br.stdout.strip()
     except (OSError, subprocess.SubprocessError):
-        pass
+        _log.debug("git info unavailable for %s", key, exc_info=True)
 
     with _GIT_CACHE_LOCK:
         _GIT_CACHE[key] = (now, sha, branch)
@@ -243,7 +248,7 @@ class FileHashCache:
                 if isinstance(groups, dict):
                     self._data = loaded
         except (OSError, json.JSONDecodeError):
-            pass
+            _log.debug("ignoring unreadable cache %s", self.cache_path, exc_info=True)
 
     def compute_project_snapshot(
         self,
@@ -323,10 +328,7 @@ class FileHashCache:
         stored = self._data.get("groups", {}).get(group_name)
         if not isinstance(stored, dict) or stored.get("hash") != current_hash:
             return True
-        for out_p in required_outputs:
-            if not out_p.is_file():
-                return True
-        return False
+        return any(not out_p.is_file() for out_p in required_outputs)
 
     def mark_clean(self, group_name: str, current_hash: str) -> None:
         groups = self._data.setdefault("groups", {})

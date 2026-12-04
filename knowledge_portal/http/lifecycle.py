@@ -5,13 +5,13 @@ from __future__ import annotations
 import os
 import secrets
 import signal
-import sys
 import threading
 import time
 from collections.abc import Callable
 from http.server import ThreadingHTTPServer
 from typing import Any
 
+from knowledge_portal.core.console import emit
 from knowledge_portal.core.log import get_logger
 from knowledge_portal.core.paths import resolve_paths
 from knowledge_portal.http.handler import PortalRequestHandler
@@ -20,13 +20,6 @@ from knowledge_portal.http.sse import _SHUTDOWN
 from knowledge_portal.http.telemetry import _sample_cpu_pct, mark_server_start
 
 _log = get_logger(__name__)
-
-
-def _say(message: str, *, err: bool = False) -> None:
-    """Write an operator-facing line to stdout (or stderr) and flush."""
-    stream = sys.stderr if err else sys.stdout
-    stream.write(message + "\n")
-    stream.flush()
 
 
 class _PortalServer(ThreadingHTTPServer):
@@ -78,7 +71,7 @@ def _install_signal_handlers(server: ThreadingHTTPServer) -> Callable[[], None]:
         if _SHUTDOWN.is_set():
             os._exit(1)  # second signal: stop waiting
         _SHUTDOWN.set()
-        _say(f"\nReceived signal {signum}, shutting down gracefully...")
+        emit(f"\nReceived signal {signum}, shutting down gracefully...")
         threading.Thread(target=server.shutdown, daemon=True).start()
 
     for name in ("SIGTERM", "SIGINT"):
@@ -107,7 +100,7 @@ def _graceful_stop(server: Any, timeout: float) -> None:
     except Exception:  # noqa: BLE001 - best effort during exit: never block shutdown on the sandbox pool
         _log.warning("sandbox pool shutdown failed", exc_info=True)
     if not drained:
-        _say("Shutdown timeout reached; abandoning in-flight requests.")
+        emit("Shutdown timeout reached; abandoning in-flight requests.")
 
 
 def _ensure_token(host: str) -> str | None:
@@ -123,12 +116,12 @@ def _ensure_token(host: str) -> str | None:
 
 def _announce(host: str, port: int, ui_dir: Any, data_dir: Any, generated: str | None) -> None:
     """Print the startup banner, token notice and non-loopback warning."""
-    _say(f"Knowledge Portal running on http://{host}:{port}/dashboard.html")
-    _say(f"  UI: {ui_dir}\n  Data: {data_dir}")
+    emit(f"Knowledge Portal running on http://{host}:{port}/dashboard.html")
+    emit(f"  UI: {ui_dir}\n  Data: {data_dir}")
     if not (data_dir / "graph.json").is_file():
-        _say("  No data yet: run `knowledge-portal scan <project>` (the dashboard shows an empty state until then).")
+        emit("  No data yet: run `knowledge-portal scan <project>` (the dashboard shows an empty state until then).")
     if generated:
-        _say(
+        emit(
             "API token required for mutating requests"
             + (" and all reads (PORTAL_REQUIRE_AUTH=all)" if _require_auth_mode() == "all" else "")
             + ".\n"
@@ -137,7 +130,7 @@ def _announce(host: str, port: int, ui_dir: Any, data_dir: Any, generated: str |
             "Set PORTAL_API_TOKEN to choose your own or PORTAL_READ_ONLY=1 to disable mutations."
         )
     if not _is_loopback_host(host) and _require_auth_mode() != "all":
-        _say(
+        emit(
             "WARNING: bound to a non-loopback address with read access open: anyone who can reach this port can "
             "read the generated code-structure data. Set PORTAL_REQUIRE_AUTH=all (and PORTAL_API_TOKEN) to require "
             "a token for every request except /healthz, /readyz and static UI files.",
@@ -169,5 +162,5 @@ def run_server(
         server.serve_forever()
     finally:
         restore()
-        _say("Stopping server...")
+        emit("Stopping server...")
         _graceful_stop(server, _shutdown_timeout())
