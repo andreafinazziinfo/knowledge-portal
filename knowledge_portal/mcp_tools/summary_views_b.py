@@ -7,6 +7,7 @@ from typing import Any
 
 
 def _vertical_slice(data: dict[str, Any]) -> dict[str, Any]:
+    """Build the summary view for the vertical slice payload."""
     slices = data.get("slices") or []
     return {
         "_detail": "summary",
@@ -40,6 +41,7 @@ def _vertical_slice(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _redis_entries(items: list[dict[str, Any]], want_lock: bool) -> list[dict[str, Any]]:
+    """Reduce Redis key entries (locks or plain keys) to key, ttl and operations."""
     return [
         {
             "key": r.get("key_pattern") or r.get("key") or r.get("name"),
@@ -52,6 +54,7 @@ def _redis_entries(items: list[dict[str, Any]], want_lock: bool) -> list[dict[st
 
 
 def _async_tasks(data: dict[str, Any]) -> list[dict[str, Any]]:
+    """Build the summary view for the async tasks payload."""
     return [
         {
             "name": t.get("function") or t.get("name"),
@@ -65,6 +68,7 @@ def _async_tasks(data: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _async_beat(data: dict[str, Any]) -> list[dict[str, Any]]:
+    """Build the summary view for the async beat payload."""
     return [
         {"name": b.get("name"), "schedule": b.get("schedule"), "queue": b.get("queue")}
         for b in (data.get("beat_schedules") or [])[:4]
@@ -73,6 +77,7 @@ def _async_beat(data: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _async_pubsub(data: dict[str, Any]) -> list[dict[str, Any]]:
+    """Build the summary view for the async pubsub payload."""
     return [
         {"channel": c.get("channel"), "pubs": len(c.get("publishers") or []), "subs": len(c.get("subscribers") or [])}
         for c in (data.get("pubsub_channels") or [])[:5]
@@ -81,6 +86,7 @@ def _async_pubsub(data: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _async_streams(data: dict[str, Any]) -> list[dict[str, Any]]:
+    """Build the summary view for the async streams payload."""
     return [
         {"protocol": s.get("protocol"), "path": s.get("path"), "consumers": len(s.get("consumers") or [])}
         for s in ((data.get("ws_streams") or []) + (data.get("sse_streams") or []))[:5]
@@ -89,6 +95,7 @@ def _async_streams(data: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _async_topology(data: dict[str, Any]) -> dict[str, Any]:
+    """Build the summary view for the async topology payload."""
     kind = str(data.get("kind") or "all").lower()
     redis_items = [r for r in (data.get("redis_keys") or []) if isinstance(r, dict)]
     out_async: dict[str, Any] = {
@@ -107,6 +114,7 @@ def _async_topology(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _pr_context(data: dict[str, Any]) -> dict[str, Any]:
+    """Build the summary view for the pr context payload."""
     changed = data.get("changed_files") or []
     stale_docs = data.get("stale_docs") or data.get("doc_drift") or []
     impacted_tests = data.get("impacted_tests") or []
@@ -124,6 +132,7 @@ def _pr_context(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _hub_runtime(data: dict[str, Any]) -> dict[str, Any]:
+    """Build the summary view for the hub runtime payload."""
     units = data.get("units") or []
     return {
         "_detail": "summary",
@@ -142,6 +151,7 @@ def _hub_runtime(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _hub_dataops(data: dict[str, Any]) -> dict[str, Any]:
+    """Build the summary view for the hub dataops payload."""
     tsdb = data.get("timescaledb") or {}
     return {
         "_detail": "summary",
@@ -160,6 +170,7 @@ def _hub_dataops(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _hub_quant_factory(data: dict[str, Any]) -> dict[str, Any]:
+    """Build the summary view for the hub quant factory payload."""
     return {
         "_detail": "summary",
         "generated_at": data.get("generated_at", ""),
@@ -178,6 +189,7 @@ def _hub_quant_factory(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _impact(data: dict[str, Any]) -> dict[str, Any]:
+    """Build the summary view for the impact payload."""
     d1 = data.get("d1") or data.get("direct") or []
     d2 = data.get("d2") or data.get("indirect") or []
     d3 = data.get("d3") or []
@@ -198,6 +210,7 @@ def _impact(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _search(data: dict[str, Any]) -> dict[str, Any]:
+    """Build the summary view for the search payload."""
     res_items = data.get("results") or []
     return {
         "_detail": "summary",
@@ -218,6 +231,7 @@ def _search(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _process_flow(data: dict[str, Any]) -> dict[str, Any]:
+    """Build the summary view for the process flow payload."""
     flows = data.get("flows") or []
     return {
         "_detail": "summary",
@@ -238,6 +252,7 @@ def _process_flow(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _contract_schemas(data: dict[str, Any], base_out: dict[str, Any]) -> None:
+    """Build the summary view for the contract schemas payload."""
     base_out["top_pydantic_models"] = [
         {"name": m.get("name"), "file": m.get("file"), "fields": m.get("field_count")}
         for m in (data.get("pydantic_models") or [])[:6]
@@ -251,6 +266,7 @@ def _contract_schemas(data: dict[str, Any], base_out: dict[str, Any]) -> None:
 
 
 def _contract_drift(data: dict[str, Any], base_out: dict[str, Any]) -> None:
+    """Build the summary view for the contract drift payload."""
     base_out["top_drift"] = [
         {
             "pydantic": d.get("pydantic_model"),
@@ -270,6 +286,7 @@ def _contract_drift(data: dict[str, Any], base_out: dict[str, Any]) -> None:
 
 
 def _contract_errors(data: dict[str, Any], base_out: dict[str, Any]) -> None:
+    """Build the summary view for the contract errors payload."""
     err = data.get("error_taxonomy") or {}
     base_out["by_status_code"] = err.get("by_status_code") or {}
     base_out["sample_http_exceptions"] = [
@@ -290,6 +307,7 @@ def _contract_errors(data: dict[str, Any], base_out: dict[str, Any]) -> None:
 
 
 def _contract_db_rw(data: dict[str, Any], base_out: dict[str, Any]) -> None:
+    """Build the summary view for the contract db rw payload."""
     base_out["top_tables"] = [
         {
             "table": t.get("table"),
@@ -304,6 +322,7 @@ def _contract_db_rw(data: dict[str, Any], base_out: dict[str, Any]) -> None:
 
 
 def _contract_proto(data: dict[str, Any], base_out: dict[str, Any]) -> None:
+    """Build the summary view for the contract proto payload."""
     base_out["proto_contracts"] = [
         {
             "file": p.get("file"),
@@ -321,6 +340,7 @@ def _contract_proto(data: dict[str, Any], base_out: dict[str, Any]) -> None:
 
 
 def _contract_runtime_modes(data: dict[str, Any], base_out: dict[str, Any]) -> None:
+    """Build the summary view for the contract runtime modes payload."""
     base_out["modes"] = [
         {
             "mode": m.get("mode"),
@@ -351,6 +371,7 @@ _CONTRACT_KINDS: dict[str, Callable[[dict[str, Any], dict[str, Any]], None]] = {
 
 
 def _contract(data: dict[str, Any]) -> dict[str, Any]:
+    """Build the summary view for the contract payload."""
     kind = str(data.get("kind") or "schemas")
     base_out: dict[str, Any] = {
         "_detail": "summary",

@@ -6,8 +6,9 @@ import json
 from collections.abc import Callable
 from typing import Any
 
-from knowledge_portal.mcp.protocol import rpc_error, rpc_result
 from knowledge_portal.core.paths import portal_dir_for
+from knowledge_portal.mcp.engine import PortalMcpEngine
+from knowledge_portal.mcp.protocol import INVALID_PARAMS, RpcResponse, rpc_error, rpc_result
 
 RESOURCES: list[dict[str, str]] = [
     {
@@ -146,28 +147,33 @@ RESOURCES: list[dict[str, str]] = [
 
 
 def _json_text(value: Any) -> str:
+    """Serialise a payload as indented JSON."""
     return json.dumps(value, indent=2)
 
 
-def _read_llms(engine: Any) -> tuple[str, str]:
+def _read_llms(engine: PortalMcpEngine) -> tuple[str, str]:
+    """Read the generated llms.txt manifest (or a placeholder)."""
     cand = portal_dir_for(engine.data_dir) / "llms.txt"
     return "text/markdown", cand.read_text(encoding="utf-8") if cand.exists() else "# llms.txt not generated yet"
 
 
-def _read_sbom(engine: Any) -> tuple[str, str]:
+def _read_sbom(engine: PortalMcpEngine) -> tuple[str, str]:
+    """Read the CycloneDX SBOM (or an empty skeleton)."""
     sb = engine.data_dir / "sbom.cdx.json"
     fallback = json.dumps({"bomFormat": "CycloneDX", "specVersion": "1.5", "components": []})
     return "application/json", sb.read_text(encoding="utf-8") if sb.exists() else fallback
 
 
-def _engine_json(method: str, **kwargs: Any) -> Callable[[Any], tuple[str, str]]:
-    def _read(engine: Any) -> tuple[str, str]:
+def _engine_json(method: str, **kwargs: Any) -> Callable[[PortalMcpEngine], tuple[str, str]]:
+    """Build a reader that serialises the result of ``engine.<method>(**kwargs)``."""
+
+    def _read(engine: PortalMcpEngine) -> tuple[str, str]:
         return "application/json", _json_text(getattr(engine, method)(**kwargs))
 
     return _read
 
 
-_READERS: dict[str, Callable[[Any], tuple[str, str]]] = {
+_READERS: dict[str, Callable[[PortalMcpEngine], tuple[str, str]]] = {
     "portal://llms.txt": _read_llms,
     "portal://health": _engine_json("health_audit"),
     "portal://api-catalog": _engine_json("api_catalog"),
@@ -193,14 +199,16 @@ _READERS: dict[str, Callable[[Any], tuple[str, str]]] = {
 }
 
 
-def handle_resources_list(req_id: Any) -> dict[str, Any]:
+def handle_resources_list(req_id: Any) -> RpcResponse:
+    """Answer ``resources/list``."""
     return rpc_result(req_id, {"resources": RESOURCES})
 
 
-def handle_resources_read(engine: Any, req_id: Any, params: dict[str, Any]) -> dict[str, Any]:
+def handle_resources_read(engine: PortalMcpEngine, req_id: Any, params: dict[str, Any]) -> RpcResponse:
+    """Answer ``resources/read``; unknown URIs get -32602."""
     uri = str(params.get("uri", ""))
     reader = _READERS.get(uri)
     if reader is None:
-        return rpc_error(req_id, -32602, f"Unknown resource URI: {uri}")
+        return rpc_error(req_id, INVALID_PARAMS, f"Unknown resource URI: {uri}")
     mime, text = reader(engine)
     return rpc_result(req_id, {"contents": [{"uri": uri, "mimeType": mime, "text": text}]})

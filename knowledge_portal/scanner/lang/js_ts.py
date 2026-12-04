@@ -13,7 +13,8 @@ from knowledge_portal.scanner.treesitter import _try_treesitter_extract
 class JsTsParser(ParserBase):
     """TypeScript / JavaScript / Vue parsers."""
 
-    def parse_typescript_javascript(self, content: str, rel_path: str):
+    def parse_typescript_javascript(self, content: str, rel_path: str) -> None:
+        """Extract classes, Pinia stores, functions, routes and import edges from TypeScript/JavaScript."""
         ts_lang = "typescript" if rel_path.endswith((".ts", ".tsx")) else "javascript"
         ok_ts, ts_nodes = _try_treesitter_extract(content, rel_path, ts_lang)
         if ok_ts:
@@ -108,7 +109,8 @@ class JsTsParser(ParserBase):
                     )
                     self.edges.append({"source": rel_path, "target": target_rel, "type": "imports"})
 
-    def parse_vue(self, content: str, rel_path: str):
+    def parse_vue(self, content: str, rel_path: str) -> None:
+        """Extract the component node and import edges from a Vue single-file component."""
         script_match = re.search(r"<script[^>]*>(.*?)</script>", content, re.DOTALL)
         comp_name = Path(rel_path).stem
         comp_id = f"vue_comp_{sanitize_id(rel_path)}_{comp_name}"

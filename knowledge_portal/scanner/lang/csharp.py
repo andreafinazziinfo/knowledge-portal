@@ -10,7 +10,8 @@ from knowledge_portal.scanner.lang.base import ParserBase, sanitize_id
 class CSharpParser(ParserBase):
     """C# parser."""
 
-    def parse_csharp(self, content: str, rel_path: str):
+    def parse_csharp(self, content: str, rel_path: str) -> None:
+        """Extract classes, interfaces, methods and ``using`` edges from C# source."""
         lines = content.splitlines()
         type_pattern = re.compile(
             r"^\s*(?:public|internal|private)?\s*(?:static|abstract|sealed)?\s*(class|interface|record|struct)\s+([A-Za-z0-9_]+)"

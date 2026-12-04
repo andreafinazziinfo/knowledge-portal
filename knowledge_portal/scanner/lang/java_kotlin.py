@@ -10,7 +10,8 @@ from knowledge_portal.scanner.lang.base import ParserBase, sanitize_id
 class JavaKotlinParser(ParserBase):
     """Java / Kotlin parser."""
 
-    def parse_java_kotlin(self, content: str, rel_path: str):
+    def parse_java_kotlin(self, content: str, rel_path: str) -> None:
+        """Extract classes, interfaces, functions and imports from Java/Kotlin source."""
         lines = content.splitlines()
         type_pattern = re.compile(
             r"^\s*(?:public|protected|private)?\s*(?:abstract|final|open|data)?\s*(class|interface|enum|record)\s+([A-Za-z0-9_]+)"

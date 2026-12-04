@@ -10,7 +10,8 @@ from knowledge_portal.scanner.lang.base import ParserBase, sanitize_id
 class GoParser(ParserBase):
     """Go parser."""
 
-    def parse_go(self, content: str, rel_path: str):
+    def parse_go(self, content: str, rel_path: str) -> None:
+        """Extract structs, interfaces, functions and imports from Go source."""
         lines = content.splitlines()
         type_pattern = re.compile(r"^\s*type\s+([A-Za-z0-9_]+)\s+(struct|interface)")
         fn_pattern = re.compile(r"^\s*func\s+(?:\((?:[A-Za-z0-9_*\s]+)\)\s+)?([A-Za-z0-9_]+)\s*\(")

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from typing import Any
 
 from knowledge_portal.generators.arch_health import compute_arch_health
@@ -22,6 +21,52 @@ class ArchQueries(GraphQueries):
             return compute_arch_health(graph)
         return compute_arch_health({})
 
+    @staticmethod
+    def _context_hits(hits: list[dict[str, Any]]) -> list[str]:
+        """Markdown lines for the top search hits."""
+        lines = ["## Top Matches (FTS5 BM25)"]
+        if hits:
+            lines.extend(
+                f"- `{h.get('path') or h.get('name')}` [{h.get('category', 'item')}]: {h.get('subtitle', '')}"
+                for h in hits[:8]
+            )
+        else:
+            lines.append("- No direct index matches.")
+        lines.append("")
+        return lines
+
+    @staticmethod
+    def _context_blast(impact_res: dict[str, Any]) -> list[str]:
+        """Markdown lines for the blast radius (empty when nothing matched)."""
+        if not (impact_res and impact_res.get("matched_nodes")):
+            return []
+        c = impact_res.get("counts") or {}
+        lines = [
+            f"## Blast Radius (Risk: {impact_res.get('risk', 'UNKNOWN')})",
+            f"- Direct callers (d=1): {c.get('d1', 0)} | Indirect (d=2): {c.get('d2', 0)} | Total: {c.get('total', 0)}",
+        ]
+        lines.extend(
+            f"  - d=1 `{item.get('path') or item.get('id')}`"
+            for item in (impact_res.get("by_depth") or {}).get("d1", [])[:10]
+        )
+        lines.append("")
+        return lines
+
+    @staticmethod
+    def _context_flows(flows_res: dict[str, Any]) -> list[str]:
+        """Markdown lines for related execution flows (empty when none)."""
+        fls = flows_res.get("flows") or [] if isinstance(flows_res, dict) else []
+        if not fls:
+            return []
+        lines = ["## Related Execution Flows"]
+        lines.extend(
+            f"- **{fl.get('name') or fl.get('id', 'Flow')}**: {fl.get('description', '')}"
+            for fl in fls[:5]
+            if isinstance(fl, dict)
+        )
+        lines.append("")
+        return lines
+
     def context_pack(self, topic: str, max_tokens: int = 4000) -> dict[str, Any]:
         """Single-call compressed Markdown briefing fusing search, impact, flows, schema, and health."""
         q = (topic or "").strip()
@@ -34,40 +79,11 @@ class ArchQueries(GraphQueries):
         health_res = self.health_audit()
 
         sections: list[str] = [f"# Context Pack: {q or 'Repository Overview'}", ""]
+        sections.extend(self._context_hits(search_res.get("results") or []))
+        sections.extend(self._context_blast(impact_res))
+        sections.extend(self._context_flows(flows_res))
 
-        # 1. Top Search Hits
-        hits = search_res.get("results") or []
-        sections.append("## Top Matches (FTS5 BM25)")
-        if hits:
-            for h in hits[:8]:
-                sections.append(
-                    f"- `{h.get('path') or h.get('name')}` [{h.get('category', 'item')}]: {h.get('subtitle', '')}"
-                )
-        else:
-            sections.append("- No direct index matches.")
-        sections.append("")
-
-        # 2. Blast Radius
-        if impact_res and impact_res.get("matched_nodes"):
-            c = impact_res.get("counts") or {}
-            sections.append(f"## Blast Radius (Risk: {impact_res.get('risk', 'UNKNOWN')})")
-            sections.append(
-                f"- Direct callers (d=1): {c.get('d1', 0)} | Indirect (d=2): {c.get('d2', 0)} | Total: {c.get('total', 0)}"
-            )
-            for item in (impact_res.get("by_depth") or {}).get("d1", [])[:10]:
-                sections.append(f"  - d=1 `{item.get('path') or item.get('id')}`")
-            sections.append("")
-
-        # 3. Process Flows
-        fls = flows_res.get("flows") or [] if isinstance(flows_res, dict) else []
-        if fls:
-            sections.append("## Related Execution Flows")
-            for fl in fls[:5]:
-                if isinstance(fl, dict):
-                    sections.append(f"- **{fl.get('name') or fl.get('id', 'Flow')}**: {fl.get('description', '')}")
-            sections.append("")
-
-        # 4. Architectural Health Snapshot
+        # Architectural Health Snapshot
         h_sum = health_res.get("summary") or {}
         sections.append("## Architectural Health")
         sections.append(
@@ -90,11 +106,12 @@ class ArchQueries(GraphQueries):
         }
 
     def api_catalog(self, query: str = "") -> dict[str, Any]:
+        """List discovered HTTP/WS endpoints (filtered by ``query``), capped at 50."""
         from knowledge_portal.generators.api_catalog import generate_api_catalog
 
         ep_file = self.data_dir / "api-catalog.json"
         if ep_file.exists():
-            data = json.loads(ep_file.read_text(encoding="utf-8"))
+            data = self._read_json_object(ep_file)
         else:
             data = generate_api_catalog(self.project_dir, self.data_dir)
         q = (query or "").strip().lower()
@@ -113,19 +130,21 @@ class ArchQueries(GraphQueries):
         }
 
     def arch_diff(self) -> dict[str, Any]:
+        """Return the architecture snapshot delta (cached arch-diff.json or freshly generated)."""
         from knowledge_portal.generators.arch_health import generate_arch_diff
 
         diff_file = self.data_dir / "arch-diff.json"
         if diff_file.exists():
-            return json.loads(diff_file.read_text(encoding="utf-8"))
+            return self._read_json_object(diff_file)
         return generate_arch_diff(self.data_dir)
 
     def call_graph(self, symbol: str = "", max_depth: int = 3) -> dict[str, Any]:
+        """Return call-graph chains, or the symbols matching ``symbol``."""
         from knowledge_portal.generators.call_graph import generate_call_graph
 
         cg_file = self.data_dir / "call-graph.json"
         data = (
-            json.loads(cg_file.read_text(encoding="utf-8"))
+            self._read_json_object(cg_file)
             if cg_file.exists()
             else generate_call_graph(self.project_dir, self.data_dir)
         )
@@ -141,14 +160,16 @@ class ArchQueries(GraphQueries):
         return {"query": symbol, "count": len(matches), "matches": matches}
 
     def ownership(self) -> dict[str, Any]:
+        """Return the CODEOWNERS / contributor ownership map."""
         from knowledge_portal.generators.ownership import generate_ownership_map
 
         ow_file = self.data_dir / "ownership.json"
         if ow_file.exists():
-            return json.loads(ow_file.read_text(encoding="utf-8"))
+            return self._read_json_object(ow_file)
         return generate_ownership_map(self.project_dir, self.data_dir)
 
     def invariants(self) -> dict[str, Any]:
+        """Return the built-in architectural invariants plus any custom portal-rules.yaml."""
         rules_file = self.project_dir / "portal-rules.yaml"
         custom_raw = rules_file.read_text(encoding="utf-8", errors="ignore")[:4000] if rules_file.is_file() else None
         return {
@@ -180,6 +201,7 @@ class ArchQueries(GraphQueries):
         }
 
     def validate_change(self, paths: list[str]) -> dict[str, Any]:
+        """Check a set of changed paths against the invariants and report impact and violations."""
         violations: list[dict[str, str]] = []
         warnings: list[dict[str, Any]] = []
         for raw_p in paths:
@@ -206,6 +228,7 @@ class ArchQueries(GraphQueries):
         return {"allowed": len(violations) == 0, "violations": violations, "warnings": warnings}
 
     def mission_pack(self, task: str, max_tokens: int = 6000) -> dict[str, Any]:
+        """Build a token-budgeted briefing for a task from search, impact, flows and health."""
         q = (task or "").strip()
         budget_tokens = max(600, min(int(max_tokens or 6000), 16000))
         budget_chars = budget_tokens * 4
@@ -260,6 +283,7 @@ class ArchQueries(GraphQueries):
         }
 
     def pr_context(self, base: str = "main") -> dict[str, Any]:
+        """Summarise the files changed against ``base`` with their blast radius."""
         from knowledge_portal.generators.doc_drift import detect_doc_drift, render_pr_comment_markdown
 
         try:

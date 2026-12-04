@@ -9,14 +9,18 @@ from pathlib import Path
 from collections.abc import Callable
 from typing import Any
 
-from knowledge_portal.server import MAX_FILE_BYTES, safe_resolve_text_file
+from knowledge_portal.core.log import get_logger
 from knowledge_portal.mcp.engine_base import EngineBase
+from knowledge_portal.server import MAX_FILE_BYTES, safe_resolve_text_file
+
+logger = get_logger(__name__)
 
 
 class GraphQueries(EngineBase):
     """Graph, search, schema and blast-radius queries."""
 
     def search(self, query: str, limit: int = 15) -> dict[str, Any]:
+        """Full-text search over the federated index (empty query lists the first indexed items)."""
         q = (query or "").strip()
         lim = max(1, min(int(limit or 15), 50))
         if q:
@@ -44,6 +48,7 @@ class GraphQueries(EngineBase):
 
     @staticmethod
     def _expand_neighbors(edges: list[Any], matched_ids: list[str], hops: int) -> tuple[set[str], list[dict[str, Any]]]:
+        """Expand ``matched_ids`` by ``hops`` along ``edges``; return the visited ids and the traversed edges."""
         frontier = set(matched_ids)
         visited = set(matched_ids)
         rel_edges: list[dict[str, Any]] = []
@@ -66,6 +71,7 @@ class GraphQueries(EngineBase):
         return visited, rel_edges
 
     def graph_neighbors(self, node_id: str, depth: int = 1) -> dict[str, Any]:
+        """Return the 1- or 2-hop neighbourhood and edges of a graph node."""
         target_q = (node_id or "").strip().lower()
         hops = max(1, min(int(depth or 1), 2))
         graph = self._load_json("graph.json")
@@ -91,6 +97,7 @@ class GraphQueries(EngineBase):
         }
 
     def process_flow(self, query: str = "", limit: int = 10) -> dict[str, Any]:
+        """Return end-to-end execution traces matching ``query``."""
         q = (query or "").strip().lower()
         lim = max(1, min(int(limit or 10), 30))
         raw = self._load_json("process-flows.json")
@@ -110,6 +117,7 @@ class GraphQueries(EngineBase):
         return {"query": query, "count": len(matched), "flows": matched}
 
     def db_schema(self, table: str = "") -> dict[str, Any]:
+        """Return database tables (optionally filtered by ``table``)."""
         q = (table or "").strip().lower()
         raw = self._load_json("db-schema.json")
         tables = raw.get("tables", raw) if isinstance(raw, dict) else raw
@@ -125,6 +133,7 @@ class GraphQueries(EngineBase):
         return {"filter": table, "count": len(table_list), "tables": table_list[:30]}
 
     def stack(self, query: str = "") -> dict[str, Any]:
+        """Return project dependencies and tooling (optionally filtered by ``query``)."""
         q = (query or "").strip().lower()
         raw = self._load_json("stack-ecosystem.json")
         if not isinstance(raw, dict):
@@ -142,6 +151,7 @@ class GraphQueries(EngineBase):
         }
 
     def telemetry(self, url: str = "") -> dict[str, Any]:
+        """Fetch live /api/telemetry from the portal, or fall back to a static snapshot summary."""
         target = (url or self.portal_url).rstrip("/")
         if target:
             try:
@@ -159,8 +169,8 @@ class GraphQueries(EngineBase):
                             return {"live": True, "url": target, "telemetry": data}
                     finally:
                         conn.close()
-            except Exception:
-                pass
+            except (OSError, http.client.HTTPException, ValueError):
+                logger.debug("live telemetry unavailable at %s", target, exc_info=True)
 
         graph = self._load_json("graph.json")
         manifest = self._load_json("views-manifest.json")
@@ -175,7 +185,8 @@ class GraphQueries(EngineBase):
             },
         }
 
-    def read_doc(self, rel_path: str, max_bytes: int = 65536) -> dict[str, Any]:
+    def read_doc(self, rel_path: str, max_bytes: int = 65536, max_chars: int | None = None) -> dict[str, Any]:
+        """Read a jailed text file; ``max_chars`` (used by the Code Mode SDK) further caps the returned text."""
         target = safe_resolve_text_file(self.project_dir, rel_path)
         if not target or not target.exists() or not target.is_file():
             return {"error": f"File not found or forbidden: {rel_path}"}
@@ -184,6 +195,10 @@ class GraphQueries(EngineBase):
             raw = fh.read(max_bytes + 1)
         truncated = len(raw) > max_bytes
         text = raw[:max_bytes].decode("utf-8", errors="replace")
+        if max_chars is not None:
+            char_cap = max(1, min(int(max_chars), MAX_FILE_BYTES))
+            if len(text) > char_cap:
+                text, truncated = text[:char_cap], True
         return {"path": rel_path, "truncated": truncated, "content": text}
 
     @staticmethod
@@ -232,6 +247,7 @@ class GraphQueries(EngineBase):
 
     @staticmethod
     def _reverse_adjacency(edges: list[Any], resolve: Callable[[str], str | None]) -> dict[str, set[str]]:
+        """Build the reverse adjacency (target -> sources) over resolved module ids."""
         rev_adj: dict[str, set[str]] = {}
         for e in edges:
             if not isinstance(e, dict):
@@ -249,6 +265,7 @@ class GraphQueries(EngineBase):
         matched_ids: list[str],
         hops: int,
     ) -> dict[str, list[dict[str, Any]]]:
+        """Group transitive callers of the matched modules by BFS depth."""
         visited = set(matched_ids)
         frontier = set(matched_ids)
         by_depth: dict[str, list[dict[str, Any]]] = {}
@@ -275,6 +292,7 @@ class GraphQueries(EngineBase):
 
     @staticmethod
     def _impact_risk(matched_ids: list[str], d1: int, total: int) -> str:
+        """Classify blast radius as UNKNOWN / LOW / MEDIUM / HIGH from caller counts."""
         if not matched_ids:
             return "UNKNOWN"
         if d1 >= 10 or total >= 25:

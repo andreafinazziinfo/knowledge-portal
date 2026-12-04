@@ -10,7 +10,8 @@ from knowledge_portal.scanner.lang.base import ParserBase, sanitize_id
 class RustParser(ParserBase):
     """Rust parser."""
 
-    def parse_rust(self, content: str, rel_path: str):
+    def parse_rust(self, content: str, rel_path: str) -> None:
+        """Extract structs, enums, traits, functions and ``use`` edges from Rust source."""
         lines = content.splitlines()
         decl_pattern = re.compile(r"^\s*(?:pub(?:\([^)]+\))?\s+)?(struct|enum|trait)\s+([A-Za-z0-9_]+)")
         fn_pattern = re.compile(r"^\s*(?:pub(?:\([^)]+\))?\s+)?(?:async\s+)?fn\s+([A-Za-z0-9_]+)")
