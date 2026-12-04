@@ -20,9 +20,14 @@ import ast
 import json
 import os
 import re
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 SKIP_DIRS = {
     ".git",
@@ -459,87 +464,104 @@ def _infer_feature(endpoint_path: str, tag: str) -> str:
     return stripped.split("/", 1)[0].lower()
 
 
-def generate_vertical_slices(project_dir: Path, data_dir: Path) -> dict[str, Any]:
-    """Generate cross-stack 6-layer vertical slices and write JSON + JS artifacts."""
-    project_dir = Path(project_dir).resolve()
-    data_dir = Path(data_dir).resolve()
-    data_dir.mkdir(parents=True, exist_ok=True)
+@dataclass
+class _EndpointIndexes:
+    """Lookup tables over api-catalog endpoints used by ``_match_endpoint``."""
 
-    # 1. Load api-catalog.json
-    api_endpoints: list[dict[str, Any]] = []
-    api_file = data_dir / "api-catalog.json"
-    if api_file.exists():
-        try:
-            api_data = json.loads(api_file.read_text(encoding="utf-8"))
-            api_endpoints = api_data.get("endpoints", []) or []
-        except (OSError, json.JSONDecodeError):
-            api_endpoints = []
+    exact: dict[tuple[str, str], dict[str, Any]] = field(default_factory=dict)
+    stripped: dict[tuple[str, str], dict[str, Any]] = field(default_factory=dict)
+    path_only: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    stripped_path_only: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
 
-    exact_index: dict[tuple[str, str], dict[str, Any]] = {}
-    stripped_index: dict[tuple[str, str], dict[str, Any]] = {}
-    path_only_index: dict[str, list[dict[str, Any]]] = {}
-    stripped_path_only_index: dict[str, list[dict[str, Any]]] = {}
 
+def _build_endpoint_indexes(api_endpoints: list[dict[str, Any]]) -> _EndpointIndexes:
+    idx = _EndpointIndexes()
     for ep in api_endpoints:
         if not isinstance(ep, dict) or not ep.get("path"):
             continue
         method = str(ep.get("method", "GET")).upper()
         norm = normalize_api_path(str(ep["path"]))
         stripped = strip_api_prefix(norm)
-        exact_index.setdefault((method, norm), ep)
-        stripped_index.setdefault((method, stripped), ep)
-        path_only_index.setdefault(norm, []).append(ep)
-        stripped_path_only_index.setdefault(stripped, []).append(ep)
+        idx.exact.setdefault((method, norm), ep)
+        idx.stripped.setdefault((method, stripped), ep)
+        idx.path_only.setdefault(norm, []).append(ep)
+        idx.stripped_path_only.setdefault(stripped, []).append(ep)
+    return idx
 
-    # 2. Load call-graph.json
-    call_graph_chains: dict[str, dict[str, Any]] = {}
+
+def _load_api_endpoints(data_dir: Path) -> list[dict[str, Any]]:
+    api_file = data_dir / "api-catalog.json"
+    if not api_file.exists():
+        return []
+    try:
+        api_data = json.loads(api_file.read_text(encoding="utf-8"))
+        endpoints: list[dict[str, Any]] = api_data.get("endpoints", []) or []
+    except (OSError, json.JSONDecodeError) as exc:
+        logger.debug("ignore unreadable %s: %s", api_file, exc)
+        return []
+    return endpoints
+
+
+def _load_call_graph_chains(data_dir: Path) -> dict[str, dict[str, Any]]:
+    chains: dict[str, dict[str, Any]] = {}
     cg_file = data_dir / "call-graph.json"
     if cg_file.exists():
         try:
             cg_data = json.loads(cg_file.read_text(encoding="utf-8"))
             for ch in cg_data.get("chains", []) or []:
                 if isinstance(ch, dict) and ch.get("entry_id"):
-                    call_graph_chains[str(ch["entry_id"])] = ch
-        except (OSError, json.JSONDecodeError):
-            pass
+                    chains[str(ch["entry_id"])] = ch
+        except (OSError, json.JSONDecodeError) as exc:
+            logger.debug("ignore unreadable %s: %s", cg_file, exc)
+    return chains
 
-    # 3. Load db-schema.json
+
+def _load_db_tables(data_dir: Path) -> tuple[dict[str, set[str]], set[str]]:
+    """Return (tables touched per source file, all known table names) from db-schema.json."""
     db_tables_by_file: dict[str, set[str]] = {}
     known_tables: set[str] = set()
     db_file = data_dir / "db-schema.json"
-    if db_file.exists():
-        try:
-            db_data = json.loads(db_file.read_text(encoding="utf-8"))
-            tables = db_data.get("tables", [])
-            if isinstance(tables, dict):
-                tables_iter = list(tables.values())
-            elif isinstance(tables, list):
-                tables_iter = tables
-            else:
-                tables_iter = []
-            for tbl in tables_iter:
-                if not isinstance(tbl, dict) or not tbl.get("name"):
-                    continue
-                tname = str(tbl["name"]).lower()
-                known_tables.add(tname)
-                for rw_key in ("readers", "writers"):
-                    for ref in tbl.get(rw_key, []) or []:
-                        ref_str = str(ref.get("file", "") if isinstance(ref, dict) else ref)
-                        if ref_str:
-                            db_tables_by_file.setdefault(ref_str.split(":", 1)[0], set()).add(tname)
-        except (OSError, json.JSONDecodeError):
-            pass
+    if not db_file.exists():
+        return db_tables_by_file, known_tables
+    try:
+        db_data = json.loads(db_file.read_text(encoding="utf-8"))
+        tables = db_data.get("tables", [])
+        if isinstance(tables, dict):
+            tables_iter = list(tables.values())
+        elif isinstance(tables, list):
+            tables_iter = tables
+        else:
+            tables_iter = []
+        for tbl in tables_iter:
+            if not isinstance(tbl, dict) or not tbl.get("name"):
+                continue
+            tname = str(tbl["name"]).lower()
+            known_tables.add(tname)
+            for rw_key in ("readers", "writers"):
+                for ref in tbl.get(rw_key, []) or []:
+                    ref_str = str(ref.get("file", "") if isinstance(ref, dict) else ref)
+                    if ref_str:
+                        db_tables_by_file.setdefault(ref_str.split(":", 1)[0], set()).add(tname)
+    except (OSError, json.JSONDecodeError) as exc:
+        logger.debug("ignore unreadable %s: %s", db_file, exc)
+    return db_tables_by_file, known_tables
 
-    # 4. Scan frontend files
-    fe_files = _walk_files(project_dir, FE_EXTENSIONS)
-    stores_by_file: dict[str, dict[str, Any]] = {}
-    stores_by_symbol: dict[str, str] = {}
-    stores_by_stem: dict[str, str] = {}
-    all_fe_calls: list[dict[str, Any]] = []
-    file_imports: dict[str, list[tuple[str, str]]] = {}
-    component_files: set[str] = set()
 
-    for fpath in fe_files:
+@dataclass
+class _FrontendScan:
+    """Frontend facts: stores, API calls, imports and component files."""
+
+    stores_by_file: dict[str, dict[str, Any]] = field(default_factory=dict)
+    stores_by_symbol: dict[str, str] = field(default_factory=dict)
+    stores_by_stem: dict[str, str] = field(default_factory=dict)
+    all_fe_calls: list[dict[str, Any]] = field(default_factory=list)
+    file_imports: dict[str, list[tuple[str, str]]] = field(default_factory=dict)
+    component_files: set[str] = field(default_factory=set)
+
+
+def _scan_frontend(project_dir: Path) -> _FrontendScan:
+    fe = _FrontendScan()
+    for fpath in _walk_files(project_dir, FE_EXTENSIONS):
         rel = fpath.relative_to(project_dir).as_posix()
         try:
             content = fpath.read_text(encoding="utf-8", errors="replace")
@@ -547,40 +569,127 @@ def generate_vertical_slices(project_dir: Path, data_dir: Path) -> dict[str, Any
             continue
 
         if fpath.suffix.lower() in COMPONENT_EXTENSIONS:
-            component_files.add(rel)
+            fe.component_files.add(rel)
 
         calls = _extract_fe_calls(content, rel)
-        all_fe_calls.extend(calls)
-
-        file_imports[rel] = [(im.group("spec"), im.group("mod")) for im in _IMPORT_RE.finditer(content)]
+        fe.all_fe_calls.extend(calls)
+        fe.file_imports[rel] = [(im.group("spec"), im.group("mod")) for im in _IMPORT_RE.finditer(content)]
 
         if fpath.suffix.lower() in {".ts", ".js"}:
             sinfo = _extract_store_info(content, rel, calls)
             if sinfo:
-                stores_by_file[rel] = sinfo
-                stores_by_symbol[sinfo["name"]] = rel
-                stores_by_stem[fpath.stem] = rel
+                fe.stores_by_file[rel] = sinfo
+                fe.stores_by_symbol[sinfo["name"]] = rel
+                fe.stores_by_stem[fpath.stem] = rel
+    return fe
 
-    # 5. Map components -> stores & API client files
+
+def _map_consumers(fe: _FrontendScan) -> dict[str, set[str]]:
+    """Map components -> stores & API client files (fills store ``consumers``)."""
     consumers_by_file: dict[str, set[str]] = {}
-    for fe_file, imps in file_imports.items():
+    for fe_file, imps in fe.file_imports.items():
         for spec, mod in imps:
             stem = Path(mod).stem
-            target_store_file = stores_by_stem.get(stem)
+            target_store_file = fe.stores_by_stem.get(stem)
             if not target_store_file:
-                for sym, sfile in stores_by_symbol.items():
+                for sym, sfile in fe.stores_by_symbol.items():
                     if sym in spec:
                         target_store_file = sfile
                         break
             if target_store_file and target_store_file != fe_file:
-                if fe_file in component_files:
-                    stores_by_file[target_store_file]["consumers"].append(fe_file)
+                if fe_file in fe.component_files:
+                    fe.stores_by_file[target_store_file]["consumers"].append(fe_file)
                 consumers_by_file.setdefault(target_store_file, set()).add(fe_file)
             elif stem:
                 consumers_by_file.setdefault(stem, set()).add(fe_file)
 
-    for sinfo in stores_by_file.values():
+    for sinfo in fe.stores_by_file.values():
         sinfo["consumers"] = sorted(set(sinfo["consumers"]))
+    return consumers_by_file
+
+
+def _new_slice(
+    ep_method: str,
+    ep_path: str,
+    conf: float,
+    matched_ep: dict[str, Any],
+    downstream: dict[str, Any],
+) -> dict[str, Any]:
+    return {
+        "id": f"{ep_method} {ep_path}",
+        "feature": _infer_feature(ep_path, str(matched_ep.get("tag", ""))),
+        "method": ep_method,
+        "endpoint": ep_path,
+        "confidence": conf,
+        "layers": {
+            "components": [],
+            "stores": [],
+            "api_clients": [],
+            "backend_route": {
+                "file": str(matched_ep.get("file", "")),
+                "handler": str(matched_ep.get("handler", "")),
+                "line": int(matched_ep.get("line", 0) or 0),
+                "auth": str(matched_ep.get("auth", "Unknown")),
+            },
+            "services_and_tasks": {
+                "services": downstream["services"],
+                "celery_tasks": downstream["celery_tasks"],
+            },
+            "storage": {
+                "redis_keys": downstream["redis_keys"],
+                "db_tables": downstream["db_tables"],
+            },
+        },
+    }
+
+
+def _add_store_layer(sl: dict[str, Any], sinfo: dict[str, Any], store_file: str) -> None:
+    """Attach a store (and its consuming components) to a slice."""
+    store_label = f"{sinfo['name']} ({store_file})"
+    if store_label not in sl["layers"]["stores"]:
+        sl["layers"]["stores"].append(store_label)
+    for comp in sinfo["consumers"]:
+        if comp not in sl["layers"]["components"]:
+            sl["layers"]["components"].append(comp)
+
+
+def _link_call_to_layers(
+    sl: dict[str, Any], call: dict[str, Any], fe: _FrontendScan, consumers_by_file: dict[str, set[str]]
+) -> None:
+    """Attach the API client reference plus the store/component layers behind one frontend call."""
+    fe_file = call["file"]
+    client_ref = f"{fe_file}:{call['line']}"
+    if client_ref not in sl["layers"]["api_clients"]:
+        sl["layers"]["api_clients"].append(client_ref)
+
+    if fe_file in fe.stores_by_file:
+        _add_store_layer(sl, fe.stores_by_file[fe_file], fe_file)
+    elif fe_file in fe.component_files:
+        if fe_file not in sl["layers"]["components"]:
+            sl["layers"]["components"].append(fe_file)
+    else:
+        stem = Path(fe_file).stem
+        for consumer in sorted(consumers_by_file.get(stem, set())):
+            if consumer in fe.stores_by_file:
+                _add_store_layer(sl, fe.stores_by_file[consumer], consumer)
+            elif consumer in fe.component_files and consumer not in sl["layers"]["components"]:
+                sl["layers"]["components"].append(consumer)
+
+
+def generate_vertical_slices(project_dir: Path, data_dir: Path) -> dict[str, Any]:
+    """Generate cross-stack 6-layer vertical slices and write JSON + JS artifacts."""
+    project_dir = Path(project_dir).resolve()
+    data_dir = Path(data_dir).resolve()
+    data_dir.mkdir(parents=True, exist_ok=True)
+
+    idx = _build_endpoint_indexes(_load_api_endpoints(data_dir))
+    call_graph_chains = _load_call_graph_chains(data_dir)
+    db_tables_by_file, known_tables = _load_db_tables(data_dir)
+
+    fe = _scan_frontend(project_dir)
+    consumers_by_file = _map_consumers(fe)
+    stores_by_file = fe.stores_by_file
+    component_files = fe.component_files
 
     # 6. Match frontend calls to backend endpoints -> cross_stack_edges & 6-layer slices
     cross_stack_edges: list[dict[str, Any]] = []
@@ -591,14 +700,8 @@ def generate_vertical_slices(project_dir: Path, data_dir: Path) -> dict[str, Any
     exact_matches = 0
     param_matches = 0
 
-    for call in all_fe_calls:
-        matched_ep, conf = _match_endpoint(
-            call,
-            exact_index,
-            stripped_index,
-            path_only_index,
-            stripped_path_only_index,
-        )
+    for call in fe.all_fe_calls:
+        matched_ep, conf = _match_endpoint(call, idx.exact, idx.stripped, idx.path_only, idx.stripped_path_only)
         if matched_ep is None:
             unmatched_calls.append(
                 {
@@ -614,7 +717,6 @@ def generate_vertical_slices(project_dir: Path, data_dir: Path) -> dict[str, Any
         ep_path = str(matched_ep.get("path", ""))
         ep_file = str(matched_ep.get("file", ""))
         ep_handler = str(matched_ep.get("handler", ""))
-        ep_line = int(matched_ep.get("line", 0) or 0)
 
         edge_key = (call["file"], ep_file, ep_method, ep_path)
         if edge_key not in seen_edges:
@@ -648,66 +750,12 @@ def generate_vertical_slices(project_dir: Path, data_dir: Path) -> dict[str, Any
                 known_tables=known_tables,
                 backend_cache=backend_cache,
             )
-            feature = _infer_feature(ep_path, str(matched_ep.get("tag", "")))
-            slices_by_key[slice_key] = {
-                "id": f"{ep_method} {ep_path}",
-                "feature": feature,
-                "method": ep_method,
-                "endpoint": ep_path,
-                "confidence": conf,
-                "layers": {
-                    "components": [],
-                    "stores": [],
-                    "api_clients": [],
-                    "backend_route": {
-                        "file": ep_file,
-                        "handler": ep_handler,
-                        "line": ep_line,
-                        "auth": str(matched_ep.get("auth", "Unknown")),
-                    },
-                    "services_and_tasks": {
-                        "services": downstream["services"],
-                        "celery_tasks": downstream["celery_tasks"],
-                    },
-                    "storage": {
-                        "redis_keys": downstream["redis_keys"],
-                        "db_tables": downstream["db_tables"],
-                    },
-                },
-            }
+            slices_by_key[slice_key] = _new_slice(ep_method, ep_path, conf, matched_ep, downstream)
 
         sl = slices_by_key[slice_key]
         if conf > sl["confidence"]:
             sl["confidence"] = conf
-        fe_file = call["file"]
-        client_ref = f"{fe_file}:{call['line']}"
-        if client_ref not in sl["layers"]["api_clients"]:
-            sl["layers"]["api_clients"].append(client_ref)
-
-        if fe_file in stores_by_file:
-            sinfo = stores_by_file[fe_file]
-            store_label = f"{sinfo['name']} ({fe_file})"
-            if store_label not in sl["layers"]["stores"]:
-                sl["layers"]["stores"].append(store_label)
-            for comp in sinfo["consumers"]:
-                if comp not in sl["layers"]["components"]:
-                    sl["layers"]["components"].append(comp)
-        elif fe_file in component_files:
-            if fe_file not in sl["layers"]["components"]:
-                sl["layers"]["components"].append(fe_file)
-        else:
-            stem = Path(fe_file).stem
-            for consumer in sorted(consumers_by_file.get(stem, set())):
-                if consumer in stores_by_file:
-                    sinfo = stores_by_file[consumer]
-                    store_label = f"{sinfo['name']} ({consumer})"
-                    if store_label not in sl["layers"]["stores"]:
-                        sl["layers"]["stores"].append(store_label)
-                    for comp in sinfo["consumers"]:
-                        if comp not in sl["layers"]["components"]:
-                            sl["layers"]["components"].append(comp)
-                elif consumer in component_files and consumer not in sl["layers"]["components"]:
-                    sl["layers"]["components"].append(consumer)
+        _link_call_to_layers(sl, call, fe, consumers_by_file)
 
     slices = sorted(
         slices_by_key.values(),
