@@ -325,7 +325,7 @@ def test_non_string_and_unusual_ids_roundtrip(session):
 
 
 def test_unicode_payloads(session):
-    resp = session.tool("portal_search", {"query": "日本語 \U0001F680 ‮"})
+    resp = session.tool("portal_search", {"query": "日本語 \U0001F680 \U0000202e"})
     json.loads(_tool_text(resp))
 
 
