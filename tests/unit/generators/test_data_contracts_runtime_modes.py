@@ -9,7 +9,7 @@ from knowledge_portal.generators.data_contracts import generate_data_contracts
 from knowledge_portal.generators.runtime_modes import generate_runtime_modes
 from knowledge_portal.mcp_budget import estimate_tokens
 from knowledge_portal.mcp_server import PortalMcpEngine, handle_jsonrpc_request
-from unit._helpers import REPO_ROOT
+from unit._helpers import REPO_ROOT, read_view_source
 
 
 def _seed_sample_repo(root: Path) -> Path:
@@ -228,7 +228,7 @@ def test_mcp_portal_contract_all_kinds_and_resources(tmp_path: Path) -> None:
 def test_data_contracts_view_is_zero_cdn() -> None:
     view_path = REPO_ROOT / "template" / "views" / "data-contracts.html"
     assert view_path.is_file()
-    html = view_path.read_text(encoding="utf-8")
+    html = read_view_source(view_path)
     assert "http://" not in html and "https://" not in html
     assert "data-contracts.json" in html
     assert "runtime-modes.json" in html
