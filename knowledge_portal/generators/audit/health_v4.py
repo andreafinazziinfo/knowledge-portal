@@ -107,6 +107,7 @@ def _load_schema_tables(data_dir: Path | None) -> list[str]:
 
 
 def _note_probes(acc: _Accumulators, rel: str, src: str) -> None:
+    """Remember whether a health/readiness probe exists and in which files."""
     for rx, attr in ((_PROBE_HEALTH_RE, "has_health_probe"), (_PROBE_READY_RE, "has_ready_probe")):
         if rx.search(src):
             setattr(acc, attr, True)
@@ -145,6 +146,7 @@ def _scan_line(acc: _Accumulators, s: str, rel: str, lineno: int, ext: str, is_c
 
 
 def _scan_lines(acc: _Accumulators, src: str, rel: str, ext: str, is_cli: bool) -> None:
+    """Run the per-line checks over every non-comment line of a source file."""
     for lineno, line in enumerate(src.splitlines(), 1):
         s = line.strip()
         if not s or s.startswith(("#", "//", "*")) or "nosec" in s:
@@ -177,6 +179,7 @@ def _scan_ast_or_js(acc: _Accumulators, rel: str, src: str, ext: str, is_test: b
 
 
 def _analyze_file(acc: _Accumulators, fpath: Path, rel: str, ext: str, size_bytes: int) -> None:
+    """Run every health-v4 check on one file and accumulate the results."""
     is_test = _is_test_rel(rel)
     is_cli = any(h in rel.lower() for h in _CLI_PATH_HINTS)
     if ext != ".sql":

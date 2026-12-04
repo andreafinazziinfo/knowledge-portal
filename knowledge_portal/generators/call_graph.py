@@ -214,6 +214,7 @@ _JS_VUE_TAG_RE = re.compile(r"<([A-Z][A-Za-z0-9]+|[a-z]+-[a-z0-9-]+)[\s/>]")
 
 
 def _is_test_or_ignored_py(rel: str) -> bool:
+    """True for ignored dirs, frozen paths and Python test files."""
     parts = [p.lower() for p in rel.replace("\\", "/").split("/")]
     if any(p in _IGNORE_DIRS or p.startswith(".") for p in parts[:-1]) or "frozen" in parts:
         return True
@@ -222,11 +223,13 @@ def _is_test_or_ignored_py(rel: str) -> bool:
 
 
 def _is_ignored_dir_only(rel: str) -> bool:
+    """True when a directory of the path is ignored, hidden or ``frozen``."""
     parts = [p.lower() for p in rel.replace("\\", "/").split("/")]
     return any(p in _IGNORE_DIRS or p.startswith(".") for p in parts[:-1]) or "frozen" in parts
 
 
 def _format_sig(node: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
+    """One-line ``def`` signature of a function (at most six arguments, return type truncated)."""
     args = [a.arg for a in node.args.args[:6]]
     if len(node.args.args) > 6:
         args.append("...")
@@ -242,6 +245,7 @@ def _format_sig(node: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
 
 
 def _extract_route_decorator(node: ast.FunctionDef | ast.AsyncFunctionDef) -> str | None:
+    """``"METHOD /path"`` for a route decorator on the function, or None."""
     for dec in node.decorator_list:
         if isinstance(dec, ast.Call) and isinstance(dec.func, ast.Attribute):
             attr = dec.func.attr.lower()
@@ -257,6 +261,7 @@ def _extract_route_decorator(node: ast.FunctionDef | ast.AsyncFunctionDef) -> st
 
 
 def _has_framework_decorator(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef) -> bool:
+    """True when a decorator marks the node as framework-registered (routes, tasks, fixtures, ...)."""
     for dec in node.decorator_list:
         name = ""
         if isinstance(dec, ast.Name):
@@ -274,6 +279,7 @@ def _has_framework_decorator(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.
 
 
 def _extract_dunder_all(tree: ast.Module) -> set[str]:
+    """Names listed in a module-level ``__all__``."""
     exported: set[str] = set()
     for node in tree.body:
         if isinstance(node, ast.Assign):
@@ -290,6 +296,7 @@ def _extract_dunder_all(tree: ast.Module) -> set[str]:
 
 
 def _module_candidates(rel: str) -> list[str]:
+    """Dotted module names a file path can be imported as."""
     no_ext = rel[:-3] if rel.endswith(".py") else rel
     parts = [p for p in no_ext.split("/") if p]
     if parts and parts[-1] == "__init__":
@@ -323,6 +330,7 @@ def _extract_imports(tree: ast.Module, rel: str) -> dict[str, tuple[str, str]]:
 
 
 def _kebab_to_pascal(name: str) -> str:
+    """Convert ``kebab-case`` to ``PascalCase``."""
     return "".join(p.capitalize() for p in name.split("-") if p)
 
 
@@ -490,6 +498,8 @@ def _scan_js_ts_vue_dead_code(
 
 @dataclass
 class _CallGraphIndex:
+    """Symbol tables and raw call data collected while scanning Python files."""
+
     symbols: dict[str, dict[str, Any]] = field(default_factory=dict)
     by_name: dict[str, list[str]] = field(default_factory=lambda: defaultdict(list))
     raw_calls: dict[str, list[tuple[str, str]]] = field(default_factory=dict)  # sid -> [(obj_or_empty, callee_name)]
@@ -516,6 +526,7 @@ def _collect_references(idx: _CallGraphIndex, tree: ast.AST, rel: str) -> None:
 
 
 def _call_target(sub: ast.Call) -> tuple[str, str]:
+    """Return (receiver_name, callee_name) of a call (empty strings when not a simple name)."""
     cname = ""
     obj_name = ""
     if isinstance(sub.func, ast.Name):
@@ -530,6 +541,7 @@ def _call_target(sub: ast.Call) -> tuple[str, str]:
 def _analyze_function_body(
     fn: ast.FunctionDef | ast.AsyncFunctionDef,
 ) -> tuple[list[tuple[str, str]], set[str], set[str]]:
+    """Callee names, DB tables and raised exception names found in a function body."""
     callees_raw: list[tuple[str, str]] = []
     tables: set[str] = set()
     raises: set[str] = set()
@@ -560,6 +572,7 @@ def _register_fn(
     cls_is_framework: bool,
     max_symbols: int,
 ) -> None:
+    """Register one function or method in the symbol index."""
     if len(idx.symbols) >= max_symbols:
         return
     qname = f"{cls_name}.{fn.name}" if cls_name else fn.name
@@ -588,6 +601,7 @@ def _register_fn(
 
 
 def _register_file_symbols(idx: _CallGraphIndex, rel: str, tree: ast.Module, max_symbols: int) -> None:
+    """Register all top-level functions and class methods of a module."""
     for top in tree.body:
         if isinstance(top, (ast.FunctionDef, ast.AsyncFunctionDef)):
             _register_fn(idx, rel, top, None, False, max_symbols)
@@ -605,6 +619,7 @@ def _register_file_symbols(idx: _CallGraphIndex, rel: str, tree: ast.Module, max
 
 
 def _parse_python_source(fpath: Path) -> ast.Module | None:
+    """Parse a Python file, or None when it is too large."""
     try:
         if fpath.stat().st_size > 400_000:
             return None
@@ -615,6 +630,7 @@ def _parse_python_source(fpath: Path) -> ast.Module | None:
 
 
 def _scan_python_files(project_dir: Path, idx: _CallGraphIndex, max_files: int, max_symbols: int) -> None:
+    """Walk the project and index every Python file."""
     for root, dirs, files in os.walk(project_dir):
         dirs[:] = [d for d in dirs if d not in _IGNORE_DIRS and not d.startswith(".")]
         for fname in sorted(files):
@@ -642,6 +658,7 @@ def _scan_python_files(project_dir: Path, idx: _CallGraphIndex, max_files: int, 
 
 
 def _first_in_file(idx: _CallGraphIndex, cands: list[str], imp_rel: str | None) -> str | None:
+    """First candidate symbol defined in the given file (None without a file)."""
     if not imp_rel:
         return None
     return next((c for c in cands if idx.symbols[c]["file"] == imp_rel), None)
@@ -711,6 +728,7 @@ def _build_edges(idx: _CallGraphIndex, max_edges: int) -> list[dict[str, str]]:
 
 
 def _is_exempt_from_dead_code(idx: _CallGraphIndex, name: str, rel: str, meta: dict[str, Any]) -> bool:
+    """True when a symbol is exempt from dead-code reporting (entry points, tests, dunders, framework hooks, ``__all__``)."""
     return bool(
         name in _ENTRY_NAMES
         or name.startswith("test_")
@@ -756,6 +774,7 @@ def _find_dead_python_symbols(idx: _CallGraphIndex) -> list[dict[str, Any]]:
 
 
 def _build_chain(symbols: dict[str, dict[str, Any]], entry: dict[str, Any]) -> dict[str, Any]:
+    """Breadth-first call chain from a route entry point."""
     steps: list[dict[str, Any]] = []
     visited: set[str] = {entry["id"]}
     frontier = [(entry["id"], 0)]

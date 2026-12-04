@@ -93,6 +93,7 @@ _BUILTIN_ENV_ALLOWLIST = frozenset(
 
 
 def _is_ignored(rel: str) -> bool:
+    """True for ignored dirs, frozen paths and test files."""
     parts = [p.lower() for p in rel.replace("\\", "/").split("/")]
     return any(p in _IGNORE_DIRS or p.startswith(".") for p in parts[:-1]) or "frozen" in parts
 
@@ -176,6 +177,7 @@ def _prefix_from_config_class(item: ast.ClassDef, env_prefix: str) -> str:
 
 
 def _settings_env_prefix(node: ast.ClassDef) -> str:
+    """Env prefix of a pydantic settings class (``env_prefix`` in its config)."""
     env_prefix = ""
     for item in node.body:
         if isinstance(item, ast.Assign):
@@ -186,6 +188,7 @@ def _settings_env_prefix(node: ast.ClassDef) -> str:
 
 
 def _field_alias(item: ast.AnnAssign) -> str | None:
+    """Alias of a settings field (``alias=``/``validation_alias=``), if any."""
     if isinstance(item.value, ast.Call):
         for kw in item.value.keywords:
             if (
@@ -247,6 +250,8 @@ def _extract_py_env_vars(src: str) -> tuple[list[tuple[str, int, str | None]], l
 
 @dataclass
 class _ConfigScan:
+    """Env-var usage collected from code, example files and compose files."""
+
     code_refs: dict[str, list[dict[str, Any]]] = field(default_factory=lambda: defaultdict(list))
     example_vars: dict[str, list[str]] = field(default_factory=lambda: defaultdict(list))
     compose_vars: dict[str, list[str]] = field(default_factory=lambda: defaultdict(list))
@@ -255,6 +260,7 @@ class _ConfigScan:
 
 
 def _scan_example_file(scan: _ConfigScan, fpath: Path, rel: str) -> None:
+    """Collect variable names from a ``.env.example``-style file."""
     try:
         for line in fpath.read_text(encoding="utf-8", errors="ignore").splitlines():
             s = line.strip()
@@ -268,6 +274,7 @@ def _scan_example_file(scan: _ConfigScan, fpath: Path, rel: str) -> None:
 
 
 def _scan_compose_file(scan: _ConfigScan, fpath: Path, rel: str) -> None:
+    """Collect environment variables from a docker-compose file."""
     try:
         for line in fpath.read_text(encoding="utf-8", errors="ignore").splitlines():
             m = _COMPOSE_ENV_RE.match(line)
@@ -278,6 +285,7 @@ def _scan_compose_file(scan: _ConfigScan, fpath: Path, rel: str) -> None:
 
 
 def _is_scannable_source(fname: str, rel: str, ext: str) -> bool:
+    """True for scannable source files (Python, JS/TS, Vue; not minified, test or declaration files)."""
     if ext not in (".py", ".ts", ".tsx", ".js", ".jsx", ".vue"):
         return False
     if fname.endswith((".min.js", ".bundle.js", ".d.ts")):
@@ -286,6 +294,7 @@ def _is_scannable_source(fname: str, rel: str, ext: str) -> bool:
 
 
 def _scan_source_file(scan: _ConfigScan, fpath: Path, rel: str, ext: str) -> None:
+    """Collect env-var reads and SDK feature flags from one source file."""
     try:
         if fpath.stat().st_size > 400_000:
             return
@@ -309,6 +318,7 @@ def _scan_source_file(scan: _ConfigScan, fpath: Path, rel: str, ext: str) -> Non
 
 
 def _scan_config_files(project_dir: Path, max_files: int) -> _ConfigScan:
+    """Walk the project and collect configuration usage."""
     scan = _ConfigScan()
     for root, dirs, files in os.walk(project_dir):
         dirs[:] = [d for d in dirs if d not in _IGNORE_DIRS and not d.startswith(".")]
@@ -334,6 +344,7 @@ def _scan_config_files(project_dir: Path, max_files: int) -> _ConfigScan:
 
 
 def _variable_status(name: str, in_code: bool, in_example: bool, in_compose: bool) -> str:
+    """Status of a variable: BUILTIN, UNDOCUMENTED, UNUSED or OK."""
     if name in _BUILTIN_ENV_ALLOWLIST and not in_example and not in_compose:
         return "BUILTIN"
     if in_code and not in_example:
@@ -344,6 +355,7 @@ def _variable_status(name: str, in_code: bool, in_example: bool, in_compose: boo
 
 
 def _classify_variables(scan: _ConfigScan) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """Build the variable matrix rows and per-status counts."""
     all_names = sorted(set(scan.code_refs.keys()) | set(scan.example_vars.keys()) | set(scan.compose_vars.keys()))
     variables: list[dict[str, Any]] = []
     counts = {"UNDOCUMENTED": 0, "UNUSED": 0, "BUILTIN": 0, "OK": 0, "flags": 0}

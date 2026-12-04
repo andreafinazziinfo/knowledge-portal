@@ -31,6 +31,7 @@ _TOOL_ALIASES = {
 
 
 def _find_sarif_files(project_dir: Path) -> list[Path]:
+    """SARIF report files in the usual locations."""
     found: list[Path] = []
     seen: set[Path] = set()
     search_dirs = (
@@ -51,6 +52,7 @@ def _find_sarif_files(project_dir: Path) -> list[Path]:
 
 
 def _norm_tool(raw_name: str, filename: str) -> str:
+    """Canonical tool name from the SARIF driver name or the file name."""
     low = (raw_name or filename).lower()
     for key, norm in _TOOL_ALIASES.items():
         if key in low:
@@ -59,6 +61,7 @@ def _norm_tool(raw_name: str, filename: str) -> str:
 
 
 def _norm_severity(level: str, props: dict[str, Any]) -> str:
+    """Map a SARIF level and security-severity score to CRITICAL/HIGH/MEDIUM/LOW."""
     sec_sev = props.get("security-severity")
     if sec_sev is not None:
         try:

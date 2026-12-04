@@ -22,6 +22,7 @@ from typing import Any
 
 
 def _load_json_safe(path: Path) -> dict[str, Any]:
+    """Load a JSON object from a file (empty dict when missing or invalid)."""
     if not path.is_file():
         return {}
     try:
@@ -32,6 +33,7 @@ def _load_json_safe(path: Path) -> dict[str, Any]:
 
 
 def _status_from_score(score: float | int, green: float = 80.0, amber: float = 60.0) -> str:
+    """Traffic-light status: green at or above ``green``, amber at or above ``amber``, otherwise red."""
     if score >= green:
         return "green"
     if score >= amber:
@@ -40,10 +42,12 @@ def _status_from_score(score: float | int, green: float = 80.0, amber: float = 6
 
 
 def _int(value: Any) -> int:
+    """Coerce a value to int (0 when not numeric)."""
     return int(value or 0)
 
 
 def _runtime_bugs_count(hv4: dict[str, Any], runtime_bugs: Any, h_sum: dict[str, Any]) -> int:
+    """Runtime-bug total taken from the available v4/v2 report sections."""
     rb_v2 = hv4.get("runtime_bugs_v2") or {}
     rel_ast = hv4.get("reliability_ast") or {}
     fe_bugs = hv4.get("frontend_runtime_bugs") or {}
@@ -56,6 +60,7 @@ def _runtime_bugs_count(hv4: dict[str, Any], runtime_bugs: Any, h_sum: dict[str,
 
 
 def _critical_findings(hv4: dict[str, Any], legacy_lists: tuple[Any, Any, Any]) -> int:
+    """Total of critical findings across the health sections."""
     rb_v2 = hv4.get("runtime_bugs_v2") or {}
     rel_ast = hv4.get("reliability_ast") or {}
     owasp_audit = hv4.get("owasp_audit") or {}
@@ -106,12 +111,14 @@ def _runtime_metrics(health: dict[str, Any], h_sum: dict[str, Any]) -> dict[str,
 
 
 def _dead_code_count(hv4: dict[str, Any], data_dir: Path) -> int:
+    """Total dead symbols from the health report or dead-code.json."""
     dc_block = hv4.get("dead_code_symbols") or _load_json_safe(data_dir / "dead-code.json")
     dc_sum = dc_block.get("summary") or {} if isinstance(dc_block, dict) else {}
     return _int(dc_sum.get("total_dead_symbols", dc_sum.get("total", 0)))
 
 
 def _cve_metrics(cve: dict[str, Any]) -> dict[str, int]:
+    """CVE counters by severity for the dashboard."""
     cve_sum = cve.get("summary") or {}
     return {
         "cve_critical": _int(cve_sum.get("critical", 0)),
@@ -135,6 +142,7 @@ def _compliance_metrics(compliance: dict[str, Any]) -> dict[str, Any]:
 
 
 def _git_metrics(git_dag: dict[str, Any]) -> dict[str, int]:
+    """Git counters (worktrees, PRs, stacked chains, workflows) for the dashboard."""
     git_sum = git_dag.get("summary") or {}
     return {
         "active_worktrees": _int(git_sum.get("total_worktrees", 0)),
@@ -147,6 +155,7 @@ def _git_metrics(git_dag: dict[str, Any]) -> dict[str, int]:
 
 
 def _adr_metrics(adr_graph: dict[str, Any]) -> dict[str, int]:
+    """ADR counters for the dashboard."""
     adr_sum = adr_graph.get("summary") or {}
     return {
         "total_adrs": _int(adr_sum.get("total_adrs", adr_graph.get("total_adrs", 0))),
@@ -156,6 +165,7 @@ def _adr_metrics(adr_graph: dict[str, Any]) -> dict[str, int]:
 
 
 def _ai_metrics(ai_reg: dict[str, Any]) -> dict[str, int]:
+    """AI counters (SDKs, models, guardrail findings) for the dashboard."""
     ai_sum = ai_reg.get("summary") or {}
     return {
         "ai_sdks": len(ai_sum.get("sdks_detected") or {}) if isinstance(ai_sum.get("sdks_detected"), dict) else 0,
@@ -184,6 +194,7 @@ def _codescene_metrics(health: dict[str, Any]) -> dict[str, Any]:
 
 
 def _graph_scale(graph: dict[str, Any]) -> dict[str, int]:
+    """Node and edge totals of the knowledge graph."""
     return {
         "total_nodes": len(graph.get("nodes") or []) if isinstance(graph.get("nodes"), list) else 0,
         "total_edges": len(graph.get("edges") or graph.get("links") or [])
@@ -218,6 +229,7 @@ def _collect_metrics(data_dir: Path) -> dict[str, Any]:
 
 
 def _build_kpis(m: dict[str, Any]) -> dict[str, Any]:
+    """Headline KPI block of the mission-control report."""
     return {
         "health_score": m["health_score"],
         "grade": m["grade"],
@@ -255,14 +267,17 @@ def _build_kpis(m: dict[str, Any]) -> dict[str, Any]:
 
 
 def _runtime_status(m: dict[str, Any]) -> str:
+    """Traffic-light status of the runtime-bug metrics."""
     return "red" if m["critical_findings"] > 0 else ("amber" if m["runtime_bugs_count"] > 5 else "green")
 
 
 def _cve_status(m: dict[str, Any]) -> str:
+    """Traffic-light status of the CVE metrics."""
     return "red" if m["cve_critical"] > 0 else ("amber" if m["cve_high"] > 0 else "green")
 
 
 def _git_status(m: dict[str, Any]) -> str:
+    """Traffic-light status of the git metrics (red on conflicts, amber on dirty or stale worktrees)."""
     if m["stale_worktrees"] > 15:
         return "red"
     return "amber" if m["dirty_worktrees"] > 0 or m["stale_worktrees"] > 5 else "green"
@@ -422,6 +437,7 @@ _ANOMALY_RULES: list[_AnomalyRule] = [
 
 
 def _hub_anomalies(hub_summary: dict[str, Any] | None) -> list[dict[str, str]]:
+    """Anomaly entries derived from the hub (multi-repo) summary."""
     if not (hub_summary and isinstance(hub_summary.get("anomalies"), list)):
         return []
     return [
@@ -439,6 +455,7 @@ def _hub_anomalies(hub_summary: dict[str, Any] | None) -> list[dict[str, str]]:
 
 
 def _build_anomalies(m: dict[str, Any], hub_summary: dict[str, Any] | None) -> list[dict[str, str]]:
+    """Anomaly list (severity, category, message) for the dashboard."""
     anomalies: list[dict[str, str]] = [
         {
             "severity": severity,
@@ -458,6 +475,7 @@ def _build_anomalies(m: dict[str, Any], hub_summary: dict[str, Any] | None) -> l
 
 
 def _build_quick_jumps(m: dict[str, Any]) -> list[dict[str, str]]:
+    """Quick-jump links to the most relevant portal views."""
     return [
         {
             "id": "git-pr-dag",

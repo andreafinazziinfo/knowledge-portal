@@ -89,11 +89,13 @@ _SYNC_IO_IN_ASYNC = frozenset({"sleep", "urlopen", "get", "post", "put", "delete
 
 
 def estimate_tokens(obj: Any) -> int:
+    """Estimate the token count of a JSON-serializable object (about 3.8 characters per token)."""
     text = obj if isinstance(obj, str) else json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
     return math.ceil(len(text) / 3.8) if text else 0
 
 
 def _is_test_or_generated(rel: str) -> bool:
+    """True for test files and generated sources that get no module card."""
     low = rel.lower()
     name = low.rsplit("/", 1)[-1]
     if name.startswith("test_") or name.endswith(
@@ -106,6 +108,7 @@ def _is_test_or_generated(rel: str) -> bool:
 
 
 def _infer_role(rel: str, lang: str, text: str, routes: list[str]) -> str:
+    """Infer a module's role (view, component, store, route, service, ...) from path, language and content."""
     low = rel.lower()
     if lang == "vue":
         return "vue_view" if ("/views/" in low or "/pages/" in low) else "vue_component"
@@ -135,6 +138,7 @@ def _infer_role(rel: str, lang: str, text: str, routes: list[str]) -> str:
 
 
 def _extract_tables(text: str) -> list[str]:
+    """SQL table names referenced by a source text."""
     found: list[str] = []
     seen: set[str] = set()
     if not any(
@@ -163,6 +167,7 @@ def _extract_tables(text: str) -> list[str]:
 
 
 def _extract_python_card(fpath: Path, rel: str) -> dict[str, Any]:
+    """Build the module card of a Python file (exports, routes, tables, risk flags)."""
     text = fpath.read_text(encoding="utf-8", errors="replace")
     lines = text.splitlines()
     loc = len(lines)
@@ -250,6 +255,7 @@ def _extract_python_card(fpath: Path, rel: str) -> dict[str, Any]:
 
 
 def _extract_js_vue_card(fpath: Path, rel: str, lang: str) -> dict[str, Any]:
+    """Build the module card of a JS/TS/Vue file."""
     text = fpath.read_text(encoding="utf-8", errors="replace")
     loc = len(text.splitlines())
     exports = list(dict.fromkeys(_JS_EXPORT_RE.findall(text)))[:6]

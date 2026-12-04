@@ -60,6 +60,7 @@ _PROMPT_VAR_RE = re.compile(r"(?:SYSTEM_PROMPT|PROMPT_TEMPLATE|_PROMPT\b|INSTRUC
 
 
 def _is_ignored(rel: str) -> bool:
+    """True for ignored dirs, frozen, test files and the registry module itself."""
     parts = [p.lower() for p in rel.replace("\\", "/").split("/")]
     if any(p in _IGNORE_DIRS or p.startswith(".") for p in parts[:-1]) or "frozen" in parts:
         return True

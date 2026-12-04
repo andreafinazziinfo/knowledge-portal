@@ -49,11 +49,13 @@ _TSC_COLON_RE = re.compile(r"^([^\s:][^:]*):(\d+):(\d+)\s*-\s*(error|warning)\s+
 
 
 def _is_ignored(rel: str) -> bool:
+    """True when the path should be ignored by telemetry parsing."""
     parts = [p.lower() for p in rel.replace("\\", "/").split("/") if p]
     return any(p in _IGNORE_PARTS for p in parts)
 
 
 def _domain_bucket(rel: str) -> str:
+    """Domain bucket (first two or three path segments) of a path."""
     parts = [p for p in rel.replace("\\", "/").lstrip("./").split("/") if p]
     if not parts:
         return "root"
@@ -65,6 +67,7 @@ def _domain_bucket(rel: str) -> str:
 
 
 def _parse_coverage_by_domain(project_dir: Path) -> dict[str, Any]:
+    """Parse coverage XML/lcov reports into per-domain and per-file coverage."""
     files_cov: dict[str, float] = {}
     sources: list[str] = []
 
@@ -157,6 +160,7 @@ def _parse_coverage_by_domain(project_dir: Path) -> dict[str, Any]:
 
 
 def _find_candidate_files(project_dir: Path, patterns: tuple[str, ...]) -> list[Path]:
+    """Report files matching the patterns in the usual report directories."""
     found: list[Path] = []
     seen: set[Path] = set()
     search_dirs = [
@@ -180,6 +184,7 @@ def _find_candidate_files(project_dir: Path, patterns: tuple[str, ...]) -> list[
 
 
 def _parse_junit_reports(project_dir: Path) -> dict[str, Any]:
+    """Parse JUnit XML reports into test counts, durations and failures."""
     cands = _find_candidate_files(project_dir, ("junit*.xml", "test-results*.xml", "pytest-junit*.xml"))
     sources: list[str] = []
     tests_total = 0
@@ -285,6 +290,7 @@ def _parse_junit_reports(project_dir: Path) -> dict[str, Any]:
 
 
 def _parse_ruff_reports(project_dir: Path) -> dict[str, Any]:
+    """Parse ruff JSON reports into counts by rule and file."""
     cands = _find_candidate_files(project_dir, ("ruff-report.json", "ruff.json"))
     sources: list[str] = []
     by_code: Counter[str] = Counter()
@@ -407,6 +413,7 @@ def _parse_mypy_text(text: str, acc: _MypyAcc) -> bool:
 
 
 def _parse_mypy_reports(project_dir: Path) -> dict[str, Any]:
+    """Parse mypy JSON or text reports into error counts by domain and code."""
     cands = _find_candidate_files(project_dir, ("mypy-report.json", "mypy.json", "mypy-report.txt", "mypy.txt"))
     sources: list[str] = []
     acc = _MypyAcc()
@@ -435,6 +442,7 @@ def _parse_mypy_reports(project_dir: Path) -> dict[str, Any]:
 
 
 def _parse_tsc_reports(project_dir: Path) -> dict[str, Any]:
+    """Parse tsc text reports into error counts by domain and code."""
     cands = _find_candidate_files(project_dir, ("tsc-report.txt", "typecheck.log", "vue-tsc.log", "vue-tsc-report.txt"))
     sources: list[str] = []
     by_code: Counter[str] = Counter()

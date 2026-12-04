@@ -129,6 +129,7 @@ class ProductionScanner:
 
     @staticmethod
     def _child_ctx(node: ast.AST, ctx: _Ctx) -> _Ctx:
+        """Traversal context for the children of a node (async function, loop, offload, close-call tracking)."""
         async_fn = ctx.async_fn
         fn_has_close = ctx.fn_has_close
         if isinstance(node, ast.AsyncFunctionDef):
@@ -374,4 +375,5 @@ class ProductionScanner:
 
 
 def _replace_with_item(ctx: _Ctx, in_with_item: bool) -> _Ctx:
+    """Copy of the context with a different ``in_with_item`` flag."""
     return _Ctx(ctx.async_fn, ctx.in_loop, ctx.loop_vars, in_with_item, ctx.in_thread_offload, ctx.fn_has_close)

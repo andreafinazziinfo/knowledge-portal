@@ -284,12 +284,15 @@ def scan_shell_scripts(project_dir: Path) -> list[dict[str, Any]]:
 
 
 def _is_ignored(rel: str) -> bool:
+    """True when any path segment is an ignored directory."""
     parts = [p.lower() for p in rel.replace("\\", "/").split("/")]
     return any(p in _IGNORE_DIRS for p in parts)
 
 
 @dataclass
 class _IacState:
+    """Mutable collection of IaC findings gathered while walking the project."""
+
     dockerfiles: list[dict[str, Any]] = field(default_factory=list)
     compose_services: list[dict[str, Any]] = field(default_factory=list)
     nginx_proxies: list[dict[str, Any]] = field(default_factory=list)
@@ -300,6 +303,7 @@ class _IacState:
 
 
 def _read_lines(fpath: Path) -> list[str] | None:
+    """File lines, or None when the file cannot be read."""
     try:
         return fpath.read_text(encoding="utf-8", errors="ignore").splitlines()
     except OSError:
@@ -307,6 +311,7 @@ def _read_lines(fpath: Path) -> list[str] | None:
 
 
 def _read_text(fpath: Path) -> str | None:
+    """File text, or None when the file cannot be read."""
     try:
         return fpath.read_text(encoding="utf-8", errors="ignore")
     except OSError:
@@ -317,6 +322,7 @@ def _read_text(fpath: Path) -> str | None:
 
 
 def _handle_dockerfile(st: _IacState, fpath: Path, rel: str, low: str) -> None:
+    """Analyze a Dockerfile (base images, ports, non-root user) and record misconfigurations."""
     lines = _read_lines(fpath)
     if lines is None:
         return
@@ -369,6 +375,8 @@ def _handle_dockerfile(st: _IacState, fpath: Path, rel: str, low: str) -> None:
 
 
 class _ComposeParser:
+    """Line-oriented parser for docker-compose files that records services and misconfigurations."""
+
     def __init__(self, st: _IacState, rel: str) -> None:
         self.st = st
         self.rel = rel
@@ -381,6 +389,7 @@ class _ComposeParser:
         self.in_vols = False
 
     def finalize(self) -> None:
+        """Flush the service being parsed into the state."""
         svc = self.cur
         if not svc:
             return
@@ -399,6 +408,7 @@ class _ComposeParser:
             )
 
     def _flag(self, severity: str, rule: str, lineno: int, detail: str, remediation: str) -> None:
+        """Record one compose misconfiguration."""
         self.st.misconfigs.append(
             {
                 "severity": severity,
@@ -411,6 +421,7 @@ class _ComposeParser:
         )
 
     def _service_property(self, s: str, lineno: int) -> None:
+        """Handle a ``key: value`` line inside a service block."""
         cur = self.cur
         if cur is None:
             return
@@ -439,6 +450,7 @@ class _ComposeParser:
             )
 
     def _list_item(self, s: str, lineno: int) -> None:
+        """Handle a ``- item`` line (ports, depends_on, volumes) inside a service block."""
         cur = self.cur
         if cur is None:
             return
@@ -457,6 +469,7 @@ class _ComposeParser:
             )
 
     def feed(self, lineno: int, ln: str) -> None:
+        """Consume one compose file line."""
         s = ln.strip()
         if not s or s.startswith("#"):
             return
@@ -482,6 +495,7 @@ class _ComposeParser:
 
 
 def _handle_compose(st: _IacState, fpath: Path, rel: str, low: str) -> None:
+    """Parse a docker-compose file into services and misconfigurations."""
     lines = _read_lines(fpath)
     if lines is None:
         return
@@ -609,6 +623,7 @@ def _gha_line_findings(wf_lines: list[str], rel: str) -> tuple[list[dict[str, An
 
 
 def _handle_workflow(st: _IacState, fpath: Path, rel: str, low: str) -> None:
+    """Check a GitHub Actions workflow for permission problems."""
     text = _read_text(fpath)
     if text is None:
         return
@@ -625,6 +640,7 @@ def _handle_workflow(st: _IacState, fpath: Path, rel: str, low: str) -> None:
 
 
 def _handle_nginx(st: _IacState, fpath: Path, rel: str, low: str) -> None:
+    """Parse an nginx configuration (proxies, security headers, misconfigurations)."""
     text = _read_text(fpath)
     if text is None:
         return
@@ -634,6 +650,7 @@ def _handle_nginx(st: _IacState, fpath: Path, rel: str, low: str) -> None:
 
 
 def _handle_terraform(st: _IacState, fpath: Path, rel: str, low: str) -> None:
+    """Collect Terraform resources and risky settings."""
     text = _read_text(fpath)
     if text is None:
         return
@@ -652,6 +669,7 @@ def _handle_terraform(st: _IacState, fpath: Path, rel: str, low: str) -> None:
 
 
 def _handle_k8s(st: _IacState, fpath: Path, rel: str, low: str) -> None:
+    """Record Kubernetes manifests (kind, name) found in a YAML file."""
     text = _read_text(fpath)
     if text is None:
         return
@@ -685,6 +703,7 @@ _FILE_RULES: list[tuple[Callable[[str, str], bool], Callable[[_IacState, Path, s
 
 
 def _walk_iac_files(project_dir: Path, st: _IacState) -> None:
+    """Walk the project and dispatch each IaC file to its handler."""
     for root, dirs, files in os.walk(project_dir):
         dirs[:] = [d for d in dirs if d not in _IGNORE_DIRS and (not d.startswith(".") or d == ".github")]
         for fname in files:
@@ -700,6 +719,7 @@ def _walk_iac_files(project_dir: Path, st: _IacState) -> None:
 
 
 def _shell_summary(shell_scripts: list[dict[str, Any]]) -> tuple[dict[str, int], list[dict[str, Any]]]:
+    """Count shell scripts per entrypoint role and select the entries to report."""
     role_counts: dict[str, int] = {}
     cmd_counts: dict[str, int] = {}
     for sc in shell_scripts:
@@ -714,6 +734,7 @@ def _shell_summary(shell_scripts: list[dict[str, Any]]) -> tuple[dict[str, int],
 
 
 def _sort_and_count_misconfigs(misconfigs: list[dict[str, Any]]) -> dict[str, int]:
+    """Sort misconfigurations by severity and return the counts per severity."""
     sev_order = {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3}
     misconfigs.sort(
         key=lambda m: (

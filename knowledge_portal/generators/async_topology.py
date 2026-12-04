@@ -90,6 +90,7 @@ _URL_PATH_EXTRACT_RE = re.compile(r"""(/api(?:/v\d+)?/[^'"`\s?)]+|/ws/[^'"`\s?)]
 
 
 def _walk_source_files(project_dir: Path, extensions: set[str], include_tests: bool = False) -> list[Path]:
+    """List source files with the given extensions, skipping ignored directories."""
     results: list[Path] = []
     skip = SKIP_DIRS - {"tests", "test"} if include_tests else SKIP_DIRS
     for root, dirs, files in os.walk(project_dir):
@@ -143,6 +144,7 @@ def _eval_str_expr(node: ast.AST | None, local_consts: dict[str, str], global_co
 
 
 def _eval_scalar(node: ast.AST | None) -> Any:
+    """Evaluate a literal AST node to a Python value (None when not a constant)."""
     if node is None:
         return None
     if isinstance(node, ast.Constant):
@@ -195,6 +197,7 @@ def _is_redis_receiver(node: ast.AST) -> bool:
 
 
 def _format_beat_schedule(node: ast.AST) -> str:
+    """Render a Celery beat schedule expression as human-readable text."""
     if isinstance(node, ast.Constant):
         if isinstance(node.value, (int, float)):
             return f"every {node.value}s"
@@ -246,6 +249,7 @@ def _parse_beat_dict(dnode: ast.Dict, line: int, rel_path: str, schedules: list[
 
 
 def _extract_beat_schedules(tree: ast.AST, rel_path: str) -> list[dict[str, Any]]:
+    """Extract Celery beat schedule entries from ``beat_schedule`` dicts."""
     schedules: list[dict[str, Any]] = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Assign) and isinstance(node.value, ast.Dict):
@@ -261,6 +265,7 @@ def _extract_beat_schedules(tree: ast.AST, rel_path: str) -> list[dict[str, Any]
 
 
 def _extract_ws_and_sse_python(tree: ast.AST, rel_path: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Extract WebSocket and SSE handlers declared in a Python module."""
     ws_streams: list[dict[str, Any]] = []
     sse_streams: list[dict[str, Any]] = []
 
@@ -340,6 +345,7 @@ def _extract_ws_and_sse_python(tree: ast.AST, rel_path: str) -> tuple[list[dict[
 
 
 def _normalize_ws_or_sse_path(raw: str) -> str:
+    """Normalize a WS/SSE URL to a path with ``{param}`` placeholders."""
     m = _URL_PATH_EXTRACT_RE.search(raw)
     path = m.group(1) if m else raw.strip(" '\"`")
     path = re.sub(r"""\$\{[^}]+\}""", "{param}", path)
@@ -439,6 +445,7 @@ def _register_celery_tasks(ex: _Extraction, tree: ast.Module, rel: str) -> list[
 
 
 def _enclosing_function(func_spans: list[tuple[int, int, str]], lineno: int) -> str:
+    """Name of the innermost function containing a line number."""
     best = "<module>"
     best_span = 10**9
     for start, end, fname in func_spans:
@@ -497,6 +504,7 @@ def _record_pubsub(
 
 
 def _redis_ttl_and_lock(node: ast.Call, attr: str, key_pat: str) -> tuple[Any, bool]:
+    """TTL (seconds) and lock flag for a Redis call."""
     ttl: Any = None
     is_lock = attr in _REDIS_LOCK_METHODS or "lock" in key_pat.lower()
     if attr in ("setex", "expire") and len(node.args) >= 2:
@@ -554,6 +562,7 @@ def _scan_calls(
     func_spans: list[tuple[int, int, str]],
     consts: tuple[dict[str, str], dict[str, str]],
 ) -> None:
+    """Record Redis keys and pub/sub channels used by the calls of one module."""
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
             continue
@@ -611,6 +620,7 @@ def _scan_frontend_consumers(project_dir: Path) -> tuple[list[dict[str, Any]], l
 
 
 def _attach_stream_consumers(streams: list[dict[str, Any]], consumers: list[dict[str, Any]]) -> None:
+    """Link frontend WS/SSE consumers to the matching server streams."""
     for st in streams:
         norm = _normalize_ws_or_sse_path(st["path"])
         seg = norm.strip("/").split("/")[-1] if norm else ""
@@ -628,6 +638,7 @@ class _GraphBuilder:
         self._seen: set[str] = set()
 
     def add_node(self, nid: str, label: str, kind: str, meta: dict[str, Any] | None = None) -> None:
+        """Add a node to the graph (ignored when its id was already added)."""
         if nid not in self._seen:
             self._seen.add(nid)
             self.nodes.append({"id": nid, "label": label, "kind": kind, "meta": meta or {}})
@@ -647,6 +658,7 @@ def _build_topology_graph(
     redis_keys_list: list[dict[str, Any]],
     pubsub_list: list[dict[str, Any]],
 ) -> _GraphBuilder:
+    """Build the topology graph of tasks, queues, Redis keys, channels and streams."""
     g = _GraphBuilder()
     for task in ex.celery_tasks:
         tid = f"task:{task['name']}"

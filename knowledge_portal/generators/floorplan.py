@@ -29,6 +29,7 @@ def _safe_color(value: Any) -> str:
 
 
 def _dicts(items: Any) -> list[dict[str, Any]]:
+    """Keep only the dict items of a list (empty list for anything else)."""
     if not isinstance(items, list):
         return []
     return [x for x in items if isinstance(x, dict)]

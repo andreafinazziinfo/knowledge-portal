@@ -53,6 +53,7 @@ _SQL_MIGRATION_TABLE_RE = re.compile(
 
 
 def _iter_source_files(project_dir: Path, extensions: set[str]) -> list[Path]:
+    """Source files with the given extensions, skipping ignored directories."""
     out: list[Path] = []
     for root, dirs, files in os.walk(project_dir):
         dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not d.startswith("."))
@@ -66,6 +67,7 @@ def _iter_source_files(project_dir: Path, extensions: set[str]) -> list[Path]:
 
 
 def _is_test_path(rel_path: str) -> bool:
+    """True when the path looks like a test file."""
     low = rel_path.lower()
     parts = low.split("/")
     name = parts[-1]
@@ -80,11 +82,13 @@ def _is_test_path(rel_path: str) -> bool:
 
 
 def _is_migration_path(rel_path: str) -> bool:
+    """True when the path looks like a database migration."""
     low = rel_path.lower()
     return "migrations/" in low or "alembic/" in low or low.endswith(".sql")
 
 
 def _safe_unparse(node: ast.AST | None) -> str:
+    """``ast.unparse`` of a node, or ``"Any"`` when missing or not renderable."""
     if node is None:
         return "Any"
     try:
@@ -95,6 +99,7 @@ def _safe_unparse(node: ast.AST | None) -> str:
 
 
 def _extract_base_names(cls: ast.ClassDef) -> list[str]:
+    """Base class names (simple or dotted) of a class definition."""
     names: list[str] = []
     for base in cls.bases:
         if isinstance(base, ast.Name):
@@ -107,6 +112,7 @@ def _extract_base_names(cls: ast.ClassDef) -> list[str]:
 
 
 def _extract_brace_block(text: str, open_brace_idx: int) -> str:
+    """Text of the brace-delimited block starting at ``open_brace_idx`` (nested braces balanced)."""
     depth = 0
     end_idx = open_brace_idx
     n = len(text)

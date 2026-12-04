@@ -57,15 +57,18 @@ _INPUT_TAG_RE = re.compile(r"<input\b([^>]*)/?>", re.IGNORECASE | re.DOTALL)
 
 
 def _is_test_file(rel: str) -> bool:
+    """True for test files (test directories, ``.spec.``/``.test.`` names)."""
     low = f"/{rel.lower()}"
     return any(h in low for h in ("/tests/", "/test/", "/__tests__/", ".spec.", ".test."))
 
 
 def _line_of_offset(text: str, offset: int) -> int:
+    """1-based line number of a character offset."""
     return text.count("\n", 0, max(0, offset)) + 1
 
 
 def _scan_bundle_stats(project_dir: Path) -> dict[str, Any]:
+    """Read bundler ``stats.json`` files and summarize bundle size and the largest chunks."""
     dist_cands = [
         project_dir / "frontend" / "dist",
         project_dir / "dist",
@@ -205,6 +208,7 @@ def _god_store_finding(src: str, rel: str, fname: str) -> dict[str, Any] | None:
 
 
 def _a11y_finding(rule: str, severity: str, rel: str, line: int, detail: str, remediation: str) -> dict[str, Any]:
+    """Build one accessibility finding."""
     return {
         "rule": rule,
         "severity": severity,

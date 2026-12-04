@@ -141,6 +141,7 @@ def strip_api_prefix(norm_path: str) -> str:
 
 
 def _should_skip_file(rel: str) -> bool:
+    """True for files that never get indexed (tests, declarations, minified bundles)."""
     low = rel.lower()
     if any(
         low.endswith(suf)
@@ -162,6 +163,7 @@ def _should_skip_file(rel: str) -> bool:
 
 
 def _walk_files(project_dir: Path, extensions: set[str]) -> list[Path]:
+    """Frontend/backend files with the given extensions, skipping ignored directories."""
     results: list[Path] = []
     for root, dirs, files in os.walk(project_dir):
         dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not d.startswith(".")]
@@ -456,6 +458,7 @@ def _match_endpoint(
 
 
 def _infer_feature(endpoint_path: str, tag: str) -> str:
+    """Feature name of an endpoint (from its tag, else the first path segment)."""
     if tag and tag.lower() not in ("default", "api", "general"):
         return tag.lower().replace(" ", "-")
     stripped = strip_api_prefix(endpoint_path).strip("/")
@@ -475,6 +478,7 @@ class _EndpointIndexes:
 
 
 def _build_endpoint_indexes(api_endpoints: list[dict[str, Any]]) -> _EndpointIndexes:
+    """Index API endpoints by method and normalized path for matching."""
     idx = _EndpointIndexes()
     for ep in api_endpoints:
         if not isinstance(ep, dict) or not ep.get("path"):
@@ -490,6 +494,7 @@ def _build_endpoint_indexes(api_endpoints: list[dict[str, Any]]) -> _EndpointInd
 
 
 def _load_api_endpoints(data_dir: Path) -> list[dict[str, Any]]:
+    """Endpoints from api-catalog.json (empty when missing or invalid)."""
     api_file = data_dir / "api-catalog.json"
     if not api_file.exists():
         return []
@@ -503,6 +508,7 @@ def _load_api_endpoints(data_dir: Path) -> list[dict[str, Any]]:
 
 
 def _load_call_graph_chains(data_dir: Path) -> dict[str, dict[str, Any]]:
+    """Call chains by entry id from call-graph.json (empty when missing or invalid)."""
     chains: dict[str, dict[str, Any]] = {}
     cg_file = data_dir / "call-graph.json"
     if cg_file.exists():
@@ -560,6 +566,7 @@ class _FrontendScan:
 
 
 def _scan_frontend(project_dir: Path) -> _FrontendScan:
+    """Scan frontend files for API calls, stores, imports and components."""
     fe = _FrontendScan()
     for fpath in _walk_files(project_dir, FE_EXTENSIONS):
         rel = fpath.relative_to(project_dir).as_posix()
@@ -615,6 +622,7 @@ def _new_slice(
     matched_ep: dict[str, Any],
     downstream: dict[str, Any],
 ) -> dict[str, Any]:
+    """Create the slice record of one endpoint (backend route, services, storage)."""
     return {
         "id": f"{ep_method} {ep_path}",
         "feature": _infer_feature(ep_path, str(matched_ep.get("tag", ""))),

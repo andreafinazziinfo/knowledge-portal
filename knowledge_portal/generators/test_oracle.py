@@ -110,6 +110,7 @@ _PY_PATCH_FUNCS = frozenset({"patch", "setattr", "patch_object"})
 
 
 def _is_test_file(rel: str) -> tuple[bool, str]:
+    """Classify a path as a test file; returns (is_test, language)."""
     low = rel.lower()
     name = low.rsplit("/", 1)[-1]
     if name.endswith(".py"):
@@ -205,6 +206,7 @@ def _load_junit_timings(data_dir: Path) -> dict[str, int]:
 
 
 def _resolve_py_module(mod_name: str, mod_to_file: dict[str, str]) -> str | None:
+    """Longest dotted prefix of a module name that maps to a project file."""
     if not mod_name:
         return None
     parts = mod_name.split(".")
@@ -227,6 +229,7 @@ class _PyTestFacts:
 
 
 def _collect_import_from(node: ast.ImportFrom, mod_to_file: dict[str, str], facts: _PyTestFacts) -> None:
+    """Record the project modules imported by ``from ... import ...``."""
     mod = node.module or ""
     resolved = _resolve_py_module(mod, mod_to_file)
     if resolved:
@@ -242,6 +245,7 @@ def _collect_import_from(node: ast.ImportFrom, mod_to_file: dict[str, str], fact
 
 
 def _collect_test_function(node: ast.FunctionDef | ast.AsyncFunctionDef, facts: _PyTestFacts) -> None:
+    """Record a test function (fixture arguments, markers) and count it."""
     if node.name.startswith("test_"):
         facts.test_count += 1
         for arg in node.args.args:
@@ -255,6 +259,7 @@ def _collect_test_function(node: ast.FunctionDef | ast.AsyncFunctionDef, facts: 
 
 
 def _collect_patch_call(node: ast.Call, mod_to_file: dict[str, str], facts: _PyTestFacts) -> None:
+    """Record ``patch(...)``-style string targets as symbol references."""
     fn_name = ""
     if isinstance(node.func, ast.Name):
         fn_name = node.func.id
@@ -272,6 +277,7 @@ def _collect_patch_call(node: ast.Call, mod_to_file: dict[str, str], facts: _PyT
 
 
 def _collect_py_test_facts(tree: ast.AST, mod_to_file: dict[str, str], facts: _PyTestFacts) -> None:
+    """Walk a test module's AST and collect imports, patches, fixtures and markers."""
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
@@ -321,6 +327,7 @@ def _analyze_python_test(
     mod_to_file: dict[str, str],
     route_map: dict[str, str],
 ) -> dict[str, Any]:
+    """Analyze one pytest module: imports, patched symbols, fixtures, markers and runtime tier."""
     text = fpath.read_text(encoding="utf-8", errors="replace")
     facts = _PyTestFacts()
 
@@ -359,6 +366,7 @@ def _analyze_js_test(
     rel: str,
     stem_to_file: dict[str, str],
 ) -> dict[str, Any]:
+    """Analyze one JS/TS test file: imported modules, symbols and runtime tier."""
     text = fpath.read_text(encoding="utf-8", errors="replace")
     imports: list[tuple[str, str]] = []
     parent = rel.rsplit("/", 1)[0] if "/" in rel else ""

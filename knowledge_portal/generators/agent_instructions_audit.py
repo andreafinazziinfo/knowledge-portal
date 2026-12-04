@@ -72,10 +72,12 @@ _CONTRADICTION_PAIRS: list[tuple[str, re.Pattern[str], re.Pattern[str], str]] = 
 
 
 def _est_tokens(text: str) -> int:
+    """Rough token estimate (about 4 characters per token)."""
     return math.ceil(len(text) / 3.8) if text else 0
 
 
 def _collect_instruction_files(project_dir: Path) -> list[Path]:
+    """Locate agent instruction files (AGENTS.md, CLAUDE.md, rules directories, ...)."""
     found: list[Path] = []
     seen: set[Path] = set()
     for rel in _SINGLE_FILES:
@@ -100,6 +102,7 @@ def _collect_instruction_files(project_dir: Path) -> list[Path]:
 
 
 def _extract_dead_paths(project_dir: Path, text: str) -> list[str]:
+    """Backtick-quoted repo paths in an instruction file that do not exist on disk."""
     dead: list[str] = []
     seen: set[str] = set()
     for m in _PATH_BACKTICK_RE.finditer(text):

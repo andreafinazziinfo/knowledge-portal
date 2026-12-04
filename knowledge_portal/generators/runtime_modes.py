@@ -143,6 +143,7 @@ _SERVICE_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 
 
 def _sanitize_default(name: str, raw_default: str) -> str:
+    """Make an env default safe to publish (empty, redacted for secrets and URIs, truncated otherwise)."""
     val = (raw_default or "").strip()
     if not val:
         return ""
@@ -154,6 +155,7 @@ def _sanitize_default(name: str, raw_default: str) -> str:
 
 
 def _is_safe_env_template(filename: str) -> bool:
+    """True for committed env templates (``.env.example``, ``.env.sample``, ``.env.template``)."""
     low = filename.lower()
     return low in (".env.example", ".env.sample", ".env.template") or low.endswith(
         (".env.example", ".env.sample", ".env.template")
@@ -161,6 +163,7 @@ def _is_safe_env_template(filename: str) -> bool:
 
 
 def _is_forbidden_env_file(filename: str) -> bool:
+    """True for real env files (``.env``, ``.env.*``) that must never be read."""
     low = filename.lower()
     if _is_safe_env_template(low):
         return False
@@ -198,6 +201,7 @@ def _scan_env_templates(project_dir: Path) -> dict[str, dict[str, str]]:
 
 
 def _new_env_entry(name: str, default: str) -> dict[str, Any]:
+    """Empty record for a newly discovered environment variable."""
     return {
         "name": name,
         "default": default,

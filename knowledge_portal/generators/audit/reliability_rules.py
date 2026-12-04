@@ -85,6 +85,7 @@ _UNCLOSED_RESOURCE_RECVS = frozenset({"sqlite3", "psycopg2", "httpx", "tempfile"
 
 
 def _shannon_entropy(s: str) -> float:
+    """Shannon entropy (bits per character) of a string."""
     if not s:
         return 0.0
     counts = Counter(s)
@@ -108,6 +109,7 @@ def _call_name_parts(call: ast.Call) -> tuple[str, str]:
 
 
 def _is_dynamic_sql_arg(arg: ast.AST) -> bool:
+    """True when an SQL argument is built dynamically (f-string, ``+``/``%`` or ``.format``)."""
     if isinstance(arg, ast.JoinedStr):
         return True
     if isinstance(arg, ast.BinOp) and isinstance(arg.op, (ast.Add, ast.Mod)):

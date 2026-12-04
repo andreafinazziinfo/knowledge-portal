@@ -25,6 +25,7 @@ _STRONG_COPYLEFT = ("gpl", "agpl", "sspl")
 
 
 def _classify_license(lic: str) -> str:
+    """Class of a license string: Permissive, Copyleft, Weak-Copyleft, Other or Unknown."""
     low = (lic or "").strip().lower()
     if not low or low in ("unknown", "none"):
         return "Unknown"
@@ -38,6 +39,7 @@ def _classify_license(lic: str) -> str:
 
 
 def _detect_project_license(root: Path) -> str:
+    """Detect the project license from LICENSE files or package manifests."""
     for cand in ("LICENSE", "LICENSE.md", "LICENSE.txt"):
         p = root / cand
         if p.is_file():
@@ -72,6 +74,7 @@ def _detect_project_license(root: Path) -> str:
 
 
 def _resolve_node_license(root: Path, pkg_name: str) -> str:
+    """License of an installed node package (from its package.json), or ``Unknown``."""
     for base in (root / "node_modules", root / "frontend" / "node_modules"):
         p = base / pkg_name / "package.json"
         if p.is_file():
@@ -88,6 +91,7 @@ def _resolve_node_license(root: Path, pkg_name: str) -> str:
 
 
 def _build_cyclonedx_sbom(project_name: str, project_license: str, deps: list[dict[str, Any]]) -> dict[str, Any]:
+    """Build a CycloneDX 1.5 SBOM from the dependency list."""
     components: list[dict[str, Any]] = []
     for d in deps:
         eco = "pypi" if "python" in str(d.get("ecosystem", "")).lower() else "npm"
@@ -122,6 +126,7 @@ def _build_cyclonedx_sbom(project_name: str, project_license: str, deps: list[di
 
 
 def _parse_req_line(line: str) -> dict[str, str] | None:
+    """Parse a requirements line into name and version spec (None for options and URLs)."""
     clean = line.split("#", 1)[0].strip()
     if not clean or clean.startswith(("-", "--", "git+", "http://", "https://")):
         return None
@@ -134,6 +139,7 @@ def _parse_req_line(line: str) -> dict[str, str] | None:
 
 
 def _scan_python_deps(root: Path) -> list[dict[str, Any]]:
+    """Collect Python dependencies from requirements files and pyproject.toml."""
     deps: list[dict[str, Any]] = []
     seen: set[tuple[str, str]] = set()
     req_files = sorted(
@@ -203,6 +209,7 @@ def _scan_python_deps(root: Path) -> list[dict[str, Any]]:
 
 
 def _scan_node_deps(root: Path) -> list[dict[str, Any]]:
+    """Collect Node dependencies from package.json files."""
     deps: list[dict[str, Any]] = []
     pkg_files = sorted(
         p
@@ -265,6 +272,7 @@ def _parse_compose_services(lines: list[str], rel: str) -> list[dict[str, Any]]:
 
 
 def _scan_docker_services(root: Path) -> list[dict[str, Any]]:
+    """Collect docker-compose services with their images."""
     services: list[dict[str, Any]] = []
     seen: set[tuple[str, str]] = set()
     compose_files = sorted(
@@ -287,6 +295,7 @@ def _scan_docker_services(root: Path) -> list[dict[str, Any]]:
 
 
 def _scan_tools_and_ci(root: Path) -> list[dict[str, Any]]:
+    """Detect CI workflows and developer tooling from config files."""
     tools: list[dict[str, Any]] = []
     seen: set[str] = set()
 
@@ -332,6 +341,7 @@ def _scan_tools_and_ci(root: Path) -> list[dict[str, Any]]:
 
 
 def _scan_repositories(root: Path) -> list[dict[str, Any]]:
+    """List git remotes and submodules of the project."""
     repos: list[dict[str, Any]] = []
     if (root / ".git").exists():
         try:
@@ -484,6 +494,7 @@ def _android_entry(
     exported_components: list[str],
     findings: list[dict[str, str]],
 ) -> dict[str, Any]:
+    """Build one Android manifest entry in the report shape."""
     return {
         "platform": "android",
         "manifest_path": rel,

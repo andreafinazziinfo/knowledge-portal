@@ -15,6 +15,7 @@ logger = get_logger(__name__)
 
 
 def _load_json_safe(path: Path) -> Any:
+    """Load a JSON file, or None when missing or invalid."""
     if not path.exists() or not path.is_file():
         return None
     try:

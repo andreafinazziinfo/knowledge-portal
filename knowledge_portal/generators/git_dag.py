@@ -47,6 +47,7 @@ def _run_cmd(cmd: list[str], cwd: Path, timeout: float = 5.0) -> tuple[int, str,
 
 
 def _detect_default_branch(git_bin: str, project_dir: Path) -> str:
+    """Detect the default branch (``origin/HEAD``, then ``main``/``master``)."""
     rc, out, _ = _run_cmd([git_bin, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"], project_dir)
     if rc == 0 and out.strip():
         ref = out.strip()
@@ -62,6 +63,7 @@ def _detect_default_branch(git_bin: str, project_dir: Path) -> str:
 
 
 def _parse_worktrees_porcelain(raw: str) -> list[dict[str, Any]]:
+    """Parse ``git worktree list --porcelain`` output into worktree dicts."""
     entries: list[dict[str, Any]] = []
     cur: dict[str, Any] = {}
     for line in raw.splitlines():
@@ -94,6 +96,7 @@ def _parse_worktrees_porcelain(raw: str) -> list[dict[str, Any]]:
 
 
 def _inspect_worktrees(git_bin: str, project_dir: Path, max_inspect: int = 120) -> list[dict[str, Any]]:
+    """Inspect worktrees (branch, head, dirty state); at most ``max_inspect`` entries."""
     rc, out, _ = _run_cmd([git_bin, "worktree", "list", "--porcelain"], project_dir, timeout=6.0)
     if rc != 0 or not out.strip():
         return []
@@ -177,6 +180,7 @@ def _inspect_worktrees(git_bin: str, project_dir: Path, max_inspect: int = 120) 
 
 
 def _inspect_branches(git_bin: str, project_dir: Path, default_branch: str) -> list[dict[str, Any]]:
+    """Inspect local branches relative to the default branch."""
     fmt = "%(refname:short)|%(objectname:short)|%(committerdate:unix)|%(upstream:short)|%(HEAD)"
     rc, out, _ = _run_cmd([git_bin, "for-each-ref", f"--format={fmt}", "refs/heads"], project_dir, timeout=5.0)
     if rc != 0 or not out.strip():
@@ -220,6 +224,7 @@ def _inspect_branches(git_bin: str, project_dir: Path, default_branch: str) -> l
 
 
 def _normalize_ci_status(rollup: Any) -> str:
+    """Reduce a GitHub status-check rollup to ``green``/``red``/``pending``/``unknown``."""
     if not isinstance(rollup, list) or not rollup:
         return "unknown"
     conclusions: list[str] = []
@@ -311,6 +316,7 @@ def _fetch_open_prs_rest_api(project_dir: Path, timeout: float = 5.0) -> tuple[b
 
 
 def _fetch_open_prs(project_dir: Path, include_gh: bool = True) -> tuple[bool, list[dict[str, Any]]]:
+    """Fetch open pull requests through the ``gh`` CLI; returns (available, prs)."""
     if not include_gh:
         return False, []
     gh_bin = shutil.which("gh")
@@ -501,6 +507,7 @@ def build_stacked_dag(
 
 
 def _scan_workflows(project_dir: Path) -> list[dict[str, Any]]:
+    """List GitHub Actions workflows (name, file, triggers)."""
     wf_dir = project_dir / ".github" / "workflows"
     if not wf_dir.is_dir():
         return []

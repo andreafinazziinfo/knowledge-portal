@@ -21,6 +21,7 @@ _LOG_FUNCS = ("exception", "error", "warning", "warn")
 
 
 def _runtime_finding(severity: str, rule: str, rel: str, line: int, detail: str, remediation: str) -> dict[str, Any]:
+    """Build one runtime-bug finding in the shared v2 finding shape."""
     return {
         "language": "python",
         "severity": severity,
@@ -33,12 +34,14 @@ def _runtime_finding(severity: str, rule: str, rel: str, line: int, detail: str,
 
 
 def _is_mutable_default(d: ast.AST) -> bool:
+    """True for mutable default values (list/dict/set literals or constructor calls)."""
     if isinstance(d, (ast.List, ast.Dict, ast.Set)):
         return True
     return bool(isinstance(d, ast.Call) and isinstance(d.func, ast.Name) and d.func.id in ("list", "dict", "set"))
 
 
 def _extract_target_names(target: ast.AST) -> set[str]:
+    """Names bound by an assignment/for target (tuples and lists are unpacked)."""
     names: set[str] = set()
     if isinstance(target, ast.Name):
         names.add(target.id)
@@ -49,6 +52,7 @@ def _extract_target_names(target: ast.AST) -> set[str]:
 
 
 def _has_close_call(fn_node: ast.AST) -> bool:
+    """True when the function body calls ``.close()`` on anything."""
     return any(
         isinstance(sub, ast.Call) and isinstance(sub.func, ast.Attribute) and sub.func.attr == "close"
         for sub in ast.walk(fn_node)
@@ -56,6 +60,7 @@ def _has_close_call(fn_node: ast.AST) -> bool:
 
 
 def _is_resource_open_call(call: ast.Call) -> str | None:
+    """Name the resource-opening call (open, sqlite3.connect, httpx.Client, NamedTemporaryFile) or None."""
     recv, fname = _call_name_parts(call)
     if recv == "" and fname == "open":
         return "open()"
@@ -69,6 +74,7 @@ def _is_resource_open_call(call: ast.Call) -> str | None:
 
 
 def _all_defaults(fn: _FuncNode) -> list[ast.expr]:
+    """All positional and keyword-only default expressions of a function."""
     return list(fn.args.defaults) + [d for d in fn.args.kw_defaults if d is not None]
 
 

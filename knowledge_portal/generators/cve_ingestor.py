@@ -43,11 +43,13 @@ _REPORT_CANDIDATES: list[tuple[str, str]] = [
 
 
 def _norm_sev(raw: Any) -> str:
+    """Normalize a vulnerability severity label (unknown values become MEDIUM)."""
     s = str(raw or "MEDIUM").strip().upper()
     return _SEVERITY_NORM.get(s, "MEDIUM")
 
 
 def _parse_pip_audit(data: Any, source_rel: str) -> list[dict[str, Any]]:
+    """Parse pip-audit JSON into vulnerability records."""
     vulns: list[dict[str, Any]] = []
     deps = data.get("dependencies") if isinstance(data, dict) else (data if isinstance(data, list) else [])
     for dep in deps or []:
@@ -82,6 +84,7 @@ def _parse_pip_audit(data: Any, source_rel: str) -> list[dict[str, Any]]:
 
 
 def _parse_npm_audit(data: Any, source_rel: str) -> list[dict[str, Any]]:
+    """Parse npm audit JSON into vulnerability records."""
     vulns: list[dict[str, Any]] = []
     if not isinstance(data, dict):
         return vulns
@@ -137,6 +140,7 @@ def _parse_npm_audit(data: Any, source_rel: str) -> list[dict[str, Any]]:
 
 
 def _parse_osv_scanner(data: Any, source_rel: str) -> list[dict[str, Any]]:
+    """Parse osv-scanner JSON into vulnerability records."""
     vulns: list[dict[str, Any]] = []
     if not isinstance(data, dict):
         return vulns
@@ -176,6 +180,7 @@ def _parse_osv_scanner(data: Any, source_rel: str) -> list[dict[str, Any]]:
 
 
 def _parse_trivy(data: Any, source_rel: str) -> list[dict[str, Any]]:
+    """Parse Trivy JSON into vulnerability records."""
     vulns: list[dict[str, Any]] = []
     if not isinstance(data, dict):
         return vulns

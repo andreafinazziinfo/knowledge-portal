@@ -25,10 +25,12 @@ _DENY = frozenset({"frozen", ".git", "node_modules", "__pycache__", ".venv", "ve
 
 
 def _is_denied(rel: str) -> bool:
+    """True when any path segment is on the deny list."""
     return any(seg in _DENY for seg in rel.replace("\\", "/").lower().split("/"))
 
 
 def _domain_of(rel: str) -> str:
+    """Domain (top-level area) of a path."""
     parts = [p for p in rel.replace("\\", "/").split("/") if p]
     if len(parts) >= 3 and parts[0] in ("backend", "frontend", "src", "packages"):
         return f"{parts[0]}/{parts[1]}/{parts[2]}" if parts[1] in ("app", "src") else f"{parts[0]}/{parts[1]}"
