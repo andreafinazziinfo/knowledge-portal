@@ -10,11 +10,10 @@ module that owns it, so the behaviour of the former single-module server is pres
 
 from __future__ import annotations
 
-import sys
-import types
 from collections.abc import Callable, Iterator
 from typing import Any
 
+from knowledge_portal.core.facade import install_forwarding
 from knowledge_portal.core.gitsafe import safe_git_ref  # noqa: F401
 from knowledge_portal.core.paths import portal_dir_for, resolve_paths, resolve_ui_dir  # noqa: F401
 from knowledge_portal.core.ratelimit import TokenBucketLimiter, limiter_from_env, retry_after_header  # noqa: F401
@@ -154,15 +153,4 @@ def iter_routes() -> Iterator[tuple[str, str, Callable[..., Any]]]:
         yield "POST", path, post_fn
 
 
-class _FacadeModule(types.ModuleType):
-    """Module type that forwards attribute assignment to the implementation modules owning the name."""
-
-    def __setattr__(self, name: str, value: Any) -> None:
-        """Set ``name`` here and on every implementation module that defines it."""
-        super().__setattr__(name, value)
-        for mod in _IMPLEMENTATION_MODULES:
-            if name in vars(mod):
-                setattr(mod, name, value)
-
-
-sys.modules[__name__].__class__ = _FacadeModule
+install_forwarding(__name__, _IMPLEMENTATION_MODULES)

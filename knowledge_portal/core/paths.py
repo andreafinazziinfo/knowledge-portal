@@ -18,7 +18,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Mapping
+from collections.abc import Mapping
 
 ENV_DATA_DIR = "PORTAL_DATA_DIR"
 PORTAL_DIRNAME = ".portal"

@@ -20,7 +20,8 @@ import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
+from collections.abc import Iterable
 
 _DEFAULT_IGNORE_DIRS: frozenset[str] = frozenset(
     {
@@ -309,7 +310,7 @@ class FileHashCache:
                     matched = True
             if not matched:
                 continue
-            h.update(f"{rel}|{size}|{mtime_ns}|{digest}\n".encode("utf-8"))
+            h.update(f"{rel}|{size}|{mtime_ns}|{digest}\n".encode())
         return h.hexdigest()
 
     def is_dirty(
