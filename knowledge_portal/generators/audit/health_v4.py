@@ -9,6 +9,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from knowledge_portal.core.log import get_logger
 from knowledge_portal.generators.audit._common import (
     _IGNORE_DIRS,
     _domain_bucket,
@@ -17,8 +18,6 @@ from knowledge_portal.generators.audit._common import (
     _is_test_rel,
 )
 from knowledge_portal.generators.audit.clones import analyze_semantic_clones
-from knowledge_portal.generators.audit.js_antipatterns import _scan_js_vue_antipatterns
-from knowledge_portal.generators.audit.project_hygiene import _check_llms_txt_drift, _check_pyproject_and_lockfiles
 from knowledge_portal.generators.audit.health_v4_sections import (
     _SEV_ORDER,
     _Accumulators,
@@ -33,8 +32,9 @@ from knowledge_portal.generators.audit.health_v4_sections import (
     _severity_summary,
     _test_ratio_by_domain,
 )
+from knowledge_portal.generators.audit.js_antipatterns import _scan_js_vue_antipatterns
+from knowledge_portal.generators.audit.project_hygiene import _check_llms_txt_drift, _check_pyproject_and_lockfiles
 from knowledge_portal.generators.audit.reliability import _scan_python_ast_v4
-from knowledge_portal.core.log import get_logger
 
 logger = get_logger(__name__)
 

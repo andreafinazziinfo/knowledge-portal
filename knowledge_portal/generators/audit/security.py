@@ -7,13 +7,12 @@ import json
 import os
 import re
 import warnings
-from collections import Counter
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 
-from knowledge_portal.generators.audit._common import _IGNORE_DIRS, _is_generated_asset, _is_ignored_path
 from knowledge_portal.core.log import get_logger
+from knowledge_portal.generators.audit._common import _IGNORE_DIRS, _is_generated_asset, _is_ignored_path
 
 logger = get_logger(__name__)
 

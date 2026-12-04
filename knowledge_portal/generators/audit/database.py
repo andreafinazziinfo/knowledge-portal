@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import Any
+
 from knowledge_portal.core.log import get_logger
 
 logger = get_logger(__name__)

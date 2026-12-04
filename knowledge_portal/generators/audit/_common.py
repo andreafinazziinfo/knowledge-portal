@@ -5,7 +5,6 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-
 _IGNORE_DIRS = frozenset(
     {
         ".git",
