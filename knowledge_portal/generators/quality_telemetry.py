@@ -647,9 +647,13 @@ def _parse_deptry(project_dir: Path) -> dict[str, Any]:
         for item in raw:
             if not isinstance(item, dict):
                 continue
-            err = item.get("error") or {}
-            code = str(err.get("code") if isinstance(err, dict) else item.get("code") or "DEP")
-            msg = str(err.get("message") if isinstance(err, dict) else item.get("message") or "")[:180]
+            err = item.get("error")
+            if isinstance(err, dict):  # nested format: {"error": {"code": ..., "message": ...}, "location": ...}
+                code = str(err.get("code"))
+                msg = str(err.get("message"))[:180]
+            else:  # flat format: {"code": ..., "message": ..., "file": ...}
+                code = str(item.get("code") or "DEP")
+                msg = str(item.get("message") or "")[:180]
             mod = str(item.get("module") or "")
             loc = item.get("location") or {}
             fp = str(loc.get("file") if isinstance(loc, dict) else item.get("file") or "").replace("\\", "/")

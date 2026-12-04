@@ -230,6 +230,39 @@ def _scan_node_deps(root: Path) -> list[dict[str, Any]]:
     return deps
 
 
+def _parse_compose_services(lines: list[str], rel: str) -> list[dict[str, Any]]:
+    """Extract ``{name, image, source}`` for every service of one docker-compose file."""
+    found: list[dict[str, Any]] = []
+    in_services = False
+    current_svc: str | None = None
+    svc_image = ""
+
+    def flush() -> None:
+        if current_svc:
+            found.append({"name": current_svc, "image": svc_image or "custom-build", "source": rel})
+
+    for raw in lines:
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(raw) - len(raw.lstrip(" "))
+        if indent == 0 and stripped == "services:":
+            in_services = True
+        elif indent == 0 and stripped.endswith(":"):
+            # A new top-level key (volumes:, networks:, ...) closes the services block: keep its last service.
+            flush()
+            in_services = False
+            current_svc = None
+        elif in_services and indent == 2 and stripped.endswith(":"):
+            flush()
+            current_svc = stripped[:-1]
+            svc_image = ""
+        elif in_services and current_svc and indent >= 4 and stripped.startswith("image:"):
+            svc_image = stripped.split(":", 1)[1].strip().strip("\"'")
+    flush()
+    return found
+
+
 def _scan_docker_services(root: Path) -> list[dict[str, Any]]:
     services: list[dict[str, Any]] = []
     seen: set[tuple[str, str]] = set()
@@ -244,44 +277,11 @@ def _scan_docker_services(root: Path) -> list[dict[str, Any]]:
             lines = cf.read_text(encoding="utf-8", errors="ignore").splitlines()
         except OSError:
             continue
-        in_services = False
-        current_svc: str | None = None
-        svc_image = ""
-        for raw in lines:
-            if not raw.strip() or raw.strip().startswith("#"):
-                continue
-            indent = len(raw) - len(raw.lstrip(" "))
-            stripped = raw.strip()
-            if indent == 0 and stripped == "services:":
-                in_services = True
-                continue
-            if indent == 0 and stripped.endswith(":") and stripped != "services:":
-                in_services = False
-                current_svc = None
-                continue
-            if in_services and indent == 2 and stripped.endswith(":"):
-                if current_svc and (current_svc, rel) not in seen:
-                    seen.add((current_svc, rel))
-                    services.append(
-                        {
-                            "name": current_svc,
-                            "image": svc_image or "custom-build",
-                            "source": rel,
-                        }
-                    )
-                current_svc = stripped[:-1]
-                svc_image = ""
-            elif in_services and current_svc and indent >= 4 and stripped.startswith("image:"):
-                svc_image = stripped.split(":", 1)[1].strip().strip("\"'")
-        if current_svc and (current_svc, rel) not in seen:
-            seen.add((current_svc, rel))
-            services.append(
-                {
-                    "name": current_svc,
-                    "image": svc_image or "custom-build",
-                    "source": rel,
-                }
-            )
+        for svc in _parse_compose_services(lines, rel):
+            key = (svc["name"], rel)
+            if key not in seen:
+                seen.add(key)
+                services.append(svc)
     return services
 
 
