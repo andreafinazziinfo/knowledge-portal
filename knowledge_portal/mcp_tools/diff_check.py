@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-import subprocess
+import contextlib
 from typing import Any
 
 from knowledge_portal.core.gitsafe import safe_git_paths, safe_git_ref
 from knowledge_portal.mcp_tools.budget_core import _truncate_to_token_cap
 from knowledge_portal.mcp_tools.diff_guard import ai_slop_and_cheat_guard
+from knowledge_portal.mcp_tools.gitrun import run_git
 from knowledge_portal.mcp_tools.queries import query_test_oracle
 
 
@@ -28,19 +29,9 @@ def check_diff(
     target_files = [str(f).replace("\\", "/").lstrip("./") for f in (files or []) if str(f).strip()]
 
     if not target_files:
-        try:
-            proc = subprocess.run(
-                ["git", "diff", "--name-only", "--end-of-options", base],
-                cwd=str(engine.project_dir),
-                capture_output=True,
-                text=True,
-                timeout=5,
-                check=False,
-            )
-            if proc.returncode == 0:
-                target_files = [ln.strip().replace("\\", "/") for ln in proc.stdout.splitlines() if ln.strip()]
-        except Exception:
-            target_files = []
+        proc = run_git(engine.project_dir, ["diff", "--name-only", "--end-of-options", base], timeout=5)
+        if proc is not None and proc.returncode == 0:
+            target_files = [ln.strip().replace("\\", "/") for ln in proc.stdout.splitlines() if ln.strip()]
 
     violations: list[dict[str, str]] = []
     blast_d1_total = 0
@@ -87,10 +78,8 @@ def check_diff(
     for f in target_files[:15]:
         p = engine.project_dir / f
         if p.is_file():
-            try:
+            with contextlib.suppress(OSError):
                 loc_sum += sum(1 for _ in p.open("r", encoding="utf-8", errors="ignore"))
-            except OSError:
-                pass
     complexity_factor = min(3.5, 1.0 + (loc_sum / 500.0))
     blast_factor = min(4.0, 1.0 + blast_d1_total * 0.3)
     risk_score = min(100, round(churn_factor * complexity_factor * blast_factor * 4.5)) if target_files else 0

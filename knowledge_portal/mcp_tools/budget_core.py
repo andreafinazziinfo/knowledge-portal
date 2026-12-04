@@ -4,9 +4,14 @@ from __future__ import annotations
 
 import json
 import math
+from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
+from knowledge_portal.core.log import get_logger
 from knowledge_portal.mcp_tools.summary_views import build_summary_view as _build_summary_view
+
+logger = get_logger(__name__)
 
 
 def estimate_tokens(obj: Any) -> int:
@@ -142,6 +147,7 @@ def apply_detail_budget(
 
 
 def _filter_items(items: list[Any], path_prefix: str, limit: int, offset: int) -> tuple[list[Any], int]:
+    """Filter ``items`` by a lower-cased substring of their JSON and return one page plus the match count."""
     if path_prefix:
         filtered = [x for x in items if path_prefix in json.dumps(x, ensure_ascii=False).lower()]
     else:
@@ -157,6 +163,7 @@ def _build_compact_view(
     limit: int,
     offset: int,
 ) -> dict[str, Any]:
+    """Build the paginated ``detail='compact'`` view of ``data`` (optionally one ``section``)."""
     out: dict[str, Any] = {"tool": tool_name, "_detail": "compact"}
     if "summary" in data and isinstance(data["summary"], dict):
         out["summary"] = data["summary"]
@@ -184,13 +191,16 @@ def _build_compact_view(
     return _truncate_to_token_cap(out, cap=2500)
 
 
-def _load_or_generate(engine: Any, filename: str, generator_fn: Any) -> dict[str, Any]:
+def _load_or_generate(
+    engine: Any, filename: str, generator_fn: Callable[[Path, Path], dict[str, Any]]
+) -> dict[str, Any]:
+    """Return the cached artifact ``filename`` from the engine's data dir, or run ``generator_fn`` to build it."""
     fpath = engine.data_dir / filename
     if fpath.is_file():
         try:
             loaded = json.loads(fpath.read_text(encoding="utf-8"))
             if isinstance(loaded, dict):
                 return loaded
-        except Exception:
-            pass
+        except (OSError, ValueError):
+            logger.warning("cannot read cached artifact %s; regenerating", fpath, exc_info=True)
     return generator_fn(engine.project_dir, engine.data_dir)

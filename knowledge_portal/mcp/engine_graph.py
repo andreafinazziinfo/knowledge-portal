@@ -9,8 +9,11 @@ from pathlib import Path
 from collections.abc import Callable
 from typing import Any
 
-from knowledge_portal.server import MAX_FILE_BYTES, safe_resolve_text_file
+from knowledge_portal.core.log import get_logger
 from knowledge_portal.mcp.engine_base import EngineBase
+from knowledge_portal.server import MAX_FILE_BYTES, safe_resolve_text_file
+
+logger = get_logger(__name__)
 
 
 class GraphQueries(EngineBase):
@@ -159,8 +162,8 @@ class GraphQueries(EngineBase):
                             return {"live": True, "url": target, "telemetry": data}
                     finally:
                         conn.close()
-            except Exception:
-                pass
+            except (OSError, http.client.HTTPException, ValueError):
+                logger.debug("live telemetry unavailable at %s", target, exc_info=True)
 
         graph = self._load_json("graph.json")
         manifest = self._load_json("views-manifest.json")
@@ -175,7 +178,8 @@ class GraphQueries(EngineBase):
             },
         }
 
-    def read_doc(self, rel_path: str, max_bytes: int = 65536) -> dict[str, Any]:
+    def read_doc(self, rel_path: str, max_bytes: int = 65536, max_chars: int | None = None) -> dict[str, Any]:
+        """Read a jailed text file; ``max_chars`` (used by the Code Mode SDK) further caps the returned text."""
         target = safe_resolve_text_file(self.project_dir, rel_path)
         if not target or not target.exists() or not target.is_file():
             return {"error": f"File not found or forbidden: {rel_path}"}
@@ -184,6 +188,10 @@ class GraphQueries(EngineBase):
             raw = fh.read(max_bytes + 1)
         truncated = len(raw) > max_bytes
         text = raw[:max_bytes].decode("utf-8", errors="replace")
+        if max_chars is not None:
+            char_cap = max(1, min(int(max_chars), MAX_FILE_BYTES))
+            if len(text) > char_cap:
+                text, truncated = text[:char_cap], True
         return {"path": rel_path, "truncated": truncated, "content": text}
 
     @staticmethod

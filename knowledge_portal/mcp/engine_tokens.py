@@ -27,7 +27,7 @@ class TokenEfficientQueries(CodeModeQueries):
         f = self.data_dir / "module-cards.json"
         if f.exists():
             try:
-                return json.loads(f.read_text(encoding="utf-8"))
+                return self._read_json_object(f)
             except (OSError, json.JSONDecodeError):
                 pass
         return generate_module_cards(self.project_dir, self.data_dir)

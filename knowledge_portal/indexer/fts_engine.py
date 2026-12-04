@@ -16,6 +16,22 @@ import threading
 from pathlib import Path
 from typing import Any
 
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
+
+#: Longest query the engine considers; the rest is ignored (FTS only uses the first 8 tokens anyway and
+#: SQLite's LIKE rejects huge patterns).
+MAX_QUERY_CHARS = 1000
+
+_INSERT_SQL = (
+    "INSERT INTO fts_entities(title, subtitle, search_text, id, badge, category, tab, hash, action, path) "
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+)
+_SELECT_COLS = "SELECT id, title, subtitle, badge, category, tab, hash, action, path FROM fts_entities "
+
+Row = tuple[str, ...]
+
 
 class FtsSearchEngine:
     """Thread-safe SQLite FTS5 search index over Knowledge Portal JSON artifacts."""
@@ -29,6 +45,7 @@ class FtsSearchEngine:
         self._last_sig: tuple[float, float] = (-1.0, -1.0)
 
     def _find_omni_file(self) -> Path | None:
+        """Locate omni-search-index.json (explicit path first, then the data dir and the views dir)."""
         candidates = []
         if self.extra_omni_path:
             candidates.append(self.extra_omni_path)
@@ -44,12 +61,14 @@ class FtsSearchEngine:
         return None
 
     def _find_graph_file(self) -> Path | None:
+        """Locate graph.json next to the data dir."""
         for p in (self.data_dir / "graph.json", self.data_dir.parent / "data" / "graph.json"):
             if p.exists() and p.is_file():
                 return p
         return None
 
     def _resolve_db_path(self) -> Path | None:
+        """Pick a writable location for the SQLite file (data dir, then a temp cache), or None for in-memory."""
         if self._db_path is not None:
             return self._db_path
         preferred = self.data_dir / "omni-search.fts.sqlite"
@@ -72,6 +91,7 @@ class FtsSearchEngine:
             return None
 
     def _open_conn(self) -> sqlite3.Connection:
+        """Open a connection to the on-disk index (or the shared in-memory one)."""
         db_path = self._resolve_db_path()
         if db_path is not None:
             return sqlite3.connect(str(db_path), check_same_thread=False)
@@ -80,6 +100,7 @@ class FtsSearchEngine:
         return self._mem_conn
 
     def _ensure_index(self) -> sqlite3.Connection:
+        """Return a connection to an index that is up to date with the source JSON files."""
         omni_file = self._find_omni_file()
         graph_file = self._find_graph_file()
         omni_mt = os.path.getmtime(omni_file) if omni_file else 0.0
@@ -96,6 +117,7 @@ class FtsSearchEngine:
 
     @staticmethod
     def _table_exists(conn: sqlite3.Connection) -> bool:
+        """Return True when the FTS table has been created."""
         try:
             row = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='fts_entities'").fetchone()
             return row is not None
@@ -103,7 +125,90 @@ class FtsSearchEngine:
             return False
 
     @staticmethod
-    def _rebuild(conn: sqlite3.Connection, omni_file: Path | None, graph_file: Path | None) -> None:
+    def _omni_rows(omni_file: Path) -> tuple[list[Row], set[str]]:
+        """Read index rows (and the titles seen) from omni-search-index.json; unreadable input yields no rows."""
+        rows: list[Row] = []
+        seen_titles: set[str] = set()
+        try:
+            raw = json.loads(omni_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            logger.warning("cannot read %s; skipping omni entities", omni_file, exc_info=True)
+            return rows, seen_titles
+        items = (
+            raw.get("entities") or raw.get("items") or []
+            if isinstance(raw, dict)
+            else (raw if isinstance(raw, list) else [])
+        )
+        if not isinstance(items, list):
+            return rows, seen_titles
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            item_path = str(item.get("path") or "")
+            if any(seg.startswith(".") or seg == "frozen" for seg in item_path.replace("\\", "/").split("/") if seg):
+                continue
+            title = str(item.get("title") or item.get("name") or "").strip()
+            if not title or title == "---":
+                fallback_src = item_path or str(item.get("subtitle") or "")
+                if fallback_src:
+                    title = Path(fallback_src).stem.replace("-", " ").replace("_", " ").title()
+            rows.append(
+                (
+                    title,
+                    str(item.get("subtitle") or ""),
+                    str(item.get("search_text") or item.get("summary") or item.get("tags") or ""),
+                    str(item.get("id") or title),
+                    str(item.get("badge") or ""),
+                    str(item.get("category") or "item"),
+                    str(item.get("tab") or ""),
+                    str(item.get("hash") or ""),
+                    str(item.get("action") or ""),
+                    str(item.get("path") or ""),
+                )
+            )
+            if title:
+                seen_titles.add(title)
+        return rows, seen_titles
+
+    @staticmethod
+    def _graph_rows(graph_file: Path, seen_titles: set[str]) -> list[Row]:
+        """Read one row per graph node whose title is not already indexed; unreadable input yields no rows."""
+        rows: list[Row] = []
+        try:
+            gdata = json.loads(graph_file.read_text(encoding="utf-8"))
+            nodes = gdata.get("nodes", [])
+        except (OSError, ValueError, AttributeError):
+            logger.warning("cannot read %s; skipping graph nodes", graph_file, exc_info=True)
+            return rows
+        if not isinstance(nodes, list):
+            return rows
+        for node in nodes:
+            if not isinstance(node, dict):
+                continue
+            title = str(node.get("label") or node.get("name") or node.get("id") or "")
+            if not title or title in seen_titles:
+                continue
+            path = str(node.get("path") or "")
+            rows.append(
+                (
+                    title,
+                    path,
+                    f"{node.get('type', 'node')} {path}",
+                    str(node.get("id") or title),
+                    "\U0001f517",
+                    str(node.get("type") or "node"),
+                    "graph",
+                    "",
+                    "",
+                    path,
+                )
+            )
+            seen_titles.add(title)
+        return rows
+
+    @classmethod
+    def _rebuild(cls, conn: sqlite3.Connection, omni_file: Path | None, graph_file: Path | None) -> None:
+        """Drop and recreate the FTS table from the omni index and graph nodes."""
         conn.execute("DROP TABLE IF EXISTS fts_entities")
         conn.execute(
             "CREATE VIRTUAL TABLE fts_entities USING fts5("
@@ -111,121 +216,102 @@ class FtsSearchEngine:
             "category UNINDEXED, tab UNINDEXED, hash UNINDEXED, action UNINDEXED, path UNINDEXED"
             ")"
         )
-        rows: list[tuple[str, ...]] = []
+        rows: list[Row] = []
         seen_titles: set[str] = set()
-
         if omni_file:
-            try:
-                raw = json.loads(omni_file.read_text(encoding="utf-8"))
-                items = (
-                    raw.get("entities") or raw.get("items") or []
-                    if isinstance(raw, dict)
-                    else (raw if isinstance(raw, list) else [])
-                )
-                for item in items:
-                    if not isinstance(item, dict):
-                        continue
-                    item_path = str(item.get("path") or "")
-                    if any(
-                        seg.startswith(".") or seg == "frozen" for seg in item_path.replace("\\", "/").split("/") if seg
-                    ):
-                        continue
-                    title = str(item.get("title") or item.get("name") or "").strip()
-                    if not title or title == "---":
-                        fallback_src = item_path or str(item.get("subtitle") or "")
-                        if fallback_src:
-                            title = Path(fallback_src).stem.replace("-", " ").replace("_", " ").title()
-                    subtitle = str(item.get("subtitle") or "")
-                    stext = str(item.get("search_text") or item.get("summary") or item.get("tags") or "")
-                    rows.append(
-                        (
-                            title,
-                            subtitle,
-                            stext,
-                            str(item.get("id") or title),
-                            str(item.get("badge") or ""),
-                            str(item.get("category") or "item"),
-                            str(item.get("tab") or ""),
-                            str(item.get("hash") or ""),
-                            str(item.get("action") or ""),
-                            str(item.get("path") or ""),
-                        )
-                    )
-                    if title:
-                        seen_titles.add(title)
-            except Exception:
-                pass
-
+            rows, seen_titles = cls._omni_rows(omni_file)
         if graph_file:
-            try:
-                gdata = json.loads(graph_file.read_text(encoding="utf-8"))
-                for node in gdata.get("nodes", []):
-                    if not isinstance(node, dict):
-                        continue
-                    title = str(node.get("label") or node.get("name") or node.get("id") or "")
-                    if not title or title in seen_titles:
-                        continue
-                    path = str(node.get("path") or "")
-                    rows.append(
-                        (
-                            title,
-                            path,
-                            f"{node.get('type', 'node')} {path}",
-                            str(node.get("id") or title),
-                            "🔗",
-                            str(node.get("type") or "node"),
-                            "graph",
-                            "",
-                            "",
-                            path,
-                        )
-                    )
-                    seen_titles.add(title)
-            except Exception:
-                pass
-
+            rows.extend(cls._graph_rows(graph_file, seen_titles))
         if rows:
-            conn.executemany(
-                "INSERT INTO fts_entities(title, subtitle, search_text, id, badge, category, tab, hash, action, path) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                rows,
-            )
+            conn.executemany(_INSERT_SQL, rows)
         conn.commit()
 
     @staticmethod
     def _build_fts_query(query: str) -> str:
+        """Turn free text into an FTS5 prefix query over its first 8 alphanumeric tokens."""
         tokens = [t for t in re.findall(r"[A-Za-z0-9_]+", query) if t]
         if not tokens:
             return ""
         return " AND ".join(f'"{t}"*' for t in tokens[:8])
 
+    @classmethod
+    def _query_rows(cls, conn: sqlite3.Connection, q: str, lim: int) -> list[Any]:
+        """Run the BM25 prefix query, falling back to a LIKE scan when it finds nothing."""
+        fts_q = cls._build_fts_query(q)
+        rows: list[Any] = []
+        if fts_q:
+            try:
+                rows = conn.execute(
+                    _SELECT_COLS + "WHERE fts_entities MATCH ? ORDER BY bm25(fts_entities) LIMIT ?", (fts_q, lim)
+                ).fetchall()
+            except sqlite3.Error:
+                logger.debug("FTS query %r failed; falling back to LIKE", fts_q, exc_info=True)
+        if not rows:
+            like_q = f"%{q.lower()}%"
+            try:
+                rows = conn.execute(
+                    _SELECT_COLS + "WHERE lower(title) LIKE ? OR lower(subtitle) LIKE ? OR lower(search_text) LIKE ? "
+                    "LIMIT ?",
+                    (like_q, like_q, like_q, lim),
+                ).fetchall()
+            except sqlite3.OperationalError:
+                logger.warning("LIKE fallback rejected the query pattern", exc_info=True)
+                rows = []
+        return rows
+
+    def _expand_graph(self, results: list[dict[str, Any]], lim: int) -> None:
+        """Append 1-hop graph neighbours of the top results (in place) until ``lim`` results exist."""
+        graph_file = self._find_graph_file()
+        if graph_file is None:
+            return
+        try:
+            g = json.loads(graph_file.read_text(encoding="utf-8"))
+            edges = g.get("edges") or g.get("links") or []
+        except (OSError, ValueError, AttributeError):
+            logger.warning("cannot read %s; skipping graph expansion", graph_file, exc_info=True)
+            return
+        if not isinstance(edges, list):
+            return
+        seeds = {str(r.get("path") or r.get("id") or "").lower() for r in results[:3] if r.get("path") or r.get("id")}
+        seen_paths = {str(r.get("path") or r.get("name") or "").lower() for r in results}
+        for e in edges:
+            if len(results) >= lim:
+                break
+            if not isinstance(e, dict):
+                continue
+            s = str(e.get("source", "")).replace("\\", "/")
+            t = str(e.get("target", "")).replace("\\", "/")
+            neighbor = ""
+            if s.lower() in seeds and t.lower() not in seen_paths:
+                neighbor = t
+            elif t.lower() in seeds and s.lower() not in seen_paths:
+                neighbor = s
+            if neighbor and "frozen/" not in neighbor.lower():
+                seen_paths.add(neighbor.lower())
+                results.append(
+                    {
+                        "id": neighbor,
+                        "name": Path(neighbor).name,
+                        "subtitle": "1-hop graph neighbor",
+                        "badge": "GRAPH",
+                        "category": "graph-neighbor",
+                        "tab": "reader",
+                        "hash": "",
+                        "action": "openFile",
+                        "path": neighbor,
+                        "graph_expanded": True,
+                    }
+                )
+
     def search(self, query: str, limit: int = 30, expand_graph: bool = False) -> list[dict[str, Any]]:
-        q = (query or "").strip()
+        """Search the index; queries longer than ``MAX_QUERY_CHARS`` are truncated. Returns result dicts."""
+        q = (query or "").strip()[:MAX_QUERY_CHARS]
         if not q:
             return []
         lim = max(1, min(int(limit or 30), 50))
         with self._lock:
             conn = self._ensure_index()
-            fts_q = self._build_fts_query(q)
-            rows = []
-            if fts_q:
-                try:
-                    rows = conn.execute(
-                        "SELECT id, title, subtitle, badge, category, tab, hash, action, path "
-                        "FROM fts_entities WHERE fts_entities MATCH ? "
-                        "ORDER BY bm25(fts_entities) LIMIT ?",
-                        (fts_q, lim),
-                    ).fetchall()
-                except sqlite3.Error:
-                    rows = []
-            if not rows:
-                like_q = f"%{q.lower()}%"
-                rows = conn.execute(
-                    "SELECT id, title, subtitle, badge, category, tab, hash, action, path "
-                    "FROM fts_entities WHERE lower(title) LIKE ? OR lower(subtitle) LIKE ? OR lower(search_text) LIKE ? "
-                    "LIMIT ?",
-                    (like_q, like_q, like_q, lim),
-                ).fetchall()
+            rows = self._query_rows(conn, q, lim)
             if self._mem_conn is None:
                 conn.close()
 
@@ -243,47 +329,6 @@ class FtsSearchEngine:
             }
             for r in rows
         ]
-
         if expand_graph and results and len(results) < lim:
-            graph_file = self._find_graph_file()
-            if graph_file is not None:
-                try:
-                    g = json.loads(graph_file.read_text(encoding="utf-8"))
-                    seeds = {
-                        str(r.get("path") or r.get("id") or "").lower()
-                        for r in results[:3]
-                        if r.get("path") or r.get("id")
-                    }
-                    seen_paths = {str(r.get("path") or r.get("name") or "").lower() for r in results}
-                    for e in g.get("edges") or g.get("links") or []:
-                        if len(results) >= lim:
-                            break
-                        if not isinstance(e, dict):
-                            continue
-                        s = str(e.get("source", "")).replace("\\", "/")
-                        t = str(e.get("target", "")).replace("\\", "/")
-                        neighbor = ""
-                        if s.lower() in seeds and t.lower() not in seen_paths:
-                            neighbor = t
-                        elif t.lower() in seeds and s.lower() not in seen_paths:
-                            neighbor = s
-                        if neighbor and "frozen/" not in neighbor.lower():
-                            seen_paths.add(neighbor.lower())
-                            results.append(
-                                {
-                                    "id": neighbor,
-                                    "name": Path(neighbor).name,
-                                    "subtitle": "1-hop graph neighbor",
-                                    "badge": "GRAPH",
-                                    "category": "graph-neighbor",
-                                    "tab": "reader",
-                                    "hash": "",
-                                    "action": "openFile",
-                                    "path": neighbor,
-                                    "graph_expanded": True,
-                                }
-                            )
-                except Exception:
-                    pass
-
+            self._expand_graph(results, lim)
         return results

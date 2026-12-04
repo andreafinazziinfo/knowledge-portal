@@ -15,11 +15,7 @@ class ReportQueries(ArchQueries):
         from knowledge_portal.generators.config_matrix import generate_config_matrix
 
         f = self.data_dir / "config-matrix.json"
-        data = (
-            json.loads(f.read_text(encoding="utf-8"))
-            if f.exists()
-            else generate_config_matrix(self.project_dir, self.data_dir)
-        )
+        data = self._read_json_object(f) if f.exists() else generate_config_matrix(self.project_dir, self.data_dir)
         if drift_only:
             data = {**data, "variables": [v for v in (data.get("variables") or []) if v.get("status") != "OK"]}
         return data
@@ -28,30 +24,20 @@ class ReportQueries(ArchQueries):
         from knowledge_portal.generators.iac_topology import generate_iac_topology
 
         f = self.data_dir / "iac-topology.json"
-        return (
-            json.loads(f.read_text(encoding="utf-8"))
-            if f.exists()
-            else generate_iac_topology(self.project_dir, self.data_dir)
-        )
+        return self._read_json_object(f) if f.exists() else generate_iac_topology(self.project_dir, self.data_dir)
 
     def ai_registry(self) -> dict[str, Any]:
         from knowledge_portal.generators.ai_registry import generate_ai_registry
 
         f = self.data_dir / "ai-registry.json"
-        return (
-            json.loads(f.read_text(encoding="utf-8"))
-            if f.exists()
-            else generate_ai_registry(self.project_dir, self.data_dir)
-        )
+        return self._read_json_object(f) if f.exists() else generate_ai_registry(self.project_dir, self.data_dir)
 
     def compliance_posture(self, framework: str = "all") -> dict[str, Any]:
         from knowledge_portal.generators.compliance_evidence import generate_compliance_evidence
 
         f = self.data_dir / "compliance-evidence.json"
         data = (
-            json.loads(f.read_text(encoding="utf-8"))
-            if f.exists()
-            else generate_compliance_evidence(self.project_dir, self.data_dir)
+            self._read_json_object(f) if f.exists() else generate_compliance_evidence(self.project_dir, self.data_dir)
         )
         fw = (framework or "all").strip().upper()
         if fw != "ALL":
@@ -62,29 +48,21 @@ class ReportQueries(ArchQueries):
         from knowledge_portal.generators.cve_ingestor import generate_cve_report
 
         f = self.data_dir / "cve-report.json"
-        return (
-            json.loads(f.read_text(encoding="utf-8"))
-            if f.exists()
-            else generate_cve_report(self.project_dir, self.data_dir)
-        )
+        return self._read_json_object(f) if f.exists() else generate_cve_report(self.project_dir, self.data_dir)
 
     def dead_code(self) -> dict[str, Any]:
         from knowledge_portal.generators.call_graph import generate_call_graph
 
         f = self.data_dir / "dead-code.json"
         if f.exists():
-            return json.loads(f.read_text(encoding="utf-8"))
+            return self._read_json_object(f)
         return generate_call_graph(self.project_dir, self.data_dir).get("dead_code") or {}
 
     def quality_telemetry(self) -> dict[str, Any]:
         from knowledge_portal.generators.quality_telemetry import analyze_quality_telemetry
 
         f = self.data_dir / "quality-telemetry.json"
-        return (
-            json.loads(f.read_text(encoding="utf-8"))
-            if f.exists()
-            else analyze_quality_telemetry(self.project_dir, self.data_dir)
-        )
+        return self._read_json_object(f) if f.exists() else analyze_quality_telemetry(self.project_dir, self.data_dir)
 
     def git_dag(self, refresh: bool = False, include_gh: bool = True) -> dict[str, Any]:
         from knowledge_portal.generators.git_dag import generate_git_dag
@@ -92,7 +70,7 @@ class ReportQueries(ArchQueries):
         f = self.data_dir / "git-dag.json"
         if not refresh and f.exists():
             try:
-                return json.loads(f.read_text(encoding="utf-8"))
+                return self._read_json_object(f)
             except (OSError, json.JSONDecodeError):
                 pass
         return generate_git_dag(self.project_dir, self.data_dir, include_gh=include_gh)
@@ -103,7 +81,7 @@ class ReportQueries(ArchQueries):
         f = self.data_dir / "adr-graph.json"
         if f.exists():
             try:
-                data = json.loads(f.read_text(encoding="utf-8"))
+                data = self._read_json_object(f)
             except (OSError, json.JSONDecodeError):
                 data = generate_adr_graph(self.project_dir, self.data_dir)
         else:
@@ -129,7 +107,7 @@ class ReportQueries(ArchQueries):
         f = self.data_dir / "mission-control.json"
         if not refresh and f.exists():
             try:
-                return json.loads(f.read_text(encoding="utf-8"))
+                return self._read_json_object(f)
             except (OSError, json.JSONDecodeError):
                 pass
         return generate_mission_control(self.project_dir, self.data_dir)

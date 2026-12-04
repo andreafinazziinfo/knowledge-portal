@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from typing import Any
 
 from knowledge_portal.generators.arch_health import compute_arch_health
@@ -39,10 +38,10 @@ class ArchQueries(GraphQueries):
         hits = search_res.get("results") or []
         sections.append("## Top Matches (FTS5 BM25)")
         if hits:
-            for h in hits[:8]:
-                sections.append(
-                    f"- `{h.get('path') or h.get('name')}` [{h.get('category', 'item')}]: {h.get('subtitle', '')}"
-                )
+            sections.extend(
+                f"- `{h.get('path') or h.get('name')}` [{h.get('category', 'item')}]: {h.get('subtitle', '')}"
+                for h in hits[:8]
+            )
         else:
             sections.append("- No direct index matches.")
         sections.append("")
@@ -54,17 +53,21 @@ class ArchQueries(GraphQueries):
             sections.append(
                 f"- Direct callers (d=1): {c.get('d1', 0)} | Indirect (d=2): {c.get('d2', 0)} | Total: {c.get('total', 0)}"
             )
-            for item in (impact_res.get("by_depth") or {}).get("d1", [])[:10]:
-                sections.append(f"  - d=1 `{item.get('path') or item.get('id')}`")
+            sections.extend(
+                f"  - d=1 `{item.get('path') or item.get('id')}`"
+                for item in (impact_res.get("by_depth") or {}).get("d1", [])[:10]
+            )
             sections.append("")
 
         # 3. Process Flows
         fls = flows_res.get("flows") or [] if isinstance(flows_res, dict) else []
         if fls:
             sections.append("## Related Execution Flows")
-            for fl in fls[:5]:
-                if isinstance(fl, dict):
-                    sections.append(f"- **{fl.get('name') or fl.get('id', 'Flow')}**: {fl.get('description', '')}")
+            sections.extend(
+                f"- **{fl.get('name') or fl.get('id', 'Flow')}**: {fl.get('description', '')}"
+                for fl in fls[:5]
+                if isinstance(fl, dict)
+            )
             sections.append("")
 
         # 4. Architectural Health Snapshot
@@ -94,7 +97,7 @@ class ArchQueries(GraphQueries):
 
         ep_file = self.data_dir / "api-catalog.json"
         if ep_file.exists():
-            data = json.loads(ep_file.read_text(encoding="utf-8"))
+            data = self._read_json_object(ep_file)
         else:
             data = generate_api_catalog(self.project_dir, self.data_dir)
         q = (query or "").strip().lower()
@@ -117,7 +120,7 @@ class ArchQueries(GraphQueries):
 
         diff_file = self.data_dir / "arch-diff.json"
         if diff_file.exists():
-            return json.loads(diff_file.read_text(encoding="utf-8"))
+            return self._read_json_object(diff_file)
         return generate_arch_diff(self.data_dir)
 
     def call_graph(self, symbol: str = "", max_depth: int = 3) -> dict[str, Any]:
@@ -125,7 +128,7 @@ class ArchQueries(GraphQueries):
 
         cg_file = self.data_dir / "call-graph.json"
         data = (
-            json.loads(cg_file.read_text(encoding="utf-8"))
+            self._read_json_object(cg_file)
             if cg_file.exists()
             else generate_call_graph(self.project_dir, self.data_dir)
         )
@@ -145,7 +148,7 @@ class ArchQueries(GraphQueries):
 
         ow_file = self.data_dir / "ownership.json"
         if ow_file.exists():
-            return json.loads(ow_file.read_text(encoding="utf-8"))
+            return self._read_json_object(ow_file)
         return generate_ownership_map(self.project_dir, self.data_dir)
 
     def invariants(self) -> dict[str, Any]:
