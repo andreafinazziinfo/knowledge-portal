@@ -33,9 +33,9 @@ jobs:
         run: |
           mutmut run \
             'knowledge_portal.core.gitsafe.*' \
-            'knowledge_portal.server.x_safe_resolve*' \
-            'knowledge_portal.server.x_is_text_file_allowed*' \
-            'knowledge_portal.server.x__part_violations*' \
+            'knowledge_portal.http.security.x_safe_resolve*' \
+            'knowledge_portal.http.security.x_is_text_file_allowed*' \
+            'knowledge_portal.http.security.x__part_violations*' \
             'knowledge_portal.codemode_sandbox.x__*' \
             'knowledge_portal.codemode_sandbox.x_execute*' \
             'knowledge_portal.codemode_sandbox.x__SafeAstEvaluator__*' || true
