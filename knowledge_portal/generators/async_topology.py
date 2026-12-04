@@ -206,50 +206,57 @@ def _format_beat_schedule(node: ast.AST) -> str:
         return "custom"
 
 
+def _parse_beat_entry(k_node: ast.Constant, v_node: ast.Dict, line: int, rel_path: str) -> dict[str, Any]:
+    """Build one beat-schedule entry from ``"name": {"task": ..., "schedule": ..., "options": {...}}``."""
+    entry: dict[str, Any] = {
+        "name": k_node.value,
+        "task": "",
+        "schedule": "",
+        "queue": "default",
+        "file": rel_path,
+        "line": getattr(k_node, "lineno", line),
+    }
+    for ek, ev in zip(v_node.keys, v_node.values, strict=False):
+        if not isinstance(ek, ast.Constant) or not isinstance(ek.value, str):
+            continue
+        if ek.value == "task":
+            val = _eval_scalar(ev)
+            entry["task"] = str(val) if val is not None else ""
+        elif ek.value == "schedule":
+            entry["schedule"] = _format_beat_schedule(ev)
+        elif ek.value == "options" and isinstance(ev, ast.Dict):
+            for ok, ov in zip(ev.keys, ev.values, strict=False):
+                if isinstance(ok, ast.Constant) and ok.value == "queue":
+                    q = _eval_scalar(ov)
+                    if q:
+                        entry["queue"] = str(q)
+    return entry
+
+
+def _parse_beat_dict(dnode: ast.Dict, line: int, rel_path: str, schedules: list[dict[str, Any]]) -> None:
+    """Append every well-formed schedule entry of a ``beat_schedule`` dict literal."""
+    for k_node, v_node in zip(dnode.keys, dnode.values, strict=False):
+        if not isinstance(k_node, ast.Constant) or not isinstance(k_node.value, str):
+            continue
+        if not isinstance(v_node, ast.Dict):
+            continue
+        entry = _parse_beat_entry(k_node, v_node, line, rel_path)
+        if entry["task"] or entry["schedule"]:
+            schedules.append(entry)
+
+
 def _extract_beat_schedules(tree: ast.AST, rel_path: str) -> list[dict[str, Any]]:
     schedules: list[dict[str, Any]] = []
-
-    def _parse_dict(dnode: ast.Dict, line: int) -> None:
-        for k_node, v_node in zip(dnode.keys, dnode.values, strict=False):
-            if not isinstance(k_node, ast.Constant) or not isinstance(k_node.value, str):
-                continue
-            if not isinstance(v_node, ast.Dict):
-                continue
-            entry: dict[str, Any] = {
-                "name": k_node.value,
-                "task": "",
-                "schedule": "",
-                "queue": "default",
-                "file": rel_path,
-                "line": getattr(k_node, "lineno", line),
-            }
-            for ek, ev in zip(v_node.keys, v_node.values, strict=False):
-                if not isinstance(ek, ast.Constant) or not isinstance(ek.value, str):
-                    continue
-                if ek.value == "task":
-                    val = _eval_scalar(ev)
-                    entry["task"] = str(val) if val is not None else ""
-                elif ek.value == "schedule":
-                    entry["schedule"] = _format_beat_schedule(ev)
-                elif ek.value == "options" and isinstance(ev, ast.Dict):
-                    for ok, ov in zip(ev.keys, ev.values, strict=False):
-                        if isinstance(ok, ast.Constant) and ok.value == "queue":
-                            q = _eval_scalar(ov)
-                            if q:
-                                entry["queue"] = str(q)
-            if entry["task"] or entry["schedule"]:
-                schedules.append(entry)
-
     for node in ast.walk(tree):
         if isinstance(node, ast.Assign) and isinstance(node.value, ast.Dict):
             for tgt in node.targets:
                 tname = ast.unparse(tgt) if isinstance(tgt, (ast.Name, ast.Attribute)) else ""
                 if "beat_schedule" in tname:
-                    _parse_dict(node.value, node.lineno)
+                    _parse_beat_dict(node.value, node.lineno, rel_path, schedules)
         elif isinstance(node, ast.Call):
             for kw in node.keywords:
                 if kw.arg == "beat_schedule" and isinstance(kw.value, ast.Dict):
-                    _parse_dict(kw.value, node.lineno)
+                    _parse_beat_dict(kw.value, node.lineno, rel_path, schedules)
     return schedules
 
 
