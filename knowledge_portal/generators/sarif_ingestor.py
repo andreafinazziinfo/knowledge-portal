@@ -143,15 +143,17 @@ def generate_sarif_findings(project_dir: Path, data_dir: Path) -> dict[str, Any]
 
                 by_tool[tool_name] += 1
                 by_severity[sev] += 1
-                findings.append({
-                    "tool": tool_name,
-                    "rule_id": rule_id,
-                    "severity": sev,
-                    "path": fpath,
-                    "line": line,
-                    "message": msg,
-                    "source": rel,
-                })
+                findings.append(
+                    {
+                        "tool": tool_name,
+                        "rule_id": rule_id,
+                        "severity": sev,
+                        "path": fpath,
+                        "line": line,
+                        "message": msg,
+                        "source": rel,
+                    }
+                )
 
     findings.sort(key=lambda f: (_SEV_ORDER.get(str(f["severity"]), 9), str(f["tool"]), str(f["path"]), int(f["line"])))
 

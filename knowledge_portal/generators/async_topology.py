@@ -51,11 +51,32 @@ SKIP_DIRS = {
 FE_EXTENSIONS = {".vue", ".ts", ".tsx", ".js", ".jsx"}
 
 _REDIS_WRITE_METHODS = {
-    "set", "setex", "psetex", "setnx", "hset", "hmset", "lpush", "rpush",
-    "sadd", "zadd", "incr", "decr", "expire", "delete", "unlink",
+    "set",
+    "setex",
+    "psetex",
+    "setnx",
+    "hset",
+    "hmset",
+    "lpush",
+    "rpush",
+    "sadd",
+    "zadd",
+    "incr",
+    "decr",
+    "expire",
+    "delete",
+    "unlink",
 }
 _REDIS_READ_METHODS = {
-    "get", "mget", "hget", "hgetall", "lrange", "smembers", "zrange", "exists", "ttl",
+    "get",
+    "mget",
+    "hget",
+    "hgetall",
+    "lrange",
+    "smembers",
+    "zrange",
+    "exists",
+    "ttl",
 }
 _REDIS_LOCK_METHODS = {"lock"}
 _REDIS_RECEIVER_HINTS = ("redis", "cache", "rc", "broker", "client")
@@ -269,8 +290,10 @@ def _extract_ws_and_sse_python(tree: ast.AST, rel_path: str) -> tuple[list[dict[
         for sub in ast.walk(node):
             if not isinstance(sub, ast.Call):
                 continue
-            cname = sub.func.id if isinstance(sub.func, ast.Name) else (
-                sub.func.attr if isinstance(sub.func, ast.Attribute) else ""
+            cname = (
+                sub.func.id
+                if isinstance(sub.func, ast.Name)
+                else (sub.func.attr if isinstance(sub.func, ast.Attribute) else "")
             )
             if cname == "EventSourceResponse":
                 is_sse = True
@@ -340,7 +363,11 @@ def _collect_constants(
 
         local_consts: dict[str, str] = {}
         for stmt in tree.body:
-            if isinstance(stmt, ast.Assign) and isinstance(stmt.value, ast.Constant) and isinstance(stmt.value.value, str):
+            if (
+                isinstance(stmt, ast.Assign)
+                and isinstance(stmt.value, ast.Constant)
+                and isinstance(stmt.value.value, str)
+            ):
                 for tgt in stmt.targets:
                     if isinstance(tgt, ast.Name):
                         local_consts[tgt.id] = stmt.value.value
@@ -399,22 +426,30 @@ def _enclosing_function(func_spans: list[tuple[int, int, str]], lineno: int) -> 
     return best
 
 
-def _record_producer(ex: _Extraction, node: ast.Call, attr: str, rel: str, caller_fn: str, consts: tuple[dict[str, str], dict[str, str]]) -> bool:
+def _record_producer(
+    ex: _Extraction, node: ast.Call, attr: str, rel: str, caller_fn: str, consts: tuple[dict[str, str], dict[str, str]]
+) -> bool:
     """A. Celery task producers (.delay, .apply_async, .send_task). Returns True if the call was handled."""
     if attr in ("delay", "apply_async"):
         target_fn = ast.unparse(node.func.value).split(".")[-1]  # type: ignore[attr-defined]
         if target_fn not in ("workflow", "chain", "group", "chord", "sig", "signature"):
-            ex.raw_producers.append({"target": target_fn, "call": attr, "file": rel, "line": node.lineno, "function": caller_fn})
+            ex.raw_producers.append(
+                {"target": target_fn, "call": attr, "file": rel, "line": node.lineno, "function": caller_fn}
+            )
         return True
     if attr == "send_task" and node.args:
         tname = _eval_str_expr(node.args[0], consts[0], consts[1])
         if tname:
-            ex.raw_producers.append({"target": tname, "call": "send_task", "file": rel, "line": node.lineno, "function": caller_fn})
+            ex.raw_producers.append(
+                {"target": tname, "call": "send_task", "file": rel, "line": node.lineno, "function": caller_fn}
+            )
         return True
     return False
 
 
-def _record_pubsub(ex: _Extraction, node: ast.Call, attr: str, rel: str, caller_fn: str, consts: tuple[dict[str, str], dict[str, str]]) -> None:
+def _record_pubsub(
+    ex: _Extraction, node: ast.Call, attr: str, rel: str, caller_fn: str, consts: tuple[dict[str, str], dict[str, str]]
+) -> None:
     """B. Redis Pub/Sub (.publish, .subscribe, .psubscribe)."""
     ch = _eval_str_expr(node.args[0], consts[0], consts[1])
     if not ch:
@@ -452,7 +487,9 @@ def _redis_ttl_and_lock(node: ast.Call, attr: str, key_pat: str) -> tuple[Any, b
     return ttl, is_lock
 
 
-def _record_redis_key(ex: _Extraction, node: ast.Call, attr: str, rel: str, caller_fn: str, consts: tuple[dict[str, str], dict[str, str]]) -> None:
+def _record_redis_key(
+    ex: _Extraction, node: ast.Call, attr: str, rel: str, caller_fn: str, consts: tuple[dict[str, str], dict[str, str]]
+) -> None:
     """C. Redis Keys & Distributed Locks."""
     key_pat = _eval_str_expr(node.args[0], consts[0], consts[1])
     if not key_pat or len(key_pat) < 2 or len(key_pat) > 120:
@@ -508,7 +545,9 @@ def _scan_calls(
             _record_redis_key(ex, node, attr, rel, caller_fn, consts)
 
 
-def _extract_python_topology(parsed_trees: list[tuple[str, ast.Module, dict[str, str]]], global_consts: dict[str, str]) -> _Extraction:
+def _extract_python_topology(
+    parsed_trees: list[tuple[str, ast.Module, dict[str, str]]], global_consts: dict[str, str]
+) -> _Extraction:
     """Pass 2: Celery tasks, Beat schedules, producers, Redis keys/locks, Pub/Sub, WS/SSE."""
     ex = _Extraction()
     for rel, tree, local_consts in parsed_trees:
@@ -571,7 +610,9 @@ class _GraphBuilder:
             self._seen.add(nid)
             self.nodes.append({"id": nid, "label": label, "kind": kind, "meta": meta or {}})
 
-    def link_file(self, prefix: str, kind: str, ref: dict[str, Any], other: str, etype: str, outgoing: bool = False) -> None:
+    def link_file(
+        self, prefix: str, kind: str, ref: dict[str, Any], other: str, etype: str, outgoing: bool = False
+    ) -> None:
         """Add a file-level node (producer/subscriber/frontend consumer) and its edge to/from `other`."""
         fid = f"{prefix}:{ref['file']}"
         self.add_node(fid, Path(ref["file"]).name, kind, {"file": ref["file"]})

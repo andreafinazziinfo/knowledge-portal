@@ -46,8 +46,19 @@ FORBIDDEN_PATTERNS = [
 ]
 
 ALLOWED_EXTENSIONS = {
-    ".py", ".html", ".js", ".css", ".json", ".md", ".yaml", ".yml",
-    ".toml", ".sh", ".txt", ".svg", ".ts",
+    ".py",
+    ".html",
+    ".js",
+    ".css",
+    ".json",
+    ".md",
+    ".yaml",
+    ".yml",
+    ".toml",
+    ".sh",
+    ".txt",
+    ".svg",
+    ".ts",
 }
 
 IGNORE_DIRS = {".git", "__pycache__", ".pytest_cache", "venv", ".venv", "node_modules", "vendor"}
@@ -167,9 +178,7 @@ def audit_directory(
                         if fpath.name in hashes[digest]:
                             continue
                         reported.add(digest)
-                        violations.append(
-                            (rel_path, lineno, f"Protected token detected (sha256:{digest[:12]})")
-                        )
+                        violations.append((rel_path, lineno, f"Protected token detected (sha256:{digest[:12]})"))
                 for kw in keywords:
                     if kw in lower:
                         violations.append(

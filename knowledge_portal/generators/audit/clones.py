@@ -128,12 +128,14 @@ def analyze_semantic_clones(
                     fp = hashlib.sha256(dumped.encode("utf-8")).hexdigest()[:16]
                 except Exception:
                     continue
-                buckets[fp].append({
-                    "file": rel,
-                    "line": getattr(node, "lineno", 1),
-                    "name": node.name,
-                    "statements": stmt_cnt,
-                })
+                buckets[fp].append(
+                    {
+                        "file": rel,
+                        "line": getattr(node, "lineno", 1),
+                        "name": node.name,
+                        "statements": stmt_cnt,
+                    }
+                )
 
     clone_groups: list[dict[str, Any]] = []
     for fp, items in buckets.items():
@@ -142,13 +144,15 @@ def analyze_semantic_clones(
         unique_locs = {(i["file"], i["line"]) for i in items}
         if len(unique_locs) < 2:
             continue
-        clone_groups.append({
-            "fingerprint": fp,
-            "statements": items[0]["statements"],
-            "occurrences": len(items),
-            "files_involved": len({i["file"] for i in items}),
-            "functions": items[:8],
-        })
+        clone_groups.append(
+            {
+                "fingerprint": fp,
+                "statements": items[0]["statements"],
+                "occurrences": len(items),
+                "files_involved": len({i["file"] for i in items}),
+                "functions": items[:8],
+            }
+        )
 
     clone_groups.sort(key=lambda g: (-int(g["occurrences"]), -int(g["statements"]), g["fingerprint"]))
     dup_funcs = sum(int(g["occurrences"]) for g in clone_groups)

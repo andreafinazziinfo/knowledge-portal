@@ -79,15 +79,17 @@ class PythonParser(ParserBase):
         f_id = f"py_fn_{sanitize_id(rel_path)}_{node.name}"
         doc = ast.get_docstring(node) or ""
         lineno = getattr(node, "lineno", 1)
-        self.nodes.append({
-            "id": f_id,
-            "label": f"{node.name}()",
-            "type": "function",
-            "lang": "python",
-            "path": rel_path,
-            "line": lineno,
-            "doc": doc
-        })
+        self.nodes.append(
+            {
+                "id": f_id,
+                "label": f"{node.name}()",
+                "type": "function",
+                "lang": "python",
+                "path": rel_path,
+                "line": lineno,
+                "doc": doc,
+            }
+        )
 
         is_endpoint, http_method, route_path = self._route_info(node)
         called_funcs, tables_accessed = self._calls_and_tables(node)
@@ -99,29 +101,33 @@ class PythonParser(ParserBase):
         }
 
         if is_endpoint:
-            self.process_flows.append({
-                "id": base_flow["id"],
-                "name": f"{http_method} {route_path or '/' + node.name}",
-                "category": "api_route",
-                "route": route_path or f"/{node.name}",
-                "method": http_method,
-                "entrypoint": base_flow["entrypoint"],
-                "call_chain": base_flow["call_chain"],
-                "tables_accessed": base_flow["tables_accessed"],
-                "description": doc or f"API Route handler {node.name}"
-            })
+            self.process_flows.append(
+                {
+                    "id": base_flow["id"],
+                    "name": f"{http_method} {route_path or '/' + node.name}",
+                    "category": "api_route",
+                    "route": route_path or f"/{node.name}",
+                    "method": http_method,
+                    "entrypoint": base_flow["entrypoint"],
+                    "call_chain": base_flow["call_chain"],
+                    "tables_accessed": base_flow["tables_accessed"],
+                    "description": doc or f"API Route handler {node.name}",
+                }
+            )
         elif self._is_cli_entrypoint(node):
-            self.process_flows.append({
-                "id": base_flow["id"],
-                "name": f"Flow: {node.name}()",
-                "category": "cli_command",
-                "route": None,
-                "method": None,
-                "entrypoint": base_flow["entrypoint"],
-                "call_chain": base_flow["call_chain"],
-                "tables_accessed": base_flow["tables_accessed"],
-                "description": doc or f"Command/Entrypoint {node.name}()"
-            })
+            self.process_flows.append(
+                {
+                    "id": base_flow["id"],
+                    "name": f"Flow: {node.name}()",
+                    "category": "cli_command",
+                    "route": None,
+                    "method": None,
+                    "entrypoint": base_flow["entrypoint"],
+                    "call_chain": base_flow["call_chain"],
+                    "tables_accessed": base_flow["tables_accessed"],
+                    "description": doc or f"Command/Entrypoint {node.name}()",
+                }
+            )
 
     @staticmethod
     def _import_from_target(node: ast.ImportFrom, rel_dir: str) -> str:
@@ -146,31 +152,37 @@ class PythonParser(ParserBase):
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 for alias in node.names:
-                    self.edges.append({
-                        "source": rel_path,
-                        "target": alias.name.replace(".", "/"),
-                        "type": "imports",
-                        "lang": "python",
-                    })
+                    self.edges.append(
+                        {
+                            "source": rel_path,
+                            "target": alias.name.replace(".", "/"),
+                            "type": "imports",
+                            "lang": "python",
+                        }
+                    )
             elif isinstance(node, ast.ImportFrom):
                 target = self._import_from_target(node, rel_dir)
                 if target:
-                    self.edges.append({
-                        "source": rel_path,
-                        "target": target,
-                        "type": "imports",
-                        "lang": "python",
-                    })
+                    self.edges.append(
+                        {
+                            "source": rel_path,
+                            "target": target,
+                            "type": "imports",
+                            "lang": "python",
+                        }
+                    )
             elif isinstance(node, ast.ClassDef):
                 c_id = f"py_cls_{sanitize_id(rel_path)}_{node.name}"
-                self.nodes.append({
-                    "id": c_id,
-                    "label": node.name,
-                    "type": "class",
-                    "lang": "python",
-                    "path": rel_path,
-                    "line": getattr(node, "lineno", 1),
-                    "doc": ast.get_docstring(node) or ""
-                })
+                self.nodes.append(
+                    {
+                        "id": c_id,
+                        "label": node.name,
+                        "type": "class",
+                        "lang": "python",
+                        "path": rel_path,
+                        "line": getattr(node, "lineno", 1),
+                        "doc": ast.get_docstring(node) or "",
+                    }
+                )
             elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 self._python_function(node, rel_path)

@@ -29,14 +29,52 @@ mimetypes.add_type("application/wasm", ".wasm")
 
 _DENY_PARTS = {".git", ".hg", ".svn", "__pycache__", "frozen"}
 _DENY_SUFFIXES = (
-    ".key", ".pem", ".p12", ".pfx", ".sqlite", ".db", ".crt", ".jks", ".keystore", ".kdbx", ".tfstate",
+    ".key",
+    ".pem",
+    ".p12",
+    ".pfx",
+    ".sqlite",
+    ".db",
+    ".crt",
+    ".jks",
+    ".keystore",
+    ".kdbx",
+    ".tfstate",
 )
 _DENY_BASENAMES = frozenset({"id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"})
-_TEXT_EXTENSIONS = frozenset({
-    ".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".vue", ".sql", ".yml", ".yaml", ".json", ".md", ".txt",
-    ".toml", ".cfg", ".ini", ".html", ".css", ".go", ".rs", ".java", ".kt", ".rb", ".php", ".cs", ".sh",
-    ".proto", ".graphql", ".tf",
-})
+_TEXT_EXTENSIONS = frozenset(
+    {
+        ".py",
+        ".ts",
+        ".tsx",
+        ".js",
+        ".jsx",
+        ".mjs",
+        ".vue",
+        ".sql",
+        ".yml",
+        ".yaml",
+        ".json",
+        ".md",
+        ".txt",
+        ".toml",
+        ".cfg",
+        ".ini",
+        ".html",
+        ".css",
+        ".go",
+        ".rs",
+        ".java",
+        ".kt",
+        ".rb",
+        ".php",
+        ".cs",
+        ".sh",
+        ".proto",
+        ".graphql",
+        ".tf",
+    }
+)
 _TEXT_BASENAMES = frozenset({"dockerfile", "makefile", "readme", "license"})
 MAX_FILE_BYTES = 2 * 1024 * 1024
 MAX_POST_BYTES = 64 * 1024
@@ -311,7 +349,9 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
         allowed, retry = limiter.acquire(client)
         if allowed:
             return False
-        body = json.dumps({"ok": False, "error": "Too many requests", "retry_after": retry_after_header(retry)}).encode("utf-8")
+        body = json.dumps({"ok": False, "error": "Too many requests", "retry_after": retry_after_header(retry)}).encode(
+            "utf-8"
+        )
         self.send_response(429)
         self.send_cors_headers()
         self.send_header("Retry-After", retry_after_header(retry))
@@ -352,7 +392,12 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
 
     _rebuild_lock = threading.Lock()
     _rebuild_state: dict[str, object] = {
-        "rebuilding": False, "phase": "idle", "processed": 0, "total": 4, "percent": 0, "message": "Idle",
+        "rebuilding": False,
+        "phase": "idle",
+        "processed": 0,
+        "total": 4,
+        "percent": 0,
+        "message": "Idle",
     }
 
     def _run_background_rebuild(self) -> None:
@@ -360,10 +405,15 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
             from knowledge_portal.orchestrator import run_portal_rebuild
 
             data_dir = self._data_dir()
-            PortalRequestHandler._rebuild_state.update({
-                "rebuilding": True, "phase": "scan", "processed": 1, "percent": 25,
-                "message": "Running 3-Wave parallel portal rebuild...",
-            })
+            PortalRequestHandler._rebuild_state.update(
+                {
+                    "rebuilding": True,
+                    "phase": "scan",
+                    "processed": 1,
+                    "percent": 25,
+                    "message": "Running 3-Wave parallel portal rebuild...",
+                }
+            )
             summary = run_portal_rebuild(
                 self.project_dir,
                 data_dir,
@@ -372,13 +422,20 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
                 parallel=True,
                 emit_js=False,
             )
-            PortalRequestHandler._rebuild_state.update({
-                "rebuilding": False, "phase": "done", "processed": 4, "percent": 100,
-                "message": f"Rebuild complete ({summary.get('elapsed_sec', 0)}s)",
-            })
+            PortalRequestHandler._rebuild_state.update(
+                {
+                    "rebuilding": False,
+                    "phase": "done",
+                    "processed": 4,
+                    "percent": 100,
+                    "message": f"Rebuild complete ({summary.get('elapsed_sec', 0)}s)",
+                }
+            )
         except Exception as exc:
             self._log_error(exc)
-            PortalRequestHandler._rebuild_state.update({"rebuilding": False, "phase": "error", "message": "Rebuild failed (see server log)"})
+            PortalRequestHandler._rebuild_state.update(
+                {"rebuilding": False, "phase": "error", "message": "Rebuild failed (see server log)"}
+            )
         finally:
             invalidate_engine_cache()
             if PortalRequestHandler._rebuild_lock.locked():
@@ -467,7 +524,9 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
             fname = path.lstrip("/")
             candidate = self._portal_dir() / fname
             if not candidate.is_file():
-                self.send_json({"ok": False, "error": f"{fname} has not been generated (run a scan or rebuild first)"}, status=404)
+                self.send_json(
+                    {"ok": False, "error": f"{fname} has not been generated (run a scan or rebuild first)"}, status=404
+                )
                 return
             if candidate.is_file():
                 data = candidate.read_bytes()
@@ -501,7 +560,11 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
 
         if generated:
             self.send_json(
-                {"ok": False, "error": "No generated portal data at this URL. Run `knowledge-portal scan <project>` first.", "hint": "knowledge-portal scan"},
+                {
+                    "ok": False,
+                    "error": "No generated portal data at this URL. Run `knowledge-portal scan <project>` first.",
+                    "hint": "knowledge-portal scan",
+                },
                 status=404,
             )
             return
@@ -515,15 +578,15 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
         everything else is the read-only packaged UI.
         """
         if path.startswith("/data/"):
-            return self._data_dir(), path[len("/data"):], True
+            return self._data_dir(), path[len("/data") :], True
         if path.startswith("/views/data/"):
-            return self._portal_dir() / "views" / "data", path[len("/views/data"):], True
+            return self._portal_dir() / "views" / "data", path[len("/views/data") :], True
         if path.startswith("/views/"):
             # Generated views (e.g. `knowledge-portal floorplan`) overlay the packaged ones.
             overlay = self._portal_dir() / "views"
-            candidate = safe_resolve_under(overlay, path[len("/views"):], url_encoded=True)
+            candidate = safe_resolve_under(overlay, path[len("/views") :], url_encoded=True)
             if candidate is not None and candidate.is_file():
-                return overlay, path[len("/views"):], False
+                return overlay, path[len("/views") :], False
         return self.template_dir, path, False
 
     def serve_file(self, file_path: Path) -> None:
@@ -575,7 +638,15 @@ def _compute_graph_stats(gdata: dict) -> dict[str, object]:
         if nid not in labels:
             continue
         n = labels[nid]
-        top.append({"id": nid, "name": n.get("label") or n.get("name") or nid, "label": n.get("label") or n.get("name") or nid, "path": n.get("path"), "degree": deg})
+        top.append(
+            {
+                "id": nid,
+                "name": n.get("label") or n.get("name") or nid,
+                "label": n.get("label") or n.get("name") or nid,
+                "path": n.get("path"),
+                "degree": deg,
+            }
+        )
         if len(top) >= 10:
             break
     return {
@@ -658,8 +729,16 @@ _TRUE = frozenset({"1", "true", "yes"})
 class _P:
     """Query-param spec: kind is 'str', 'int' or 'bool'."""
 
-    def __init__(self, kind: str, name: str, default: Any, kwarg: str | None = None,
-                 lo: int = 0, hi: int = 0, truthy: frozenset[str] = _TRUE) -> None:
+    def __init__(
+        self,
+        kind: str,
+        name: str,
+        default: Any,
+        kwarg: str | None = None,
+        lo: int = 0,
+        hi: int = 0,
+        truthy: frozenset[str] = _TRUE,
+    ) -> None:
         self.kind, self.name, self.default, self.kwarg = kind, name, default, kwarg or name
         self.lo, self.hi, self.truthy = lo, hi, truthy
 
@@ -712,6 +791,7 @@ def _make_engine_route(method: str, params: tuple[_P, ...]) -> Callable[[PortalR
     def route(h: PortalRequestHandler, query: dict) -> None:
         kwargs = {p.kwarg: p.read(query) for p in params}
         h.send_json(getattr(_engine(h), method)(**kwargs))
+
     return route
 
 
@@ -721,8 +801,13 @@ def _make_engine_route(method: str, params: tuple[_P, ...]) -> Callable[[PortalR
 def _api_stats(h: PortalRequestHandler, query: dict) -> None:
     data_file = h._data_dir() / "graph.json"
     empty_stats: dict[str, object] = {
-        "total_files": 0, "total_words": 0, "total_nodes": 0, "total_edges": 0,
-        "communities": 0, "orphan_count": 0, "top_connected": [],
+        "total_files": 0,
+        "total_words": 0,
+        "total_nodes": 0,
+        "total_edges": 0,
+        "communities": 0,
+        "orphan_count": 0,
+        "top_connected": [],
     }
     if data_file.exists():
         try:
@@ -735,7 +820,11 @@ def _api_stats(h: PortalRequestHandler, query: dict) -> None:
 
 def _api_tree(h: PortalRequestHandler, query: dict) -> None:
     scope = query.get("scope", ["docs"])[0]
-    allowed_exts = {".py", ".ts", ".tsx", ".js", ".jsx", ".vue", ".sql", ".yml", ".yaml", ".json", ".md"} if scope == "code" else {".md"}
+    allowed_exts = (
+        {".py", ".ts", ".tsx", ".js", ".jsx", ".vue", ".sql", ".yml", ".yaml", ".json", ".md"}
+        if scope == "code"
+        else {".md"}
+    )
     tree = []
     for item in sorted(h.project_dir.iterdir(), key=lambda x: x.name):
         if item.name.startswith(".") or item.name in ("venv", "__pycache__", "node_modules", "dist", "build", "frozen"):
@@ -747,11 +836,13 @@ def _api_tree(h: PortalRequestHandler, query: dict) -> None:
                     continue
                 if any(p in _DENY_PARTS or p.startswith(".") for p in child.parts):
                     continue
-                children.append({
-                    "name": str(child.relative_to(item)).replace("\\", "/") if scope == "code" else child.name,
-                    "type": "file",
-                    "path": str(child.relative_to(h.project_dir)).replace("\\", "/"),
-                })
+                children.append(
+                    {
+                        "name": str(child.relative_to(item)).replace("\\", "/") if scope == "code" else child.name,
+                        "type": "file",
+                        "path": str(child.relative_to(h.project_dir)).replace("\\", "/"),
+                    }
+                )
                 if len(children) >= 300:
                     break
             if children:
@@ -790,7 +881,7 @@ def _api_telemetry(h: PortalRequestHandler, query: dict) -> None:
         du = shutil.disk_usage(str(h.project_dir))
         if du.total > 0:
             disk_pct = round(100.0 * du.used / du.total, 1)
-            disk_free_gb = round(du.free / (1024 ** 3), 1)
+            disk_free_gb = round(du.free / (1024**3), 1)
     except Exception:
         pass
     mem_total_mb, mem_used_mb, mem_pct = 0, 0, 0.0
@@ -808,23 +899,25 @@ def _api_telemetry(h: PortalRequestHandler, query: dict) -> None:
             mem_pct = round(100.0 * (tk - ak) / tk, 1)
     except Exception:
         pass
-    h.send_json({
-        "timestamp": time.time(),
-        "mode": "standalone",
-        "host": {
-            "cpu_pct": _sample_cpu_pct(),
-            "mem_pct": mem_pct,
-            "mem_used_mb": mem_used_mb,
-            "mem_total_mb": mem_total_mb,
-            "disk_pct": disk_pct,
-            "disk_free_gb": disk_free_gb,
-            "uptime_sec": int(time.time() - _SERVER_START_TIME),
-        },
-        "watcher": {"active": False, "last_sync": 0.0, "domains": {}},
-        "rebuild": dict(PortalRequestHandler._rebuild_state),
-        "scan": {"ast_scan": "Static", "llm_scan": "Static"},
-        "backend": {"reachable": False},
-    })
+    h.send_json(
+        {
+            "timestamp": time.time(),
+            "mode": "standalone",
+            "host": {
+                "cpu_pct": _sample_cpu_pct(),
+                "mem_pct": mem_pct,
+                "mem_used_mb": mem_used_mb,
+                "mem_total_mb": mem_total_mb,
+                "disk_pct": disk_pct,
+                "disk_free_gb": disk_free_gb,
+                "uptime_sec": int(time.time() - _SERVER_START_TIME),
+            },
+            "watcher": {"active": False, "last_sync": 0.0, "domains": {}},
+            "rebuild": dict(PortalRequestHandler._rebuild_state),
+            "scan": {"ast_scan": "Static", "llm_scan": "Static"},
+            "backend": {"reachable": False},
+        }
+    )
 
 
 def _api_rebuild_status(h: PortalRequestHandler, query: dict) -> None:
@@ -859,18 +952,21 @@ def _live_status(h: PortalRequestHandler, head_only: bool) -> None:
             except OSError:
                 pass
     last_sync = max(domains.values()) if domains else 0.0
-    h.send_json({
-        "active": False,
-        "git_head_sha": git_sha,
-        "git_branch": git_branch,
-        "server_time": server_time,
-        "last_sync": last_sync,
-        "domains": domains,
-    })
+    h.send_json(
+        {
+            "active": False,
+            "git_head_sha": git_sha,
+            "git_branch": git_branch,
+            "server_time": server_time,
+            "last_sync": last_sync,
+            "domains": domains,
+        }
+    )
 
 
 def _api_search(h: PortalRequestHandler, query: dict) -> None:
     from knowledge_portal.indexer.fts_engine import FtsSearchEngine
+
     q = query.get("q", [""])[0]
     expand = query.get("expand", ["0"])[0] in ("1", "true", "yes")
     lim = _qint(query, "limit", 30, 1, 50)
@@ -880,6 +976,7 @@ def _api_search(h: PortalRequestHandler, query: dict) -> None:
 
 def _api_arch_diff(h: PortalRequestHandler, query: dict) -> None:
     from knowledge_portal.generators.arch_health import generate_arch_diff
+
     diff_file = h._data_dir() / "arch-diff.json"
     if diff_file.exists():
         h.send_json(json.loads(diff_file.read_text(encoding="utf-8")))
@@ -889,6 +986,7 @@ def _api_arch_diff(h: PortalRequestHandler, query: dict) -> None:
 
 def _api_endpoints(h: PortalRequestHandler, query: dict) -> None:
     from knowledge_portal.generators.api_catalog import generate_api_catalog
+
     ep_file = h._data_dir() / "api-catalog.json"
     if ep_file.exists():
         h.send_json(json.loads(ep_file.read_text(encoding="utf-8")))
@@ -920,6 +1018,7 @@ def _api_backlinks(h: PortalRequestHandler, query: dict) -> None:
 
 def _api_audit_report(h: PortalRequestHandler, query: dict) -> None:
     from knowledge_portal.generators.audit_report import render_markdown_report, render_sarif_report
+
     fmt = query.get("format", ["md"])[0].lower()
     eng = _engine(h)
     rep = eng.health_audit()
@@ -956,7 +1055,11 @@ def _csv(query: dict, name: str) -> list[str]:
 def _api_test_oracle(h: PortalRequestHandler, query: dict) -> None:
     max_t = _qint(query, "max_tests", 8, 1, 50)
     inc_slow = query.get("include_slow", ["0"])[0] in _TRUE
-    h.send_json(_engine(h).test_oracle(files=_csv(query, "files"), symbols=_csv(query, "symbols"), max_tests=max_t, include_slow=inc_slow))
+    h.send_json(
+        _engine(h).test_oracle(
+            files=_csv(query, "files"), symbols=_csv(query, "symbols"), max_tests=max_t, include_slow=inc_slow
+        )
+    )
 
 
 def _api_data_contracts(h: PortalRequestHandler, query: dict) -> None:
@@ -1033,13 +1136,17 @@ def _post_rebuild(h: PortalRequestHandler) -> None:
 
 def _post_codemode(h: PortalRequestHandler) -> None:
     if os.environ.get("PORTAL_ENABLE_CODEMODE", "0") != "1":
-        h.send_json({"ok": False, "error": "Code Mode over HTTP is disabled (set PORTAL_ENABLE_CODEMODE=1 to enable)"}, status=403)
+        h.send_json(
+            {"ok": False, "error": "Code Mode over HTTP is disabled (set PORTAL_ENABLE_CODEMODE=1 to enable)"},
+            status=403,
+        )
         return
     payload = h._read_json_body()
     if payload is None:
         return
     code_str = str(payload.get("code", ""))
     from knowledge_portal.codemode_sandbox import CodeModeLimitError, CodeModeSecurityError, execute_codemode
+
     eng = _engine(h)
     try:
         res = execute_codemode(eng, code_str)
@@ -1098,14 +1205,41 @@ _POST_ROUTES: dict[str, Callable[[PortalRequestHandler], None]] = {
 # ---------------------------------------------------------------------------
 # Operations: health probes, read-auth, rate limiting, graceful shutdown.
 # ---------------------------------------------------------------------------
-_STATIC_UI_SUFFIXES = frozenset({
-    ".html", ".js", ".mjs", ".css", ".woff", ".woff2", ".ttf", ".otf", ".ico", ".png", ".jpg", ".jpeg",
-    ".gif", ".svg", ".webp", ".wasm", ".map",
-})
-_RATE_LIMITED_PATHS = frozenset({
-    "/api/rebuild", "/api/sync", "/api/codemode", "/api/slice-for-task", "/api/check-diff", "/api/handoff-pack",
-    "/api/impact", "/api/context-pack", "/api/search", "/api/mission-pack",
-})
+_STATIC_UI_SUFFIXES = frozenset(
+    {
+        ".html",
+        ".js",
+        ".mjs",
+        ".css",
+        ".woff",
+        ".woff2",
+        ".ttf",
+        ".otf",
+        ".ico",
+        ".png",
+        ".jpg",
+        ".jpeg",
+        ".gif",
+        ".svg",
+        ".webp",
+        ".wasm",
+        ".map",
+    }
+)
+_RATE_LIMITED_PATHS = frozenset(
+    {
+        "/api/rebuild",
+        "/api/sync",
+        "/api/codemode",
+        "/api/slice-for-task",
+        "/api/check-diff",
+        "/api/handoff-pack",
+        "/api/impact",
+        "/api/context-pack",
+        "/api/search",
+        "/api/mission-pack",
+    }
+)
 DEFAULT_RATE_LIMIT = "30/min"
 _LIMITER_LOCK = threading.Lock()
 _LIMITER_STATE: tuple[str, TokenBucketLimiter | None] | None = None
@@ -1296,7 +1430,10 @@ def run_server(
     print(f"Knowledge Portal running on http://{host}:{port}/dashboard.html", flush=True)
     print(f"  UI: {paths.ui_dir}\n  Data: {paths.data_dir}", flush=True)
     if not (paths.data_dir / "graph.json").is_file():
-        print("  No data yet: run `knowledge-portal scan <project>` (the dashboard shows an empty state until then).", flush=True)
+        print(
+            "  No data yet: run `knowledge-portal scan <project>` (the dashboard shows an empty state until then).",
+            flush=True,
+        )
     if generated:
         print(
             "API token required for mutating requests"

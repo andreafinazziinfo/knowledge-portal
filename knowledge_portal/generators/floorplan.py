@@ -38,6 +38,7 @@ def parse_yaml_zero_dep(text: str) -> Dict[str, Any]:
     """
     try:
         import yaml  # type: ignore
+
         res = yaml.safe_load(text)
         if isinstance(res, dict):
             return res
@@ -122,42 +123,77 @@ def get_default_architecture() -> Dict[str, Any]:
                 "name": "Layer 1: Frontend & Presentation",
                 "color": "#38bdf8",
                 "services": [
-                    {"id": "web-app", "name": "Web Application", "desc": "Interactive single-page app and client portal", "status": "active"},
-                    {"id": "admin-portal", "name": "Admin Console", "desc": "Back-office management interface", "status": "active"}
-                ]
+                    {
+                        "id": "web-app",
+                        "name": "Web Application",
+                        "desc": "Interactive single-page app and client portal",
+                        "status": "active",
+                    },
+                    {
+                        "id": "admin-portal",
+                        "name": "Admin Console",
+                        "desc": "Back-office management interface",
+                        "status": "active",
+                    },
+                ],
             },
             {
                 "id": "gateway",
                 "name": "Layer 2: Gateway & Security",
                 "color": "#0284c7",
                 "services": [
-                    {"id": "api-gateway", "name": "API Gateway", "desc": "Reverse proxy, rate limiting and auth routing", "status": "active"}
-                ]
+                    {
+                        "id": "api-gateway",
+                        "name": "API Gateway",
+                        "desc": "Reverse proxy, rate limiting and auth routing",
+                        "status": "active",
+                    }
+                ],
             },
             {
                 "id": "application",
                 "name": "Layer 3: Core Application Services",
                 "color": "#8b5cf6",
                 "services": [
-                    {"id": "core-engine", "name": "Core Service Engine", "desc": "Business logic and async tasks", "status": "active"},
-                    {"id": "auth-service", "name": "Auth Service", "desc": "Identity provider and token validator", "status": "active"}
-                ]
+                    {
+                        "id": "core-engine",
+                        "name": "Core Service Engine",
+                        "desc": "Business logic and async tasks",
+                        "status": "active",
+                    },
+                    {
+                        "id": "auth-service",
+                        "name": "Auth Service",
+                        "desc": "Identity provider and token validator",
+                        "status": "active",
+                    },
+                ],
             },
             {
                 "id": "persistence",
                 "name": "Layer 4: Storage & Persistence",
                 "color": "#10b981",
                 "services": [
-                    {"id": "db-primary", "name": "Primary Database", "desc": "Relational transactional database", "status": "active"},
-                    {"id": "cache-store", "name": "Memory Cache", "desc": "Key-value cache and fast buffer", "status": "active"}
-                ]
-            }
+                    {
+                        "id": "db-primary",
+                        "name": "Primary Database",
+                        "desc": "Relational transactional database",
+                        "status": "active",
+                    },
+                    {
+                        "id": "cache-store",
+                        "name": "Memory Cache",
+                        "desc": "Key-value cache and fast buffer",
+                        "status": "active",
+                    },
+                ],
+            },
         ],
         "connections": [
             {"from": "presentation", "to": "gateway"},
             {"from": "gateway", "to": "application"},
-            {"from": "application", "to": "persistence"}
-        ]
+            {"from": "application", "to": "persistence"},
+        ],
     }
 
 
@@ -216,7 +252,7 @@ def compile_floorplan_svg(arch: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
     # Render Layers
     for i, layer in enumerate(layers):
         l_id = str(layer.get("id", f"layer_{i}"))
-        l_name = str(layer.get("name", f"Layer {i+1}"))
+        l_name = str(layer.get("name", f"Layer {i + 1}"))
         color = _safe_color(layer.get("color", DEFAULT_COLOR))
         y = margin_top + i * (layer_height + layer_gap)
 

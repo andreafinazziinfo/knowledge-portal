@@ -23,6 +23,7 @@ class TokenEfficientQueries(CodeModeQueries):
 
     def module_cards(self) -> dict[str, Any]:
         from knowledge_portal.generators.module_cards import generate_module_cards
+
         f = self.data_dir / "module-cards.json"
         if f.exists():
             try:
@@ -34,6 +35,7 @@ class TokenEfficientQueries(CodeModeQueries):
     def slice_for_task(self, task: str, max_tokens: int = 2000, focus_paths: list[str] | None = None) -> dict[str, Any]:
         from knowledge_portal.generators.module_cards import generate_module_cards
         from knowledge_portal.generators.test_oracle import generate_test_oracle
+
         return _budget_slice_for_task(
             self,
             task=task,
@@ -45,6 +47,7 @@ class TokenEfficientQueries(CodeModeQueries):
 
     def check_diff(self, files: list[str] | None = None, base: str = "HEAD", max_tokens: int = 1500) -> dict[str, Any]:
         from knowledge_portal.generators.test_oracle import generate_test_oracle
+
         return _budget_check_diff(
             self,
             files=files,
@@ -55,6 +58,7 @@ class TokenEfficientQueries(CodeModeQueries):
 
     def agent_instructions_audit(self, detail: str = "summary") -> dict[str, Any]:
         from knowledge_portal.generators.agent_instructions_audit import generate_agent_instructions_audit
+
         f = self.data_dir / "agent-instructions-audit.json"
         if f.exists():
             try:
@@ -67,6 +71,7 @@ class TokenEfficientQueries(CodeModeQueries):
 
     def handoff_pack(self, task: str = "", files: list[str] | None = None, max_tokens: int = 1500) -> dict[str, Any]:
         from knowledge_portal.generators.test_oracle import generate_test_oracle
+
         return build_handoff_pack(
             self,
             task=task,
@@ -83,6 +88,7 @@ class TokenEfficientQueries(CodeModeQueries):
         include_slow: bool = False,
     ) -> dict[str, Any]:
         from knowledge_portal.generators.test_oracle import generate_test_oracle
+
         return _budget_query_test_oracle(
             self,
             files=files,
@@ -94,6 +100,7 @@ class TokenEfficientQueries(CodeModeQueries):
 
     def sarif_findings(self, tool: str = "", severity: str = "", detail: str = "summary") -> dict[str, Any]:
         from knowledge_portal.generators.sarif_ingestor import generate_sarif_findings
+
         f = self.data_dir / "sarif-findings.json"
         if f.exists():
             try:
@@ -106,7 +113,8 @@ class TokenEfficientQueries(CodeModeQueries):
         s_q = (severity or "").strip().upper()
         if t_q or s_q:
             filtered = [
-                item for item in (data.get("findings") or [])
+                item
+                for item in (data.get("findings") or [])
                 if isinstance(item, dict)
                 and (not t_q or str(item.get("tool", "")).lower() == t_q)
                 and (not s_q or str(item.get("severity", "")).upper() == s_q)
@@ -116,6 +124,7 @@ class TokenEfficientQueries(CodeModeQueries):
 
     def vertical_slice(self, query: str = "", layer: str = "all", detail: str = "summary") -> dict[str, Any]:
         from knowledge_portal.generators.vertical_slices import generate_vertical_slices
+
         return _budget_query_vertical_slice(
             self,
             query=query,
@@ -126,6 +135,7 @@ class TokenEfficientQueries(CodeModeQueries):
 
     def async_topology(self, kind: str = "all", query: str = "", detail: str = "summary") -> dict[str, Any]:
         from knowledge_portal.generators.async_topology import generate_async_topology
+
         return _budget_query_async_topology(
             self,
             kind=kind,
@@ -137,6 +147,7 @@ class TokenEfficientQueries(CodeModeQueries):
     def contract(self, kind: str = "schemas", query: str = "", detail: str = "summary") -> dict[str, Any]:
         from knowledge_portal.generators.data_contracts import generate_data_contracts
         from knowledge_portal.generators.runtime_modes import generate_runtime_modes
+
         return _budget_query_contract(
             self,
             kind=kind,
@@ -148,6 +159,7 @@ class TokenEfficientQueries(CodeModeQueries):
 
     def data_contracts_full(self) -> dict[str, Any]:
         from knowledge_portal.generators.data_contracts import generate_data_contracts
+
         loaded = self._load_json("data-contracts.json")
         if isinstance(loaded, dict):
             return loaded
@@ -155,6 +167,7 @@ class TokenEfficientQueries(CodeModeQueries):
 
     def runtime_modes_full(self) -> dict[str, Any]:
         from knowledge_portal.generators.runtime_modes import generate_runtime_modes
+
         loaded = self._load_json("runtime-modes.json")
         if isinstance(loaded, dict):
             return loaded

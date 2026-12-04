@@ -27,4 +27,3 @@ def build_summary_view(tool_name: str, data: dict[str, Any]) -> dict[str, Any]:
             out[k] = v
     out["_drilldown_hint"] = "Pass detail='compact' or detail='full' for complete data."
     return out
-

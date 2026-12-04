@@ -29,6 +29,7 @@ def _try_treesitter_extract(content: str, rel_path: str, lang: str) -> Tuple[boo
         return False, []
     try:
         import importlib
+
         gram_mod = importlib.import_module(spec[0])
         lang_fn = getattr(gram_mod, spec[1])
         parser = Parser(Language(lang_fn()))
@@ -54,15 +55,21 @@ def _try_treesitter_extract(content: str, rel_path: str, lang: str) -> Tuple[boo
         if node.type in target_types:
             name_node = node.child_by_field_name("name")
             if name_node is not None:
-                sym = content.encode("utf-8", errors="ignore")[name_node.start_byte:name_node.end_byte].decode("utf-8", errors="ignore").strip()
+                sym = (
+                    content.encode("utf-8", errors="ignore")[name_node.start_byte : name_node.end_byte]
+                    .decode("utf-8", errors="ignore")
+                    .strip()
+                )
                 if sym:
-                    extracted.append({
-                        "id": f"ts_{lang}_{sanitize_id(rel_path)}_{sanitize_id(sym)}",
-                        "label": sym,
-                        "type": target_types[node.type],
-                        "lang": lang,
-                        "path": rel_path,
-                        "parser": "tree-sitter",
-                    })
+                    extracted.append(
+                        {
+                            "id": f"ts_{lang}_{sanitize_id(rel_path)}_{sanitize_id(sym)}",
+                            "label": sym,
+                            "type": target_types[node.type],
+                            "lang": lang,
+                            "path": rel_path,
+                            "parser": "tree-sitter",
+                        }
+                    )
         stack.extend(node.children)
     return (len(extracted) > 0), extracted

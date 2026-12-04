@@ -118,7 +118,12 @@ def apply_detail_budget(
     if mode == "full":
         tok = estimate_tokens(data)
         if tok > 10000:
-            return {**data, "_detail": "full", "_estimated_tokens": tok, "_warning": f"Large payload (~{tok} tokens). Prefer detail='summary' or detail='compact'."}
+            return {
+                **data,
+                "_detail": "full",
+                "_estimated_tokens": tok,
+                "_warning": f"Large payload (~{tok} tokens). Prefer detail='summary' or detail='compact'.",
+            }
         return {**data, "_detail": "full"}
 
     lim = max(1, min(int(limit or 25), 100))
@@ -189,4 +194,3 @@ def _load_or_generate(engine: Any, filename: str, generator_fn: Any) -> dict[str
         except Exception:
             pass
     return generator_fn(engine.project_dir, engine.data_dir)
-

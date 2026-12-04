@@ -15,13 +15,49 @@ from knowledge_portal.core.gitsafe import safe_git_paths, safe_git_ref
 _SYNC_IO_FUNCS = frozenset({"sleep", "urlopen", "get", "post", "put", "delete", "run", "call", "check_output"})
 _SYNC_IO_MODS = frozenset({"time", "requests", "urllib", "subprocess"})
 
-_STDLIB_MODULES: frozenset[str] = getattr(sys, "stdlib_module_names", frozenset({
-    "os", "sys", "re", "json", "math", "time", "pathlib", "typing", "ast",
-    "collections", "itertools", "functools", "subprocess", "threading",
-    "http", "urllib", "sqlite3", "argparse", "shutil", "hmac", "hashlib",
-    "datetime", "logging", "dataclasses", "enum", "io", "csv", "xml",
-    "asyncio", "contextlib", "copy", "tempfile", "unittest", "uuid", "fcntl",
-}))
+_STDLIB_MODULES: frozenset[str] = getattr(
+    sys,
+    "stdlib_module_names",
+    frozenset(
+        {
+            "os",
+            "sys",
+            "re",
+            "json",
+            "math",
+            "time",
+            "pathlib",
+            "typing",
+            "ast",
+            "collections",
+            "itertools",
+            "functools",
+            "subprocess",
+            "threading",
+            "http",
+            "urllib",
+            "sqlite3",
+            "argparse",
+            "shutil",
+            "hmac",
+            "hashlib",
+            "datetime",
+            "logging",
+            "dataclasses",
+            "enum",
+            "io",
+            "csv",
+            "xml",
+            "asyncio",
+            "contextlib",
+            "copy",
+            "tempfile",
+            "unittest",
+            "uuid",
+            "fcntl",
+        }
+    ),
+)
 
 
 def _load_known_packages(data_dir: Path) -> set[str]:
@@ -46,10 +82,15 @@ def ai_slop_and_cheat_guard(project_dir: Path, files: list[str], base: str, data
     alerts: list[dict[str, Any]] = []
     known_pkgs = _load_known_packages(data_dir)
     # Local top-level packages in repo
-    local_tops = {
-        p.name for p in project_dir.iterdir()
-        if p.is_dir() and not p.name.startswith(".")
-    } | {"app", "backend", "frontend", "scripts", "tests", "knowledge_portal", "src"}
+    local_tops = {p.name for p in project_dir.iterdir() if p.is_dir() and not p.name.startswith(".")} | {
+        "app",
+        "backend",
+        "frontend",
+        "scripts",
+        "tests",
+        "knowledge_portal",
+        "src",
+    }
 
     for rel in files[:25]:
         norm = rel.replace("\\", "/").lstrip("./")
@@ -66,7 +107,14 @@ def ai_slop_and_cheat_guard(project_dir: Path, files: list[str], base: str, data
         # 1. noqa / type: ignore spam
         noqa_cnt = len(re.findall(r"#\s*(?:noqa|type:\s*ignore)", text))
         if noqa_cnt >= 6:
-            alerts.append({"rule": "SUPPRESSION_SPAM", "severity": "WARN", "path": norm, "detail": f"{noqa_cnt} `# noqa`/`# type: ignore` suppressions"})
+            alerts.append(
+                {
+                    "rule": "SUPPRESSION_SPAM",
+                    "severity": "WARN",
+                    "path": norm,
+                    "detail": f"{noqa_cnt} `# noqa`/`# type: ignore` suppressions",
+                }
+            )
 
         # 2. AST checks: phantom imports + sync I/O in async def
         try:
@@ -109,23 +157,31 @@ def ai_slop_and_cheat_guard(project_dir: Path, files: list[str], base: str, data
                     }
                     if m_low in _PIP_IMPORT_ALIASES:
                         continue
-                    alerts.append({
-                        "rule": "PHANTOM_IMPORT",
-                        "severity": "WARN",
-                        "path": norm,
-                        "detail": f"Import `{mod}` not found in stdlib, local packages, or stack inventory.",
-                    })
+                    alerts.append(
+                        {
+                            "rule": "PHANTOM_IMPORT",
+                            "severity": "WARN",
+                            "path": norm,
+                            "detail": f"Import `{mod}` not found in stdlib, local packages, or stack inventory.",
+                        }
+                    )
                     break
             elif isinstance(node, ast.AsyncFunctionDef):
                 for sub in ast.walk(node):
                     if isinstance(sub, ast.Call) and isinstance(sub.func, ast.Attribute):
-                        if sub.func.attr in _SYNC_IO_FUNCS and isinstance(sub.func.value, ast.Name) and sub.func.value.id in _SYNC_IO_MODS:
-                            alerts.append({
-                                "rule": "SYNC_IO_IN_ASYNC",
-                                "severity": "WARN",
-                                "path": norm,
-                                "detail": f"Blocking `{sub.func.value.id}.{sub.func.attr}()` inside `async def {node.name}`",
-                            })
+                        if (
+                            sub.func.attr in _SYNC_IO_FUNCS
+                            and isinstance(sub.func.value, ast.Name)
+                            and sub.func.value.id in _SYNC_IO_MODS
+                        ):
+                            alerts.append(
+                                {
+                                    "rule": "SYNC_IO_IN_ASYNC",
+                                    "severity": "WARN",
+                                    "path": norm,
+                                    "detail": f"Blocking `{sub.func.value.id}.{sub.func.attr}()` inside `async def {node.name}`",
+                                }
+                            )
                             break
 
     # 3. Check git diff for removed asserts
@@ -133,7 +189,9 @@ def ai_slop_and_cheat_guard(project_dir: Path, files: list[str], base: str, data
         safe_base = safe_git_ref(base, "HEAD")
         safe_files = safe_git_paths(files[:15])
         proc = subprocess.run(
-            ["git", "diff", "-U0", "--end-of-options", safe_base, "--", *safe_files] if safe_files else ["git", "diff", "-U0", "--end-of-options", safe_base],
+            ["git", "diff", "-U0", "--end-of-options", safe_base, "--", *safe_files]
+            if safe_files
+            else ["git", "diff", "-U0", "--end-of-options", safe_base],
             cwd=str(project_dir),
             capture_output=True,
             text=True,
@@ -141,14 +199,20 @@ def ai_slop_and_cheat_guard(project_dir: Path, files: list[str], base: str, data
             check=False,
         )
         if proc.returncode == 0:
-            removed_asserts = sum(1 for ln in proc.stdout.splitlines() if ln.startswith("-") and not ln.startswith("---") and re.match(r"-\s*assert\b", ln))
+            removed_asserts = sum(
+                1
+                for ln in proc.stdout.splitlines()
+                if ln.startswith("-") and not ln.startswith("---") and re.match(r"-\s*assert\b", ln)
+            )
             if removed_asserts > 0:
-                alerts.append({
-                    "rule": "ASSERT_REMOVAL",
-                    "severity": "WARN",
-                    "path": "git_diff",
-                    "detail": f"{removed_asserts} `assert` statement(s) removed in diff against `{base}`.",
-                })
+                alerts.append(
+                    {
+                        "rule": "ASSERT_REMOVAL",
+                        "severity": "WARN",
+                        "path": "git_diff",
+                        "detail": f"{removed_asserts} `assert` statement(s) removed in diff against `{base}`.",
+                    }
+                )
     except Exception:
         pass
 

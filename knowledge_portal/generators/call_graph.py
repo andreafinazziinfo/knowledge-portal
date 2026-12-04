@@ -27,40 +27,173 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-_IGNORE_DIRS = frozenset({
-    ".git", "node_modules", "dist", "dev-dist", "build", ".venv", "venv",
-    "__pycache__", ".idea", ".vscode", "target", "vendor", "bin", "obj", "frozen", "coverage",
-})
-_BUILTINS = frozenset(dir(builtins)) | frozenset({
-    "append", "extend", "get", "items", "keys", "values", "update", "pop", "strip",
-    "split", "join", "replace", "lower", "upper", "startswith", "endswith", "format",
-    "encode", "decode", "read", "write", "close", "info", "debug", "warning", "error",
-    "exception", "add", "remove", "sort", "copy", "clear", "mkdir", "exists", "is_file",
-    "read_text", "write_text", "loads", "dumps", "match", "search", "findall", "sub",
-})
+_IGNORE_DIRS = frozenset(
+    {
+        ".git",
+        "node_modules",
+        "dist",
+        "dev-dist",
+        "build",
+        ".venv",
+        "venv",
+        "__pycache__",
+        ".idea",
+        ".vscode",
+        "target",
+        "vendor",
+        "bin",
+        "obj",
+        "frozen",
+        "coverage",
+    }
+)
+_BUILTINS = frozenset(dir(builtins)) | frozenset(
+    {
+        "append",
+        "extend",
+        "get",
+        "items",
+        "keys",
+        "values",
+        "update",
+        "pop",
+        "strip",
+        "split",
+        "join",
+        "replace",
+        "lower",
+        "upper",
+        "startswith",
+        "endswith",
+        "format",
+        "encode",
+        "decode",
+        "read",
+        "write",
+        "close",
+        "info",
+        "debug",
+        "warning",
+        "error",
+        "exception",
+        "add",
+        "remove",
+        "sort",
+        "copy",
+        "clear",
+        "mkdir",
+        "exists",
+        "is_file",
+        "read_text",
+        "write_text",
+        "loads",
+        "dumps",
+        "match",
+        "search",
+        "findall",
+        "sub",
+    }
+)
 _SQL_TABLE_RE = re.compile(r"\b(?:FROM|INTO|UPDATE|JOIN)\s+([a-zA-Z_][a-zA-Z0-9_]{2,})", re.IGNORECASE)
 _SQL_NOISE = frozenset({"select", "where", "values", "set", "table", "index", "dual", "each"})
 
-_ENTRY_NAMES = frozenset({
-    "main", "cli", "run", "app", "create_app", "lifespan", "setup", "teardown",
-    "setUp", "tearDown", "do_GET", "do_POST", "do_PUT", "do_DELETE", "do_PATCH",
-    "do_OPTIONS", "do_HEAD", "log_message", "generic_visit", "default", "format",
-    "emit", "filter", "handle", "to_dict", "from_dict", "model_dump",
-})
-_FRAMEWORK_DECORATORS = frozenset({
-    "get", "post", "put", "patch", "delete", "websocket", "route", "api_route",
-    "middleware", "exception_handler", "on_event", "lifespan", "task", "shared_task",
-    "fixture", "mark", "parametrize", "validator", "field_validator", "model_validator",
-    "computed_field", "property", "classmethod", "staticmethod", "abstractmethod",
-    "overload", "contextmanager", "asynccontextmanager", "cached_property", "lru_cache",
-    "command", "option", "argument", "group", "tool", "resource", "prompt", "receiver",
-    "hookimpl", "singledispatch", "register", "wraps", "dataclass",
-})
-_FRAMEWORK_BASES = frozenset({
-    "BaseModel", "BaseSettings", "Enum", "IntEnum", "StrEnum", "Exception", "Protocol",
-    "ABC", "BaseHTTPRequestHandler", "SimpleHTTPRequestHandler", "NodeVisitor",
-    "NodeTransformer", "TestCase", "TypedDict", "NamedTuple",
-})
+_ENTRY_NAMES = frozenset(
+    {
+        "main",
+        "cli",
+        "run",
+        "app",
+        "create_app",
+        "lifespan",
+        "setup",
+        "teardown",
+        "setUp",
+        "tearDown",
+        "do_GET",
+        "do_POST",
+        "do_PUT",
+        "do_DELETE",
+        "do_PATCH",
+        "do_OPTIONS",
+        "do_HEAD",
+        "log_message",
+        "generic_visit",
+        "default",
+        "format",
+        "emit",
+        "filter",
+        "handle",
+        "to_dict",
+        "from_dict",
+        "model_dump",
+    }
+)
+_FRAMEWORK_DECORATORS = frozenset(
+    {
+        "get",
+        "post",
+        "put",
+        "patch",
+        "delete",
+        "websocket",
+        "route",
+        "api_route",
+        "middleware",
+        "exception_handler",
+        "on_event",
+        "lifespan",
+        "task",
+        "shared_task",
+        "fixture",
+        "mark",
+        "parametrize",
+        "validator",
+        "field_validator",
+        "model_validator",
+        "computed_field",
+        "property",
+        "classmethod",
+        "staticmethod",
+        "abstractmethod",
+        "overload",
+        "contextmanager",
+        "asynccontextmanager",
+        "cached_property",
+        "lru_cache",
+        "command",
+        "option",
+        "argument",
+        "group",
+        "tool",
+        "resource",
+        "prompt",
+        "receiver",
+        "hookimpl",
+        "singledispatch",
+        "register",
+        "wraps",
+        "dataclass",
+    }
+)
+_FRAMEWORK_BASES = frozenset(
+    {
+        "BaseModel",
+        "BaseSettings",
+        "Enum",
+        "IntEnum",
+        "StrEnum",
+        "Exception",
+        "Protocol",
+        "ABC",
+        "BaseHTTPRequestHandler",
+        "SimpleHTTPRequestHandler",
+        "NodeVisitor",
+        "NodeTransformer",
+        "TestCase",
+        "TypedDict",
+        "NamedTuple",
+    }
+)
 
 # JS/TS/Vue export & import regexes
 _JS_EXPORT_DECL_RE = re.compile(
@@ -69,7 +202,9 @@ _JS_EXPORT_DECL_RE = re.compile(
 )
 _JS_NAMED_IMPORT_RE = re.compile(r"import\s+(?:type\s+)?\{([^}]+)\}\s+from\s+['\"]([^'\"]+)['\"]", re.DOTALL)
 _JS_REEXPORT_RE = re.compile(r"export\s+(?:type\s+)?\{([^}]+)\}\s+from\s+['\"]([^'\"]+)['\"]", re.DOTALL)
-_JS_DEFAULT_IMPORT_RE = re.compile(r"import\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*(?:,\s*\{[^}]*\})?\s+from\s+['\"]([^'\"]+)['\"]")
+_JS_DEFAULT_IMPORT_RE = re.compile(
+    r"import\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*(?:,\s*\{[^}]*\})?\s+from\s+['\"]([^'\"]+)['\"]"
+)
 _JS_NS_IMPORT_RE = re.compile(r"import\s+\*\s+as\s+([A-Za-z_$][A-Za-z0-9_$]*)\s+from\s+['\"]([^'\"]+)['\"]")
 _JS_DYNAMIC_IMPORT_RE = re.compile(r"import\s*\(\s*['\"]([^'\"]+)['\"]\s*\)")
 _JS_VUE_TAG_RE = re.compile(r"<([A-Z][A-Za-z0-9]+|[a-z]+-[a-z0-9-]+)[\s/>]")
@@ -135,7 +270,11 @@ def _extract_dunder_all(tree: ast.Module) -> set[str]:
     for node in tree.body:
         if isinstance(node, ast.Assign):
             for tgt in node.targets:
-                if isinstance(tgt, ast.Name) and tgt.id == "__all__" and isinstance(node.value, (ast.List, ast.Tuple, ast.Set)):
+                if (
+                    isinstance(tgt, ast.Name)
+                    and tgt.id == "__all__"
+                    and isinstance(node.value, (ast.List, ast.Tuple, ast.Set))
+                ):
                     for elt in node.value.elts:
                         if isinstance(elt, ast.Constant) and isinstance(elt.value, str):
                             exported.add(elt.value)
@@ -182,7 +321,9 @@ def _kebab_to_pascal(name: str) -> str:
     return "".join(p.capitalize() for p in name.split("-") if p)
 
 
-def _scan_js_ts_vue_dead_code(project_dir: Path, max_files: int = 2000) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+def _scan_js_ts_vue_dead_code(
+    project_dir: Path, max_files: int = 2000
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Build JS/TS/Vue export/import graph and detect unused exports & unimported .vue components."""
     exported_symbols: list[dict[str, Any]] = []
     vue_components: list[dict[str, Any]] = []
@@ -272,57 +413,65 @@ def _scan_js_ts_vue_dead_code(project_dir: Path, max_files: int = 2000) -> tuple
 
             if ext == ".vue":
                 stem = Path(fname).stem
-                vue_components.append({
-                    "symbol": stem,
-                    "kind": "vue_component",
-                    "language": "vue",
-                    "file": rel,
-                    "line": 1,
-                    "stem_lower": stem.lower(),
-                })
+                vue_components.append(
+                    {
+                        "symbol": stem,
+                        "kind": "vue_component",
+                        "language": "vue",
+                        "file": rel,
+                        "line": 1,
+                        "stem_lower": stem.lower(),
+                    }
+                )
             elif ext in (".ts", ".tsx", ".js", ".jsx"):
                 for m in _JS_EXPORT_DECL_RE.finditer(src):
                     sym = m.group(1)
                     lineno = src.count("\n", 0, m.start()) + 1
-                    exported_symbols.append({
-                        "symbol": sym,
-                        "kind": "js_export",
-                        "language": "typescript" if ext in (".ts", ".tsx") else "javascript",
-                        "file": rel,
-                        "line": lineno,
-                    })
+                    exported_symbols.append(
+                        {
+                            "symbol": sym,
+                            "kind": "js_export",
+                            "language": "typescript" if ext in (".ts", ".tsx") else "javascript",
+                            "file": rel,
+                            "line": lineno,
+                        }
+                    )
 
     unused_exports: list[dict[str, Any]] = []
     for item in exported_symbols:
         importers = imported_names_by_other.get(item["symbol"], set()) - {item["file"]}
         if not importers:
-            unused_exports.append({
-                "rule": "DEAD_JS_EXPORT",
-                "severity": "LOW",
-                "symbol": item["symbol"],
-                "kind": item["kind"],
-                "language": item["language"],
-                "file": item["file"],
-                "line": item["line"],
-                "detail": f"Exported symbol `{item['symbol']}` is never imported by any other module",
-                "remediation": "Remove `export` keyword or delete dead symbol if no longer required.",
-            })
+            unused_exports.append(
+                {
+                    "rule": "DEAD_JS_EXPORT",
+                    "severity": "LOW",
+                    "symbol": item["symbol"],
+                    "kind": item["kind"],
+                    "language": item["language"],
+                    "file": item["file"],
+                    "line": item["line"],
+                    "detail": f"Exported symbol `{item['symbol']}` is never imported by any other module",
+                    "remediation": "Remove `export` keyword or delete dead symbol if no longer required.",
+                }
+            )
 
     unused_vue: list[dict[str, Any]] = []
     for comp in vue_components:
         importers = imported_paths_by_other.get(comp["stem_lower"], set()) - {comp["file"]}
         if not importers:
-            unused_vue.append({
-                "rule": "DEAD_VUE_COMPONENT",
-                "severity": "MEDIUM",
-                "symbol": comp["symbol"],
-                "kind": comp["kind"],
-                "language": "vue",
-                "file": comp["file"],
-                "line": 1,
-                "detail": f"Vue component `{comp['symbol']}.vue` is never imported or referenced in templates",
-                "remediation": "Wire into parent view/router or archive unused component.",
-            })
+            unused_vue.append(
+                {
+                    "rule": "DEAD_VUE_COMPONENT",
+                    "severity": "MEDIUM",
+                    "symbol": comp["symbol"],
+                    "kind": comp["kind"],
+                    "language": "vue",
+                    "file": comp["file"],
+                    "line": 1,
+                    "detail": f"Vue component `{comp['symbol']}.vue` is never imported or referenced in templates",
+                    "remediation": "Wire into parent view/router or archive unused component.",
+                }
+            )
 
     unused_exports.sort(key=lambda x: (x["file"], x["line"]))
     unused_vue.sort(key=lambda x: x["file"])
@@ -338,7 +487,9 @@ class _CallGraphIndex:
     mod_to_rel: dict[str, str] = field(default_factory=dict)
     file_dunder_all: dict[str, set[str]] = field(default_factory=dict)
     external_refs: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))  # name -> files referencing it
-    symbol_meta: dict[str, dict[str, Any]] = field(default_factory=dict)  # sid -> extra metadata for dead-code filtering
+    symbol_meta: dict[str, dict[str, Any]] = field(
+        default_factory=dict
+    )  # sid -> extra metadata for dead-code filtering
     scanned: int = 0
 
 
@@ -366,7 +517,9 @@ def _call_target(sub: ast.Call) -> tuple[str, str]:
     return obj_name, cname
 
 
-def _analyze_function_body(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> tuple[list[tuple[str, str]], set[str], set[str]]:
+def _analyze_function_body(
+    fn: ast.FunctionDef | ast.AsyncFunctionDef,
+) -> tuple[list[tuple[str, str]], set[str], set[str]]:
     callees_raw: list[tuple[str, str]] = []
     tables: set[str] = set()
     raises: set[str] = set()
@@ -483,7 +636,9 @@ def _first_in_file(idx: _CallGraphIndex, cands: list[str], imp_rel: str | None) 
     return next((c for c in cands if idx.symbols[c]["file"] == imp_rel), None)
 
 
-def _resolve_import_target(idx: _CallGraphIndex, imports: dict[str, tuple[str, str]], obj_name: str, cname: str) -> str | None:
+def _resolve_import_target(
+    idx: _CallGraphIndex, imports: dict[str, tuple[str, str]], obj_name: str, cname: str
+) -> str | None:
     """1. Explicit import resolution (`from mod import fn as alias` or `mod.fn()`)."""
     if not obj_name and cname in imports:
         imp_mod, orig_name = imports[cname]
@@ -502,7 +657,11 @@ def _resolve_local_target(
     target_id: str | None = None
     if obj_name in ("self", "cls") and src_cls:
         target_id = next(
-            (c for c in cands if idx.symbols[c]["file"] == src_file and (idx.symbol_meta.get(c) or {}).get("cls_name") == src_cls),
+            (
+                c
+                for c in cands
+                if idx.symbols[c]["file"] == src_file and (idx.symbol_meta.get(c) or {}).get("cls_name") == src_cls
+            ),
             None,
         )
     if target_id is None:
@@ -567,18 +726,20 @@ def _find_dead_python_symbols(idx: _CallGraphIndex) -> list[dict[str, Any]]:
         if idx.external_refs.get(name, set()) - {rel}:
             continue
         kind = "method" if meta.get("cls_name") else "function"
-        dead.append({
-            "rule": "DEAD_PYTHON_SYMBOL",
-            "severity": "LOW",
-            "symbol": sym["qname"],
-            "kind": kind,
-            "language": "python",
-            "file": rel,
-            "line": sym["line"],
-            "signature": sym["signature"],
-            "detail": f"Python {kind} `{sym['qname']}` has 0 callers and 0 cross-file references",
-            "remediation": "Verify if invoked dynamically; otherwise remove dead code to reduce maintenance surface.",
-        })
+        dead.append(
+            {
+                "rule": "DEAD_PYTHON_SYMBOL",
+                "severity": "LOW",
+                "symbol": sym["qname"],
+                "kind": kind,
+                "language": "python",
+                "file": rel,
+                "line": sym["line"],
+                "signature": sym["signature"],
+                "detail": f"Python {kind} `{sym['qname']}` has 0 callers and 0 cross-file references",
+                "remediation": "Verify if invoked dynamically; otherwise remove dead code to reduce maintenance surface.",
+            }
+        )
     dead.sort(key=lambda x: (x["file"], x["line"]))
     return dead
 
@@ -591,15 +752,17 @@ def _build_chain(symbols: dict[str, dict[str, Any]], entry: dict[str, Any]) -> d
     while frontier and len(steps) < 18:
         cur_id, depth = frontier.pop(0)
         cur = symbols[cur_id]
-        steps.append({
-            "depth": depth,
-            "id": cur["id"],
-            "qname": cur["qname"],
-            "file": cur["file"],
-            "line": cur["line"],
-            "signature": cur["signature"],
-            "db_tables": cur["db_tables"],
-        })
+        steps.append(
+            {
+                "depth": depth,
+                "id": cur["id"],
+                "qname": cur["qname"],
+                "file": cur["file"],
+                "line": cur["line"],
+                "signature": cur["signature"],
+                "db_tables": cur["db_tables"],
+            }
+        )
         tables_all.update(cur["db_tables"])
         if depth < 3:
             for nxt in cur["callees"][:5]:

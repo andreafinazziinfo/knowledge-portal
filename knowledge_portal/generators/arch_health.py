@@ -20,8 +20,19 @@ from typing import Any
 from .arch_health_scc import _tarjan_scc  # noqa: F401  (re-export)
 
 _ENTRY_HINTS = (
-    "main", "index", "app", "cli", "server", "dashboard", "__init__",
-    "manage", "wsgi", "asgi", "conftest", "setup", "vite.config",
+    "main",
+    "index",
+    "app",
+    "cli",
+    "server",
+    "dashboard",
+    "__init__",
+    "manage",
+    "wsgi",
+    "asgi",
+    "conftest",
+    "setup",
+    "vite.config",
 )
 _TEST_HINTS = ("/tests/", "/test/", "test_", ".spec.", ".test.")
 _UI_HINTS = ("ui/", "frontend/", "views/", "components/", "template/", "pages/")
@@ -149,12 +160,14 @@ def _build_module_edges(
             s_path = modules[s]["path"].lower()
             t_path = modules[t]["path"].lower()
             if any(h in s_path for h in _UI_HINTS) and any(h in t_path for h in _DB_HINTS):
-                layer_violations.append({
-                    "source": modules[s]["id"],
-                    "target": modules[t]["id"],
-                    "rule": "UI_TO_DB_DIRECT_DEPENDENCY",
-                    "detail": f"{s_path} -> {t_path}",
-                })
+                layer_violations.append(
+                    {
+                        "source": modules[s]["id"],
+                        "target": modules[t]["id"],
+                        "rule": "UI_TO_DB_DIRECT_DEPENDENCY",
+                        "detail": f"{s_path} -> {t_path}",
+                    }
+                )
     return adj, in_deg, out_deg, layer_violations, domain_edges
 
 
@@ -177,17 +190,19 @@ def _classify_modules(
         if total_deg == 0 and not is_entry:
             orphans.append({"id": m["id"], "label": m["label"], "path": m["path"]})
         if total_deg >= 5 or m["loc"] >= 500 or m["symbols"] >= 25:
-            hubs.append({
-                "id": m["id"],
-                "label": m["label"],
-                "path": m["path"],
-                "domain": m["domain"],
-                "in_degree": ind,
-                "out_degree": outd,
-                "total_degree": total_deg,
-                "symbols": m["symbols"],
-                "loc": m["loc"],
-            })
+            hubs.append(
+                {
+                    "id": m["id"],
+                    "label": m["label"],
+                    "path": m["path"],
+                    "domain": m["domain"],
+                    "in_degree": ind,
+                    "out_degree": outd,
+                    "total_degree": total_deg,
+                    "symbols": m["symbols"],
+                    "loc": m["loc"],
+                }
+            )
 
     hubs.sort(key=lambda h: (-h["total_degree"], -h["symbols"], -h["loc"], h["path"]))
     orphans.sort(key=lambda o: o["path"])
@@ -219,16 +234,18 @@ def _martin_metrics(
         tot_t = sum(modules[k]["total_types"] for k in fkeys)
         abstractness = round(abs_t / tot_t, 3) if tot_t > 0 else 0.0
         distance = round(abs(abstractness + instability - 1.0), 3)
-        martin_metrics.append({
-            "domain": dom,
-            "files": len(fkeys),
-            "ca": ca,
-            "ce": ce,
-            "instability": instability,
-            "abstractness": abstractness,
-            "distance": distance,
-            "zone": _martin_zone(instability, abstractness, distance),
-        })
+        martin_metrics.append(
+            {
+                "domain": dom,
+                "files": len(fkeys),
+                "ca": ca,
+                "ce": ce,
+                "instability": instability,
+                "abstractness": abstractness,
+                "distance": distance,
+                "zone": _martin_zone(instability, abstractness, distance),
+            }
+        )
     return martin_metrics
 
 
@@ -250,20 +267,21 @@ def _radar_scores(
     s_main_seq = max(0, round(100 * (1.0 - min(1.0, avg_dist))))
     # Scale-aware Modularity: penalize proportion of true God-Files (symbols >= 40 or loc >= 800 or total_degree >= 25)
     severe_gods = sum(
-        1 for h in hubs
-        if h.get("symbols", 0) >= 40 or h.get("loc", 0) >= 800 or h.get("total_degree", 0) >= 25
+        1 for h in hubs if h.get("symbols", 0) >= 40 or h.get("loc", 0) >= 800 or h.get("total_degree", 0) >= 25
     )
     god_ratio = (severe_gods / max(1, total_modules)) if total_modules > 0 else 0.0
     s_modularity = max(0, min(100, round(100 - god_ratio * 1800)))
     # ADR-074: Distinguish Stable Core (high in, low out <= 2) from true High Fan-Out / God-Objects
-    bad_coupling_count = sum(
-        1 for h in hubs
-        if h["out_degree"] >= 15 or (h["in_degree"] >= 8 and h["out_degree"] >= 8)
-    )
+    bad_coupling_count = sum(1 for h in hubs if h["out_degree"] >= 15 or (h["in_degree"] >= 8 and h["out_degree"] >= 8))
     s_coupling = max(0, min(100, round(100 - bad_coupling_count * 8)))
 
     score = round(
-        s_cycles * 0.28 + s_layers * 0.22 + s_orphans * 0.15 + s_main_seq * 0.15 + s_modularity * 0.10 + s_coupling * 0.10
+        s_cycles * 0.28
+        + s_layers * 0.22
+        + s_orphans * 0.15
+        + s_main_seq * 0.15
+        + s_modularity * 0.10
+        + s_coupling * 0.10
     )
     grade = "A" if score >= 88 else ("B" if score >= 74 else ("C" if score >= 58 else "D"))
     radar = {
@@ -301,13 +319,12 @@ def compute_arch_health(graph_data: dict[str, Any]) -> dict[str, Any]:
 
     # Domain-level DSM (Dependency Structure Matrix) for top 15 domains
     dsm_domains = top_domains[:15]
-    dsm_matrix = [
-        [domain_edges.get((sd, td), 0) for td in dsm_domains]
-        for sd in dsm_domains
-    ]
+    dsm_matrix = [[domain_edges.get((sd, td), 0) for td in dsm_domains] for sd in dsm_domains]
 
     total_modules = len(modules)
-    radar, score, grade, avg_dist = _radar_scores(cycles, layer_violations, orphans, hubs, martin_metrics, total_modules)
+    radar, score, grade, avg_dist = _radar_scores(
+        cycles, layer_violations, orphans, hubs, martin_metrics, total_modules
+    )
 
     return {
         "generated_at": time.time(),
@@ -401,13 +418,15 @@ def _rules_invalid(rpath: Path, exc: Exception) -> dict[str, Any]:
         "violations_count": 1,
         "errors_count": 1,
         "warnings_count": 0,
-        "violations": [{
-            "rule_id": "invalid-arch-rules-json",
-            "severity": "ERROR",
-            "source": str(rpath.name),
-            "target": "",
-            "message": f"Failed to parse .arch-rules.json: {exc}",
-        }],
+        "violations": [
+            {
+                "rule_id": "invalid-arch-rules-json",
+                "severity": "ERROR",
+                "source": str(rpath.name),
+                "target": "",
+                "message": f"Failed to parse .arch-rules.json: {exc}",
+            }
+        ],
         "passed": False,
     }
 
@@ -477,13 +496,15 @@ def _fan_out_violations(
             continue
         fo = len(fan_out.get(sp, set()))
         if fo > max_fo:
-            out.append({
-                "rule_id": rule_id,
-                "severity": severity,
-                "source": sp,
-                "target": f"fan_out={fo} (max {max_fo})",
-                "message": msg,
-            })
+            out.append(
+                {
+                    "rule_id": rule_id,
+                    "severity": severity,
+                    "source": sp,
+                    "target": f"fan_out={fo} (max {max_fo})",
+                    "message": msg,
+                }
+            )
     return out
 
 
@@ -517,7 +538,11 @@ def evaluate_arch_rules(
 
     errors_cnt = sum(1 for v in violations if v["severity"] == "ERROR")
     warns_cnt = sum(1 for v in violations if v["severity"] == "WARN")
-    rel_file = str(rpath.relative_to(Path(project_dir).resolve())).replace("\\", "/") if (project_dir and rpath.is_relative_to(Path(project_dir).resolve())) else rpath.name
+    rel_file = (
+        str(rpath.relative_to(Path(project_dir).resolve())).replace("\\", "/")
+        if (project_dir and rpath.is_relative_to(Path(project_dir).resolve()))
+        else rpath.name
+    )
     return {
         "available": True,
         "rules_file": rel_file,
@@ -530,7 +555,9 @@ def evaluate_arch_rules(
     }
 
 
-def generate_arch_health(data_dir: Path, project_dir: Path | None = None, rules_file: Path | None = None) -> dict[str, Any]:
+def generate_arch_health(
+    data_dir: Path, project_dir: Path | None = None, rules_file: Path | None = None
+) -> dict[str, Any]:
     """Read graph.json from data_dir, run 8-pillar audit analyzers, and write arch-health.json."""
     from knowledge_portal.generators.audit_analyzers import (
         analyze_code_complexity_and_ai_readiness,
@@ -598,48 +625,183 @@ def generate_arch_health(data_dir: Path, project_dir: Path | None = None, rules_
         mig_sev = (migration_sre.get("migration_safety") or {}).get("by_severity") or {}
         sre_gaps = (migration_sre.get("sre_resilience") or {}).get("gaps") or []
         fe_findings = frontend_hygiene.get("findings") or []
-        hv4["severity_summary"].extend([
-            {
-                "category": "Migration & SRE",
-                "critical": int(mig_sev.get("CRITICAL", 0)),
-                "high": int(mig_sev.get("HIGH", 0)) + sum(1 for g in sre_gaps if g.get("severity") == "HIGH"),
-                "medium": int(mig_sev.get("MEDIUM", 0)) + sum(1 for g in sre_gaps if g.get("severity") == "MEDIUM"),
-            },
-            {
-                "category": "Frontend & a11y",
-                "critical": sum(1 for f in fe_findings if f.get("severity") == "CRITICAL"),
-                "high": sum(1 for f in fe_findings if f.get("severity") == "HIGH"),
-                "medium": sum(1 for f in fe_findings if f.get("severity") == "MEDIUM"),
-            },
-            {
-                "category": "Dead Code",
-                "critical": 0,
-                "high": 0,
-                "medium": int((dead_code_data.get("summary") or {}).get("vue_component_count", 0)),
-            },
-        ])
+        hv4["severity_summary"].extend(
+            [
+                {
+                    "category": "Migration & SRE",
+                    "critical": int(mig_sev.get("CRITICAL", 0)),
+                    "high": int(mig_sev.get("HIGH", 0)) + sum(1 for g in sre_gaps if g.get("severity") == "HIGH"),
+                    "medium": int(mig_sev.get("MEDIUM", 0)) + sum(1 for g in sre_gaps if g.get("severity") == "MEDIUM"),
+                },
+                {
+                    "category": "Frontend & a11y",
+                    "critical": sum(1 for f in fe_findings if f.get("severity") == "CRITICAL"),
+                    "high": sum(1 for f in fe_findings if f.get("severity") == "HIGH"),
+                    "medium": sum(1 for f in fe_findings if f.get("severity") == "MEDIUM"),
+                },
+                {
+                    "category": "Dead Code",
+                    "critical": 0,
+                    "high": 0,
+                    "medium": int((dead_code_data.get("summary") or {}).get("vue_component_count", 0)),
+                },
+            ]
+        )
         report["health_v4"] = hv4
     else:
-        report["complexity"] = {"files_analyzed": 0, "avg_maintainability_index": None, "avg_mccabe": None, "top_complex_files": [], "perf_bloat": {"large_files_count": 0, "large_files": [], "sql_select_star_files": 0, "sql_smells": []}, "ai_readiness": {"score": None, "docstring_coverage_pct": 0.0, "type_hint_coverage_pct": 0.0, "python_functions_analyzed": 0}}
-        report["git_crime_scene"] = {"available": False, "hotspots": [], "temporal_coupling": [], "bus_factor_risks": []}
+        report["complexity"] = {
+            "files_analyzed": 0,
+            "avg_maintainability_index": None,
+            "avg_mccabe": None,
+            "top_complex_files": [],
+            "perf_bloat": {"large_files_count": 0, "large_files": [], "sql_select_star_files": 0, "sql_smells": []},
+            "ai_readiness": {
+                "score": None,
+                "docstring_coverage_pct": 0.0,
+                "type_hint_coverage_pct": 0.0,
+                "python_functions_analyzed": 0,
+            },
+        }
+        report["git_crime_scene"] = {
+            "available": False,
+            "hotspots": [],
+            "temporal_coupling": [],
+            "bus_factor_risks": [],
+        }
         report["coverage"] = {"available": False, "overall_pct": None, "files_measured": 0, "lowest_covered": []}
-        report["extended_checks"] = {"code_clones": {"count": 0, "top_clones": []}, "dependency_hygiene": {"unpinned_count": 0, "unpinned": []}, "security_hygiene": {"findings_count": 0, "findings": []}, "test_ratio": {"prod_files": 0, "test_files": 0, "ratio_pct": 0.0}}
+        report["extended_checks"] = {
+            "code_clones": {"count": 0, "top_clones": []},
+            "dependency_hygiene": {"unpinned_count": 0, "unpinned": []},
+            "security_hygiene": {"findings_count": 0, "findings": []},
+            "test_ratio": {"prod_files": 0, "test_files": 0, "ratio_pct": 0.0},
+        }
         report["health_v4"] = {
             "codescene_risk": {"top_risks": [], "temporal_coupling_enriched": [], "bus_factor_by_domain": []},
-            "owasp_audit": {"findings_count": 0, "by_severity": {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0}, "findings": []},
-            "reliability_ast": {"total_issues": 0, "silent_except_count": 0, "missing_timeout_count": 0, "async_blocking_count": 0, "mutable_default_count": 0, "unclosed_resource_count": 0, "swallowed_exception_count": 0, "late_binding_closure_count": 0, "silent_except": [], "missing_timeout": [], "async_blocking": [], "mutable_defaults": [], "unclosed_resources": [], "swallowed_exceptions": [], "late_binding_closures": []},
-            "frontend_runtime_bugs": {"total_issues": 0, "by_rule": {}, "by_severity": {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0}, "findings": []},
-            "runtime_bugs_v2": {"total_issues": 0, "python_count": 0, "frontend_count": 0, "by_rule": {}, "by_severity": {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0}, "findings": []},
-            "observability": {"prod_print_count": 0, "prod_console_log_count": 0, "has_health_probe": False, "has_ready_probe": False, "probe_files": [], "samples": []},
-            "db_governance": {"n_plus_one_count": 0, "n_plus_one_loops": [], "unbounded_select_count": 0, "unbounded_selects": [], "unreferenced_tables_count": 0, "unreferenced_tables": []},
-            "api_governance": {"mutating_routes_scanned": 0, "unprotected_count": 0, "unprotected_mutating_routes": [], "missing_response_model_count": 0, "missing_response_model": [], "openapi_spec": {"present": False, "path": None, "age_days": None}},
+            "owasp_audit": {
+                "findings_count": 0,
+                "by_severity": {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0},
+                "findings": [],
+            },
+            "reliability_ast": {
+                "total_issues": 0,
+                "silent_except_count": 0,
+                "missing_timeout_count": 0,
+                "async_blocking_count": 0,
+                "mutable_default_count": 0,
+                "unclosed_resource_count": 0,
+                "swallowed_exception_count": 0,
+                "late_binding_closure_count": 0,
+                "silent_except": [],
+                "missing_timeout": [],
+                "async_blocking": [],
+                "mutable_defaults": [],
+                "unclosed_resources": [],
+                "swallowed_exceptions": [],
+                "late_binding_closures": [],
+            },
+            "frontend_runtime_bugs": {
+                "total_issues": 0,
+                "by_rule": {},
+                "by_severity": {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0},
+                "findings": [],
+            },
+            "runtime_bugs_v2": {
+                "total_issues": 0,
+                "python_count": 0,
+                "frontend_count": 0,
+                "by_rule": {},
+                "by_severity": {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0},
+                "findings": [],
+            },
+            "observability": {
+                "prod_print_count": 0,
+                "prod_console_log_count": 0,
+                "has_health_probe": False,
+                "has_ready_probe": False,
+                "probe_files": [],
+                "samples": [],
+            },
+            "db_governance": {
+                "n_plus_one_count": 0,
+                "n_plus_one_loops": [],
+                "unbounded_select_count": 0,
+                "unbounded_selects": [],
+                "unreferenced_tables_count": 0,
+                "unreferenced_tables": [],
+            },
+            "api_governance": {
+                "mutating_routes_scanned": 0,
+                "unprotected_count": 0,
+                "unprotected_mutating_routes": [],
+                "missing_response_model_count": 0,
+                "missing_response_model": [],
+                "openapi_spec": {"present": False, "path": None, "age_days": None},
+            },
             "test_quality": {"by_domain": [], "test_smells_count": 0, "test_smells": []},
-            "supply_chain_and_ai": {"pyproject_unpinned_count": 0, "pyproject_unpinned": [], "lockfiles_present": [], "has_lockfile": False, "context_bombs_count": 0, "context_bombs": [], "llms_txt_drift": {"status": "missing", "path": None, "drift_hours": None}},
-            "dead_code_symbols": {"summary": {"python_count": 0, "js_export_count": 0, "vue_component_count": 0, "js_count": 0, "total": 0}, "python_dead_symbols": [], "js_unused_exports": [], "vue_unused_components": []},
-            "quality_telemetry": {"available": False, "sources_found": [], "summary": {"sources_count": 0, "coverage_pct": None, "coverage_domains": 0, "junit_total": 0, "junit_failed": 0, "ruff_issues": 0, "mypy_errors": 0, "tsc_errors": 0}},
-            "migration_sre": {"migration_safety": {"files_scanned": 0, "total_issues": 0, "by_rule": {}, "by_severity": {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0}, "findings": []}, "sre_resilience": {"score_pct": 0, "gaps": [], "fstring_logging_count": 0}, "findings": []},
-            "frontend_hygiene": {"summary": {"fe_files_scanned": 0, "lazy_route_coverage_pct": 100.0, "god_stores_count": 0, "has_error_boundary": False, "a11y_issues_count": 0, "total_issues": 0}, "findings": []},
-            "semantic_clones": {"method": "python_ast_normalized_v1", "functions_analyzed": 0, "clone_groups_count": 0, "duplicated_functions_count": 0, "top_clones": []},
+            "supply_chain_and_ai": {
+                "pyproject_unpinned_count": 0,
+                "pyproject_unpinned": [],
+                "lockfiles_present": [],
+                "has_lockfile": False,
+                "context_bombs_count": 0,
+                "context_bombs": [],
+                "llms_txt_drift": {"status": "missing", "path": None, "drift_hours": None},
+            },
+            "dead_code_symbols": {
+                "summary": {
+                    "python_count": 0,
+                    "js_export_count": 0,
+                    "vue_component_count": 0,
+                    "js_count": 0,
+                    "total": 0,
+                },
+                "python_dead_symbols": [],
+                "js_unused_exports": [],
+                "vue_unused_components": [],
+            },
+            "quality_telemetry": {
+                "available": False,
+                "sources_found": [],
+                "summary": {
+                    "sources_count": 0,
+                    "coverage_pct": None,
+                    "coverage_domains": 0,
+                    "junit_total": 0,
+                    "junit_failed": 0,
+                    "ruff_issues": 0,
+                    "mypy_errors": 0,
+                    "tsc_errors": 0,
+                },
+            },
+            "migration_sre": {
+                "migration_safety": {
+                    "files_scanned": 0,
+                    "total_issues": 0,
+                    "by_rule": {},
+                    "by_severity": {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0},
+                    "findings": [],
+                },
+                "sre_resilience": {"score_pct": 0, "gaps": [], "fstring_logging_count": 0},
+                "findings": [],
+            },
+            "frontend_hygiene": {
+                "summary": {
+                    "fe_files_scanned": 0,
+                    "lazy_route_coverage_pct": 100.0,
+                    "god_stores_count": 0,
+                    "has_error_boundary": False,
+                    "a11y_issues_count": 0,
+                    "total_issues": 0,
+                },
+                "findings": [],
+            },
+            "semantic_clones": {
+                "method": "python_ast_normalized_v1",
+                "functions_analyzed": 0,
+                "clone_groups_count": 0,
+                "duplicated_functions_count": 0,
+                "top_clones": [],
+            },
             "severity_summary": [],
         }
 
@@ -647,12 +809,33 @@ def generate_arch_health(data_dir: Path, project_dir: Path | None = None, rules_
     if project_dir is not None and Path(project_dir).exists():
         from knowledge_portal.generators.cve_ingestor import generate_cve_report
         from knowledge_portal.generators.sarif_ingestor import generate_sarif_findings
+
         p_res = Path(project_dir).resolve()
         report["cve_report"] = generate_cve_report(p_res, data_dir)
         report["sarif_findings"] = generate_sarif_findings(p_res, data_dir)
     else:
-        report["cve_report"] = {"available": False, "sources": [], "summary": {"total": 0, "critical": 0, "high": 0, "medium": 0, "low": 0, "sbom_correlated": 0}, "vulnerabilities": []}
-        report["sarif_findings"] = {"available": False, "summary": {"available": False, "sources_count": 0, "sources": [], "total": 0, "critical": 0, "high": 0, "medium": 0, "low": 0, "by_tool": {}, "by_severity": {}}, "findings": []}
+        report["cve_report"] = {
+            "available": False,
+            "sources": [],
+            "summary": {"total": 0, "critical": 0, "high": 0, "medium": 0, "low": 0, "sbom_correlated": 0},
+            "vulnerabilities": [],
+        }
+        report["sarif_findings"] = {
+            "available": False,
+            "summary": {
+                "available": False,
+                "sources_count": 0,
+                "sources": [],
+                "total": 0,
+                "critical": 0,
+                "high": 0,
+                "medium": 0,
+                "low": 0,
+                "by_tool": {},
+                "by_severity": {},
+            },
+            "findings": [],
+        }
     report["history"] = record_health_history(data_dir, report["summary"])
     report["fix_queue"] = build_actionable_fix_queue(report)
 
@@ -674,7 +857,7 @@ def _load_current_graph(curr_path: Path) -> tuple[set[str], set[tuple[str, str]]
                     p = str(n.get("path") or n.get("id") or "").replace("\\", "/")
                     if p and not _is_denied(p):
                         curr_mods.add(p)
-            for e in (g.get("edges") or g.get("links") or []):
+            for e in g.get("edges") or g.get("links") or []:
                 if isinstance(e, dict):
                     s = str(e.get("source", "")).replace("\\", "/")
                     t = str(e.get("target", "")).replace("\\", "/")
@@ -693,7 +876,7 @@ def _load_previous_snapshot(prev_path: Path) -> tuple[bool, set[str], set[tuple[
         try:
             pg = json.loads(prev_path.read_text(encoding="utf-8"))
             prev_mods = {str(m).replace("\\", "/") for m in (pg.get("modules") or []) if m and not _is_denied(str(m))}
-            for e in (pg.get("edges") or []):
+            for e in pg.get("edges") or []:
                 if isinstance(e, dict):
                     s = str(e.get("source", "")).replace("\\", "/")
                     t = str(e.get("target", "")).replace("\\", "/")

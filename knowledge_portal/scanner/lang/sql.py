@@ -29,7 +29,7 @@ class SqlParser(ParserBase):
                     "foreign_keys": [],
                     "readers": [],
                     "writers": [],
-                    "ddl_sources": []
+                    "ddl_sources": [],
                 }
             return self.db_tables[tname]
 
@@ -40,7 +40,7 @@ class SqlParser(ParserBase):
 
         table_block_pattern = re.compile(
             r"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([A-Za-z0-9_.\"']+)\s*\((.*?)\)(?:\s*;|\s*$)",
-            re.IGNORECASE | re.DOTALL
+            re.IGNORECASE | re.DOTALL,
         )
 
         matches = list(table_block_pattern.finditer(clean))
@@ -56,15 +56,17 @@ class SqlParser(ParserBase):
                     current_raw = m_tbl.group(1).strip("\"'").split(".")[-1]
                     t_id = f"sql_tbl_{sanitize_id(rel_path)}_{current_raw}"
                     current_table = t_id
-                    self.nodes.append({
-                        "id": t_id,
-                        "label": f"🗄️ {current_raw}",
-                        "type": "table",
-                        "lang": "sql",
-                        "path": rel_path,
-                        "line": 1,
-                        "doc": "SQL Table"
-                    })
+                    self.nodes.append(
+                        {
+                            "id": t_id,
+                            "label": f"🗄️ {current_raw}",
+                            "type": "table",
+                            "lang": "sql",
+                            "path": rel_path,
+                            "line": 1,
+                            "doc": "SQL Table",
+                        }
+                    )
                     tbl_entry = _ensure_table(current_raw)
                     _add_ddl_source(tbl_entry, "CREATE_TABLE")
                     continue
@@ -72,31 +74,27 @@ class SqlParser(ParserBase):
                 m_fk = fk_pattern.search(line)
                 if m_fk and current_table and current_raw:
                     ref_tbl = m_fk.group(1).strip("\"'").split(".")[-1]
-                    self.edges.append({
-                        "source": current_table,
-                        "target": ref_tbl,
-                        "type": "foreign_key"
-                    })
-                    self.db_tables[current_raw]["foreign_keys"].append({
-                        "name": f"fk_{current_raw}_{ref_tbl}",
-                        "source_table": current_raw,
-                        "target_table": ref_tbl
-                    })
+                    self.edges.append({"source": current_table, "target": ref_tbl, "type": "foreign_key"})
+                    self.db_tables[current_raw]["foreign_keys"].append(
+                        {"name": f"fk_{current_raw}_{ref_tbl}", "source_table": current_raw, "target_table": ref_tbl}
+                    )
         else:
             for m in matches:
                 raw_tbl = m.group(1).strip("\"'").split(".")[-1]
                 body = m.group(2)
                 t_id = f"sql_tbl_{sanitize_id(rel_path)}_{raw_tbl}"
 
-                self.nodes.append({
-                    "id": t_id,
-                    "label": f"🗄️ {raw_tbl}",
-                    "type": "table",
-                    "lang": "sql",
-                    "path": rel_path,
-                    "line": 1,
-                    "doc": "SQL Table"
-                })
+                self.nodes.append(
+                    {
+                        "id": t_id,
+                        "label": f"🗄️ {raw_tbl}",
+                        "type": "table",
+                        "lang": "sql",
+                        "path": rel_path,
+                        "line": 1,
+                        "doc": "SQL Table",
+                    }
+                )
 
                 columns: List[Dict[str, Any]] = []
                 fks: List[Dict[str, Any]] = []
@@ -105,21 +103,23 @@ class SqlParser(ParserBase):
                 lines = [stmt.strip() for stmt in body.splitlines() if stmt.strip()]
                 for item in lines:
                     item = item.rstrip(",")
-                    fk_m = re.search(r"FOREIGN\s+KEY\s*\(([^\)]+)\)\s*REFERENCES\s+([A-Za-z0-9_.\"']+)\s*(?:\(([^\)]+)\))?", item, re.IGNORECASE)
+                    fk_m = re.search(
+                        r"FOREIGN\s+KEY\s*\(([^\)]+)\)\s*REFERENCES\s+([A-Za-z0-9_.\"']+)\s*(?:\(([^\)]+)\))?",
+                        item,
+                        re.IGNORECASE,
+                    )
                     if fk_m:
                         fk_col = fk_m.group(1).strip()
                         ref_tbl = fk_m.group(2).strip("\"'").split(".")[-1]
-                        fks.append({
-                            "name": f"fk_{raw_tbl}_{ref_tbl}",
-                            "source_table": raw_tbl,
-                            "target_table": ref_tbl,
-                            "column": fk_col
-                        })
-                        self.edges.append({
-                            "source": t_id,
-                            "target": ref_tbl,
-                            "type": "foreign_key"
-                        })
+                        fks.append(
+                            {
+                                "name": f"fk_{raw_tbl}_{ref_tbl}",
+                                "source_table": raw_tbl,
+                                "target_table": ref_tbl,
+                                "column": fk_col,
+                            }
+                        )
+                        self.edges.append({"source": t_id, "target": ref_tbl, "type": "foreign_key"})
                         continue
 
                     pk_m = re.search(r"PRIMARY\s+KEY\s*\(([^\)]+)\)", item, re.IGNORECASE)
@@ -140,24 +140,17 @@ class SqlParser(ParserBase):
                         inline_ref = re.search(r"REFERENCES\s+([A-Za-z0-9_.\"']+)", item, re.IGNORECASE)
                         if inline_ref:
                             ref_tbl = inline_ref.group(1).strip("\"'").split(".")[-1]
-                            fks.append({
-                                "name": f"fk_{raw_tbl}_{ref_tbl}",
-                                "source_table": raw_tbl,
-                                "target_table": ref_tbl,
-                                "column": cname
-                            })
-                            self.edges.append({
-                                "source": t_id,
-                                "target": ref_tbl,
-                                "type": "foreign_key"
-                            })
+                            fks.append(
+                                {
+                                    "name": f"fk_{raw_tbl}_{ref_tbl}",
+                                    "source_table": raw_tbl,
+                                    "target_table": ref_tbl,
+                                    "column": cname,
+                                }
+                            )
+                            self.edges.append({"source": t_id, "target": ref_tbl, "type": "foreign_key"})
 
-                        columns.append({
-                            "name": cname,
-                            "type": ctype.upper(),
-                            "pk": is_pk,
-                            "nullable": nullable
-                        })
+                        columns.append({"name": cname, "type": ctype.upper(), "pk": is_pk, "nullable": nullable})
 
                 for col in columns:
                     if col["name"] in pk_cols:
@@ -210,16 +203,18 @@ class SqlParser(ParserBase):
             tbl_entry["is_cagg"] = True
             _add_ddl_source(tbl_entry, "CREATE_CAGG")
             c_id = f"sql_cagg_{sanitize_id(rel_path)}_{cagg_name}"
-            self.nodes.append({
-                "id": c_id,
-                "label": f"📊 {cagg_name}",
-                "type": "table",
-                "lang": "sql",
-                "path": rel_path,
-                "line": 1,
-                "doc": "TimescaleDB Continuous Aggregate (CAGG)"
-            })
-            tail = clean[m_cagg.end():m_cagg.end() + 500]
+            self.nodes.append(
+                {
+                    "id": c_id,
+                    "label": f"📊 {cagg_name}",
+                    "type": "table",
+                    "lang": "sql",
+                    "path": rel_path,
+                    "line": 1,
+                    "doc": "TimescaleDB Continuous Aggregate (CAGG)",
+                }
+            )
+            tail = clean[m_cagg.end() : m_cagg.end() + 500]
             m_src = re.search(r"\bFROM\s+([A-Za-z0-9_.\"']+)", tail, re.IGNORECASE)
             if m_src:
                 src_tbl = m_src.group(1).strip("\"'").split(".")[-1]
@@ -246,12 +241,14 @@ class SqlParser(ParserBase):
                 cname = m_col.group(1).strip("\"'")
                 ctype = m_col.group(2).upper()
                 if not any(c["name"] == cname for c in tbl_entry["columns"]):
-                    tbl_entry["columns"].append({
-                        "name": cname,
-                        "type": ctype,
-                        "pk": False,
-                        "nullable": "NOT NULL" not in alt_body[m_col.start():m_col.end() + 40].upper(),
-                    })
+                    tbl_entry["columns"].append(
+                        {
+                            "name": cname,
+                            "type": ctype,
+                            "pk": False,
+                            "nullable": "NOT NULL" not in alt_body[m_col.start() : m_col.end() + 40].upper(),
+                        }
+                    )
                     touched = True
 
             # ADD [CONSTRAINT name] PRIMARY KEY (cols)
@@ -286,11 +283,13 @@ class SqlParser(ParserBase):
                 }
                 if fk_obj not in tbl_entry["foreign_keys"]:
                     tbl_entry["foreign_keys"].append(fk_obj)
-                    self.edges.append({
-                        "source": f"sql_tbl_{sanitize_id(rel_path)}_{alt_tbl}",
-                        "target": ref_tbl,
-                        "type": "foreign_key",
-                    })
+                    self.edges.append(
+                        {
+                            "source": f"sql_tbl_{sanitize_id(rel_path)}_{alt_tbl}",
+                            "target": ref_tbl,
+                            "type": "foreign_key",
+                        }
+                    )
                 touched = True
 
             # SET (timescaledb.compress ...)

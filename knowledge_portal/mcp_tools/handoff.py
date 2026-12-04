@@ -28,8 +28,22 @@ def build_handoff_pack(
     branch = ""
     head_sha = ""
     try:
-        b = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=str(engine.project_dir), capture_output=True, text=True, timeout=3, check=False)
-        h = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=str(engine.project_dir), capture_output=True, text=True, timeout=3, check=False)
+        b = subprocess.run(
+            ["git", "rev-parse", "--abbrev-ref", "HEAD"],
+            cwd=str(engine.project_dir),
+            capture_output=True,
+            text=True,
+            timeout=3,
+            check=False,
+        )
+        h = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=str(engine.project_dir),
+            capture_output=True,
+            text=True,
+            timeout=3,
+            check=False,
+        )
         branch = b.stdout.strip() if b.returncode == 0 else ""
         head_sha = h.stdout.strip() if h.returncode == 0 else ""
     except Exception:
@@ -43,7 +57,11 @@ def build_handoff_pack(
         "files_touched": diff_res.get("files_checked") or [],
         "diff_status": diff_res.get("status", "PASS"),
         "change_risk_score": diff_res.get("change_risk_score", 0),
-        "health_snapshot": {"score": h_sum.get("health_score"), "grade": h_sum.get("grade"), "cycles": h_sum.get("cycle_count", 0)},
+        "health_snapshot": {
+            "score": h_sum.get("health_score"),
+            "grade": h_sum.get("grade"),
+            "cycles": h_sum.get("cycle_count", 0),
+        },
         "active_invariants": ["P4_FROZEN_GATE", "NO_UI_TO_DB", "ZERO_CIRCULAR_DEPS", "AUTH_ON_MUTATING_API"],
         "verification_command": diff_res.get("test_command") or "pytest -q",
         "slop_alerts": (diff_res.get("slop_and_cheat_alerts") or [])[:5],

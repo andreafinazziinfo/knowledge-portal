@@ -72,26 +72,27 @@ def parse_proto_text(rel: str, text: str) -> dict[str, Any]:
             for fm in _PROTO_FIELD_RE.finditer(body)
             if fm.group(2) not in ("option", "reserved", "extensions", "extend")
         ]
-        messages.append({
-            "name": name,
-            "fields_count": len(fields),
-            "fields": fields[:25],
-        })
+        messages.append(
+            {
+                "name": name,
+                "fields_count": len(fields),
+                "fields": fields[:25],
+            }
+        )
 
     enums: list[dict[str, Any]] = []
     for m in _PROTO_ENUM_RE.finditer(clean):
         name = m.group(1)
         brace_idx = clean.find("{", m.start())
         body = _extract_brace_block(clean, brace_idx) if brace_idx != -1 else ""
-        values = [
-            {"name": vm.group(1), "number": int(vm.group(2))}
-            for vm in _PROTO_ENUM_VAL_RE.finditer(body)
-        ]
-        enums.append({
-            "name": name,
-            "values_count": len(values),
-            "values": values[:25],
-        })
+        values = [{"name": vm.group(1), "number": int(vm.group(2))} for vm in _PROTO_ENUM_VAL_RE.finditer(body)]
+        enums.append(
+            {
+                "name": name,
+                "values_count": len(values),
+                "values": values[:25],
+            }
+        )
 
     rpcs: list[dict[str, str]] = []
     for m in _PROTO_SERVICE_RE.finditer(clean):
@@ -99,12 +100,14 @@ def parse_proto_text(rel: str, text: str) -> dict[str, Any]:
         brace_idx = clean.find("{", m.start())
         body = _extract_brace_block(clean, brace_idx) if brace_idx != -1 else ""
         for rm in _PROTO_RPC_RE.finditer(body):
-            rpcs.append({
-                "service": svc,
-                "name": rm.group(1),
-                "request": rm.group(2),
-                "response": rm.group(3),
-            })
+            rpcs.append(
+                {
+                    "service": svc,
+                    "name": rm.group(1),
+                    "request": rm.group(2),
+                    "response": rm.group(3),
+                }
+            )
 
     return {
         "file": rel,

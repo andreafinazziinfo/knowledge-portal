@@ -9,7 +9,13 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from knowledge_portal.generators.audit._common import _IGNORE_DIRS, _domain_bucket, _is_generated_asset, _is_ignored_path, _is_test_rel
+from knowledge_portal.generators.audit._common import (
+    _IGNORE_DIRS,
+    _domain_bucket,
+    _is_generated_asset,
+    _is_ignored_path,
+    _is_test_rel,
+)
 from knowledge_portal.generators.audit.clones import analyze_semantic_clones
 from knowledge_portal.generators.audit.js_antipatterns import _scan_js_vue_antipatterns
 from knowledge_portal.generators.audit.project_hygiene import _check_llms_txt_drift, _check_pyproject_and_lockfiles
@@ -45,7 +51,9 @@ _SECRET_REGEXES: list[tuple[str, re.Pattern[str], str]] = [
 _VERIFY_FALSE_RE = re.compile(r"\bverify\s*=\s*False\b")
 
 
-_CORS_WILDCARD_RE = re.compile(r"""allow_origins\s*=\s*\[\s*["']\*["']\s*\]|Access-Control-Allow-Origin["']?\s*[:,]\s*["']\*["']""", re.IGNORECASE)
+_CORS_WILDCARD_RE = re.compile(
+    r"""allow_origins\s*=\s*\[\s*["']\*["']\s*\]|Access-Control-Allow-Origin["']?\s*[:,]\s*["']\*["']""", re.IGNORECASE
+)
 
 
 _XSS_HTML_RE = re.compile(r"\b(?:v-html\s*=|dangerouslySetInnerHTML|\.innerHTML\s*=)")
@@ -60,7 +68,10 @@ _PROBE_HEALTH_RE = re.compile(r"""["'](?:/api(?:/v\d+)?)?/healthz?["']""")
 _PROBE_READY_RE = re.compile(r"""["'](?:/api(?:/v\d+)?)?/readyz?["']""")
 
 
-_UNBOUNDED_SELECT_RE = re.compile(r"""["']\s*SELECT\s+(?!COUNT\s*\(|SUM\s*\(|MAX\s*\(|MIN\s*\(|AVG\s*\(|1\b)[^"'\n]{4,140}\bFROM\s+[a-zA-Z_][a-zA-Z0-9_]*[^"'\n]*["']""", re.IGNORECASE)
+_UNBOUNDED_SELECT_RE = re.compile(
+    r"""["']\s*SELECT\s+(?!COUNT\s*\(|SUM\s*\(|MAX\s*\(|MIN\s*\(|AVG\s*\(|1\b)[^"'\n]{4,140}\bFROM\s+[a-zA-Z_][a-zA-Z0-9_]*[^"'\n]*["']""",
+    re.IGNORECASE,
+)
 
 
 _CLI_PATH_HINTS = ("cli", "script", "scripts/", "tools/", "manage.py", "__main__.py", "bin/")
@@ -77,8 +88,6 @@ _LINE_RULES: list[tuple[str, str, str, re.Pattern[str], bool]] = [
 ]
 
 
-
-
 def _load_schema_tables(data_dir: Path | None) -> list[str]:
     """DB schema table names (if available) to check unreferenced tables in the same walk."""
     if data_dir is None:
@@ -88,11 +97,7 @@ def _load_schema_tables(data_dir: Path | None) -> list[str]:
         return []
     try:
         sc = json.loads(schema_file.read_text(encoding="utf-8"))
-        return [
-            str(t.get("name", ""))
-            for t in (sc.get("tables") or [])
-            if isinstance(t, dict) and t.get("name")
-        ]
+        return [str(t.get("name", "")) for t in (sc.get("tables") or []) if isinstance(t, dict) and t.get("name")]
     except Exception:
         return []
 
@@ -109,7 +114,15 @@ def _scan_line(acc: _Accumulators, s: str, rel: str, lineno: int, ext: str, is_c
     """Security / observability / unbounded-SELECT checks for one stripped source line."""
     for rule_name, rx, sev in _SECRET_REGEXES:
         if rx.search(s):
-            acc.owasp_findings.append({"severity": sev, "rule": rule_name, "path": rel, "line": lineno, "detail": f"Potential {rule_name} literal detected."})
+            acc.owasp_findings.append(
+                {
+                    "severity": sev,
+                    "rule": rule_name,
+                    "path": rel,
+                    "line": lineno,
+                    "detail": f"Potential {rule_name} literal detected.",
+                }
+            )
             break
     is_frontend = ext in _FRONTEND_EXTS
     for rule, sev, detail, rx, frontend_only in _LINE_RULES:
@@ -216,26 +229,6 @@ def _candidate_files(project_dir: Path, max_files: int) -> Any:
             yield fpath, rel, ext, size_bytes
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 def analyze_health_v4(
     project_dir: Path,
     data_dir: Path | None = None,
@@ -275,7 +268,11 @@ def analyze_health_v4(
         "codescene_risk": _codescene_section(git_crime_scene, top_risks, coupling_enriched, bus_by_dom),
         "owasp_audit": {
             "findings_count": len(acc.owasp_findings),
-            "by_severity": {"CRITICAL": sev_counts["CRITICAL"], "HIGH": sev_counts["HIGH"], "MEDIUM": sev_counts["MEDIUM"]},
+            "by_severity": {
+                "CRITICAL": sev_counts["CRITICAL"],
+                "HIGH": sev_counts["HIGH"],
+                "MEDIUM": sev_counts["MEDIUM"],
+            },
             "findings": acc.owasp_findings[:40],
         },
         "reliability_ast": _reliability_section(acc, rule_groups),

@@ -52,17 +52,21 @@ def analyze_db_health(data_dir: Path) -> dict[str, Any]:
         if tbl.get("compression_enabled"):
             compressed_count += 1
         if is_cagg:
-            caggs.append({
-                "name": tname,
-                "source_table": tbl.get("source_table"),
-            })
+            caggs.append(
+                {
+                    "name": tname,
+                    "source_table": tbl.get("source_table"),
+                }
+            )
         elif is_ht:
-            hypertables.append({
-                "name": tname,
-                "time_column": tbl.get("hypertable_time_column"),
-                "chunk_interval": tbl.get("chunk_interval"),
-                "compression_enabled": bool(tbl.get("compression_enabled")),
-            })
+            hypertables.append(
+                {
+                    "name": tname,
+                    "time_column": tbl.get("hypertable_time_column"),
+                    "chunk_interval": tbl.get("chunk_interval"),
+                    "compression_enabled": bool(tbl.get("compression_enabled")),
+                }
+            )
         if is_view or is_cagg:
             continue
         cols = tbl.get("columns") or []

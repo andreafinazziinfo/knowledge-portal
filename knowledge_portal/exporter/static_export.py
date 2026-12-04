@@ -12,6 +12,7 @@ from knowledge_portal.core.paths import portal_dir_for, resolve_ui_dir
 from knowledge_portal.indexer.search_index import generate_search_index
 from knowledge_portal.generators.floorplan import generate_floorplan_from_yaml
 
+
 def export_static_portal(
     source_dir: Path,
     output_dir: Path,
@@ -95,7 +96,11 @@ def export_static_portal(
         indexed_count = generate_search_index(source_dir, omni_file)
 
     # 4. Compile architecture.yaml if present in project root
-    for candidate in [source_dir / "architecture.yaml", source_dir / "architecture.yml", source_dir / "architecture.json"]:
+    for candidate in [
+        source_dir / "architecture.yaml",
+        source_dir / "architecture.yml",
+        source_dir / "architecture.json",
+    ]:
         if candidate.exists():
             print(f"🏗️ Compiling project floorplan: {candidate.name}")
             generate_floorplan_from_yaml(candidate, output_dir / "views" / "floorplan.html")
@@ -115,7 +120,10 @@ def export_static_portal(
     }};
   </script>"""
         if "window.PROJECT_CONFIG =" in content:
-            content = content.replace("window.PROJECT_CONFIG = { projectName: \"Knowledge Base\", apiPort: 18115 };", f"window.PROJECT_CONFIG = {{ projectName: \"{project_name}\", apiPort: null, isStaticExport: true }};")
+            content = content.replace(
+                'window.PROJECT_CONFIG = { projectName: "Knowledge Base", apiPort: 18115 };',
+                f'window.PROJECT_CONFIG = {{ projectName: "{project_name}", apiPort: null, isStaticExport: true }};',
+            )
         else:
             content = content.replace("<head>", f"<head>\n  {cfg_override}")
 

@@ -141,24 +141,30 @@ def analyze_code_complexity_and_ai_readiness(project_dir: Path, max_files: int =
             mi_raw = 171.0 - 5.2 * math.log(vol) - 0.23 * mccabe - 16.2 * math.log(loc)
             mi = round(max(0.0, min(100.0, mi_raw * 100.0 / 171.0)), 1)
 
-            file_metrics.append({
-                "path": rel,
-                "loc": loc,
-                "mccabe": mccabe,
-                "cognitive": cognitive,
-                "maintainability_index": mi,
-                "worst_fn": worst,
-            })
+            file_metrics.append(
+                {
+                    "path": rel,
+                    "loc": loc,
+                    "mccabe": mccabe,
+                    "cognitive": cognitive,
+                    "maintainability_index": mi,
+                    "worst_fn": worst,
+                }
+            )
 
     file_metrics.sort(key=lambda x: (-x["mccabe"], -x["loc"]))
     large_files.sort(key=lambda x: -x["size_kb"])
     sql_smells.sort(key=lambda x: -x["select_star_count"])
 
-    avg_mi = round(sum(f["maintainability_index"] for f in file_metrics) / len(file_metrics), 1) if file_metrics else 100.0
+    avg_mi = (
+        round(sum(f["maintainability_index"] for f in file_metrics) / len(file_metrics), 1) if file_metrics else 100.0
+    )
     avg_cc = round(sum(f["mccabe"] for f in file_metrics) / len(file_metrics), 1) if file_metrics else 0.0
     doc_pct = round(100.0 * total_doc_funcs / total_funcs, 1) if total_funcs > 0 else 0.0
     type_pct = round(100.0 * total_typed_funcs / total_funcs, 1) if total_funcs > 0 else 0.0
-    ai_score = round(min(100.0, doc_pct * 0.45 + type_pct * 0.45 + (10.0 if (project_dir / "llms.txt").exists() else 5.0)), 1)
+    ai_score = round(
+        min(100.0, doc_pct * 0.45 + type_pct * 0.45 + (10.0 if (project_dir / "llms.txt").exists() else 5.0)), 1
+    )
 
     return {
         "files_analyzed": len(file_metrics),

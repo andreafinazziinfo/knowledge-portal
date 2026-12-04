@@ -13,7 +13,15 @@ except ImportError:  # pragma: no cover
     tomllib = None  # type: ignore[assignment]
 
 
-_LOCKFILE_NAMES = ("poetry.lock", "uv.lock", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "Pipfile.lock", "requirements.lock")
+_LOCKFILE_NAMES = (
+    "poetry.lock",
+    "uv.lock",
+    "package-lock.json",
+    "pnpm-lock.yaml",
+    "yarn.lock",
+    "Pipfile.lock",
+    "requirements.lock",
+)
 
 
 def _check_pyproject_and_lockfiles(project_dir: Path) -> dict[str, Any]:
@@ -73,7 +81,11 @@ def _check_llms_txt_drift(project_dir: Path, data_dir: Path | None) -> dict[str,
     if found is None:
         return {"status": "missing", "path": None, "drift_hours": None}
 
-    rel_p = str(found.relative_to(project_dir)).replace("\\", "/") if str(found).startswith(str(project_dir)) else found.name
+    rel_p = (
+        str(found.relative_to(project_dir)).replace("\\", "/")
+        if str(found).startswith(str(project_dir))
+        else found.name
+    )
     llms_mtime = found.stat().st_mtime
     latest_commit_ts: float | None = None
     if (project_dir / ".git").exists():

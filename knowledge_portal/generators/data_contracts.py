@@ -50,8 +50,6 @@ from knowledge_portal.generators.data_contracts_python import (  # noqa: F401
 )
 
 
-
-
 # SQL table extraction regexes
 
 # TypeScript interface / object type declaration header
@@ -74,12 +72,6 @@ _FE_STATUS_RE = re.compile(
     r"(?:status(?:Code)?\s*===?\s*|case\s+)(?P<code>400|401|403|404|409|422|429|500|502|503|504)\b"
 )
 _SCRIPT_TAG_RE = re.compile(r"<script\b[^>]*>(.*?)</script>", re.DOTALL | re.IGNORECASE)
-
-
-
-
-
-
 
 
 def _to_snake(name: str) -> str:
@@ -150,8 +142,6 @@ def _types_compatible(py_type: str, ts_type: str) -> bool:
     return False
 
 
-
-
 def _parse_ts_fields(body: str) -> list[dict[str, Any]]:
     fields: list[dict[str, Any]] = []
     seen: set[str] = set()
@@ -168,11 +158,13 @@ def _parse_ts_fields(body: str) -> list[dict[str, Any]]:
         seen.add(fname)
         ftype = m.group("type").strip().rstrip(";,").strip()
         opt = bool(m.group("opt")) or ("| null" in ftype) or ("| undefined" in ftype)
-        fields.append({
-            "name": fname,
-            "type": ftype[:80],
-            "optional": opt,
-        })
+        fields.append(
+            {
+                "name": fname,
+                "type": ftype[:80],
+                "optional": opt,
+            }
+        )
     return fields
 
 
@@ -213,14 +205,16 @@ def _scan_typescript_types(project_dir: Path) -> tuple[list[dict[str, Any]], lis
                 line_no = content.count("\n", 0, m.start()) + 1
                 block = _extract_brace_block(content, m.end() - 1)
                 fields = _parse_ts_fields(block)
-                ts_types.append({
-                    "name": name,
-                    "kind": kind,
-                    "file": rel,
-                    "line": line_no,
-                    "fields": fields,
-                    "field_count": len(fields),
-                })
+                ts_types.append(
+                    {
+                        "name": name,
+                        "kind": kind,
+                        "file": rel,
+                        "line": line_no,
+                        "fields": fields,
+                        "field_count": len(fields),
+                    }
+                )
 
         for m in _TS_TYPE_ALIAS_RE.finditer(content):
             name = m.group("name")
@@ -229,55 +223,19 @@ def _scan_typescript_types(project_dir: Path) -> tuple[list[dict[str, Any]], lis
             seen_in_file.add(name)
             line_no = content.count("\n", 0, m.start()) + 1
             body = m.group("body").strip()[:100]
-            ts_types.append({
-                "name": name,
-                "kind": "type_alias",
-                "file": rel,
-                "line": line_no,
-                "definition": body,
-                "fields": [],
-                "field_count": 0,
-            })
+            ts_types.append(
+                {
+                    "name": name,
+                    "kind": "type_alias",
+                    "file": rel,
+                    "line": line_no,
+                    "definition": body,
+                    "fields": [],
+                    "field_count": 0,
+                }
+            )
 
     return ts_types, fe_error_handlers
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 def _scan_migrations(project_dir: Path, all_tables: set[str]) -> dict[str, set[str]]:
@@ -295,7 +253,9 @@ def _scan_migrations(project_dir: Path, all_tables: set[str]) -> dict[str, set[s
             if tbl in all_tables:
                 migrations_by_table[tbl].add(rel)
         # Alembic op.create_table("table_name", ...)
-        for m in re.finditer(r"""op\.(?:create_table|alter_column|add_column|drop_table)\s*\(\s*['"](?P<t>[a-zA-Z_]\w*)['"]""", text):
+        for m in re.finditer(
+            r"""op\.(?:create_table|alter_column|add_column|drop_table)\s*\(\s*['"](?P<t>[a-zA-Z_]\w*)['"]""", text
+        ):
             tbl = m.group("t").lower()
             if tbl in all_tables:
                 migrations_by_table[tbl].add(rel)
@@ -334,11 +294,13 @@ def _compute_schema_drift(
             pf = py_fields[fname]
             tf = ts_fields[fname]
             if not _types_compatible(pf["type"], tf["type"]):
-                type_mismatches.append({
-                    "field": fname,
-                    "py_type": pf["type"],
-                    "ts_type": tf["type"],
-                })
+                type_mismatches.append(
+                    {
+                        "field": fname,
+                        "py_type": pf["type"],
+                        "ts_type": tf["type"],
+                    }
+                )
 
         has_drift = bool(missing_in_ts or missing_in_py or type_mismatches)
         pair_entry = {
@@ -356,10 +318,6 @@ def _compute_schema_drift(
             drift_items.append(pair_entry)
 
     return matched_pairs, drift_items
-
-
-
-
 
 
 def scan_proto_contracts(project_dir: Path) -> list[dict[str, Any]]:
@@ -429,16 +387,18 @@ def generate_data_contracts(project_dir: Path, data_dir: Path) -> dict[str, Any]
         readers = sorted(readers_by_table.get(tbl) or [])
         writers = sorted(writers_by_table.get(tbl) or [])
         migs = sorted(migrations_by_table.get(tbl) or [])
-        db_rw_matrix.append({
-            "table": tbl,
-            "readers": readers[:25],
-            "writers": writers[:25],
-            "migrations": migs[:15],
-            "readers_count": len(readers),
-            "writers_count": len(writers),
-            "migrations_count": len(migs),
-            "is_orphan": len(readers) == 0 and len(writers) == 0,
-        })
+        db_rw_matrix.append(
+            {
+                "table": tbl,
+                "readers": readers[:25],
+                "writers": writers[:25],
+                "migrations": migs[:15],
+                "readers_count": len(readers),
+                "writers_count": len(writers),
+                "migrations_count": len(migs),
+                "is_orphan": len(readers) == 0 and len(writers) == 0,
+            }
+        )
 
     status_counts = Counter(str(e["status_code"]) for e in http_exceptions)
     denom_routes = max(total_api_routes, len(untyped_routes), 1)

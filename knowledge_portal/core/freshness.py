@@ -22,29 +22,31 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
-_DEFAULT_IGNORE_DIRS: frozenset[str] = frozenset({
-    ".git",
-    ".hg",
-    ".svn",
-    "node_modules",
-    "dist",
-    "build",
-    ".venv",
-    "venv",
-    "__pycache__",
-    ".pytest_cache",
-    ".mypy_cache",
-    ".ruff_cache",
-    ".idea",
-    ".vscode",
-    "target",
-    "vendor",
-    "bin",
-    "obj",
-    "frozen",
-    "archive",
-    "graphify-out",
-})
+_DEFAULT_IGNORE_DIRS: frozenset[str] = frozenset(
+    {
+        ".git",
+        ".hg",
+        ".svn",
+        "node_modules",
+        "dist",
+        "build",
+        ".venv",
+        "venv",
+        "__pycache__",
+        ".pytest_cache",
+        ".mypy_cache",
+        ".ruff_cache",
+        ".idea",
+        ".vscode",
+        "target",
+        "vendor",
+        "bin",
+        "obj",
+        "frozen",
+        "archive",
+        "graphify-out",
+    }
+)
 
 _GIT_CACHE_LOCK = threading.Lock()
 _GIT_CACHE: dict[str, tuple[float, str, str]] = {}
@@ -258,10 +260,7 @@ class FileHashCache:
         entries: list[tuple[str, str, int, int, str]] = []
 
         for cur_root, dirs, files in os.walk(root_dir):
-            dirs[:] = sorted(
-                d for d in dirs
-                if d not in ignore and not d.startswith(".")
-            )
+            dirs[:] = sorted(d for d in dirs if d not in ignore and not d.startswith("."))
             cur_path = Path(cur_root)
             for fname in sorted(files):
                 fpath = cur_path / fname

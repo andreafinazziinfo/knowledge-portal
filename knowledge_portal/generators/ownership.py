@@ -78,7 +78,17 @@ def generate_ownership_map(project_dir: Path, data_dir: Path, days: int = 180) -
     if (project_dir / ".git").exists():
         try:
             proc = subprocess.run(  # nosec B603 B607
-                ["git", "-C", str(project_dir), "log", f"--since={days} days ago", "--name-only", "--format=AUTHOR|%an", "-n", "500"],
+                [
+                    "git",
+                    "-C",
+                    str(project_dir),
+                    "log",
+                    f"--since={days} days ago",
+                    "--name-only",
+                    "--format=AUTHOR|%an",
+                    "-n",
+                    "500",
+                ],
                 capture_output=True,
                 text=True,
                 timeout=10,
@@ -103,20 +113,29 @@ def generate_ownership_map(project_dir: Path, data_dir: Path, days: int = 180) -
     domains: list[dict[str, Any]] = []
     for dom, cnt in sorted(domain_authors.items(), key=lambda kv: (-sum(kv[1].values()), kv[0]))[:30]:
         total_touches = sum(cnt.values())
-        top_authors: list[dict[str, Any]] = [{"author": a, "touches": n, "share_pct": round(100.0 * n / max(1, total_touches), 1)} for a, n in cnt.most_common(5)]
+        top_authors: list[dict[str, Any]] = [
+            {"author": a, "touches": n, "share_pct": round(100.0 * n / max(1, total_touches), 1)}
+            for a, n in cnt.most_common(5)
+        ]
         bus_factor = sum(1 for a in top_authors if float(a["share_pct"]) >= 20.0) or 1
         co_owners = match_owners(f"{dom}/placeholder.py", rules) if rules else []
-        conway_risk = "Single-Author Bottleneck" if len(cnt) == 1 and total_touches >= 5 else ("Multi-Team Friction" if len(cnt) >= 6 else "Healthy")
-        domains.append({
-            "domain": dom,
-            "files_touched": len(domain_files[dom]),
-            "total_touches": total_touches,
-            "unique_authors": len(cnt),
-            "bus_factor": bus_factor,
-            "codeowners": co_owners,
-            "top_authors": top_authors,
-            "conway_status": conway_risk,
-        })
+        conway_risk = (
+            "Single-Author Bottleneck"
+            if len(cnt) == 1 and total_touches >= 5
+            else ("Multi-Team Friction" if len(cnt) >= 6 else "Healthy")
+        )
+        domains.append(
+            {
+                "domain": dom,
+                "files_touched": len(domain_files[dom]),
+                "total_touches": total_touches,
+                "unique_authors": len(cnt),
+                "bus_factor": bus_factor,
+                "codeowners": co_owners,
+                "top_authors": top_authors,
+                "conway_status": conway_risk,
+            }
+        )
 
     payload: dict[str, Any] = {
         "generated_at": time.time(),

@@ -20,27 +20,31 @@ class RustParser(ParserBase):
             if m_d:
                 kind, name = m_d.group(1), m_d.group(2)
                 d_id = f"rs_{kind}_{sanitize_id(rel_path)}_{name}"
-                self.nodes.append({
-                    "id": d_id,
-                    "label": name,
-                    "type": kind,
-                    "lang": "rust",
-                    "path": rel_path,
-                    "line": idx,
-                    "doc": f"Rust {kind}"
-                })
+                self.nodes.append(
+                    {
+                        "id": d_id,
+                        "label": name,
+                        "type": kind,
+                        "lang": "rust",
+                        "path": rel_path,
+                        "line": idx,
+                        "doc": f"Rust {kind}",
+                    }
+                )
                 continue
 
             m_fn = fn_pattern.search(line)
             if m_fn:
                 name = m_fn.group(1)
                 f_id = f"rs_fn_{sanitize_id(rel_path)}_{name}"
-                self.nodes.append({
-                    "id": f_id,
-                    "label": f"{name}()",
-                    "type": "function",
-                    "lang": "rust",
-                    "path": rel_path,
-                    "line": idx,
-                    "doc": "Rust Function"
-                })
+                self.nodes.append(
+                    {
+                        "id": f_id,
+                        "label": f"{name}()",
+                        "type": "function",
+                        "lang": "rust",
+                        "path": rel_path,
+                        "line": idx,
+                        "doc": "Rust Function",
+                    }
+                )

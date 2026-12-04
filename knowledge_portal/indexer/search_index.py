@@ -6,6 +6,7 @@ Indexes markdown documents, classes, and functions into a single omni-search-ind
 import json
 from pathlib import Path
 
+
 def _extract_markdown_title(content: str, fallback: str) -> str:
     """Extract Markdown document title, skipping YAML frontmatter (`--- ... ---`) (QA-4)."""
     lines = content.splitlines()
@@ -34,7 +35,7 @@ def _extract_markdown_title(content: str, fallback: str) -> str:
             return fm_title
 
     # Look for first Markdown heading after frontmatter
-    for line in lines[idx:idx + 30]:
+    for line in lines[idx : idx + 30]:
         s = line.strip()
         if not s or s == "---":
             continue
@@ -60,16 +61,18 @@ def generate_search_index(codebase_dir: Path, output_file: Path) -> int:
             rel = str(md_path.relative_to(codebase_dir)).replace("\\", "/")
             fallback_title = md_path.stem.replace("-", " ").replace("_", " ").title()
             doc_title = _extract_markdown_title(content, fallback_title)
-            entities.append({
-                "id": f"doc_{rel}",
-                "title": doc_title,
-                "subtitle": rel,
-                "badge": "📖 Note",
-                "category": "documentation",
-                "tab": "reader",
-                "path": rel,
-                "search_text": content[:4000]
-            })
+            entities.append(
+                {
+                    "id": f"doc_{rel}",
+                    "title": doc_title,
+                    "subtitle": rel,
+                    "badge": "📖 Note",
+                    "category": "documentation",
+                    "tab": "reader",
+                    "path": rel,
+                    "search_text": content[:4000],
+                }
+            )
         except Exception:
             pass
 

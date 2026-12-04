@@ -20,11 +20,28 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-_IGNORE_DIRS = frozenset({
-    ".git", "node_modules", "dist", "dev-dist", "build", ".venv", "venv",
-    "__pycache__", ".idea", ".vscode", "target", "vendor", "frozen",
-    "graphify-out", "coverage", ".pytest_cache", ".mypy_cache", ".ruff_cache",
-})
+_IGNORE_DIRS = frozenset(
+    {
+        ".git",
+        "node_modules",
+        "dist",
+        "dev-dist",
+        "build",
+        ".venv",
+        "venv",
+        "__pycache__",
+        ".idea",
+        ".vscode",
+        "target",
+        "vendor",
+        "frozen",
+        "graphify-out",
+        "coverage",
+        ".pytest_cache",
+        ".mypy_cache",
+        ".ruff_cache",
+    }
+)
 
 _CONFIDENCE_RANK = {
     "direct_import": 0,
@@ -34,18 +51,48 @@ _CONFIDENCE_RANK = {
 }
 _TIER_RANK = {"fast": 0, "medium": 1, "slow": 2}
 
-_SLOW_FIXTURES = frozenset({
-    "db_session", "postgres", "timescale", "async_db", "live_server",
-    "browser", "page", "playwright", "selenium", "redis_client", "celery_worker",
-})
-_MEDIUM_FIXTURES = frozenset({
-    "client", "test_client", "async_client", "api_client", "sqlite_db",
-    "app_client", "http_client",
-})
-_BUILTIN_ARGS = frozenset({
-    "self", "cls", "tmp_path", "tmpdir", "monkeypatch", "capsys",
-    "capfd", "caplog", "request", "pytestconfig", "mocker", "recwarn",
-})
+_SLOW_FIXTURES = frozenset(
+    {
+        "db_session",
+        "postgres",
+        "timescale",
+        "async_db",
+        "live_server",
+        "browser",
+        "page",
+        "playwright",
+        "selenium",
+        "redis_client",
+        "celery_worker",
+    }
+)
+_MEDIUM_FIXTURES = frozenset(
+    {
+        "client",
+        "test_client",
+        "async_client",
+        "api_client",
+        "sqlite_db",
+        "app_client",
+        "http_client",
+    }
+)
+_BUILTIN_ARGS = frozenset(
+    {
+        "self",
+        "cls",
+        "tmp_path",
+        "tmpdir",
+        "monkeypatch",
+        "capsys",
+        "capfd",
+        "caplog",
+        "request",
+        "pytestconfig",
+        "mocker",
+        "recwarn",
+    }
+)
 
 _HTTP_CALL_RE = re.compile(
     r"""\b(?:client|ac|async_client|test_client|api_client|http|session)\s*\.\s*(get|post|put|patch|delete)\s*\(\s*["'](/[^"']+)["']""",
@@ -104,12 +151,12 @@ def _build_source_index(project_dir: Path) -> tuple[dict[str, str], dict[str, st
                 # Also index without leading backend/ or src/
                 for prefix in ("backend.", "src."):
                     if dotted.startswith(prefix):
-                        mod_to_file.setdefault(dotted[len(prefix):], rel)
+                        mod_to_file.setdefault(dotted[len(prefix) :], rel)
             else:
                 for prefix in ("frontend/src/", "src/"):
                     if no_ext.startswith(prefix):
-                        stem_to_file.setdefault("@/" + no_ext[len(prefix):], rel)
-                        stem_to_file.setdefault(no_ext[len(prefix):], rel)
+                        stem_to_file.setdefault("@/" + no_ext[len(prefix) :], rel)
+                        stem_to_file.setdefault(no_ext[len(prefix) :], rel)
     return mod_to_file, stem_to_file, all_sources
 
 
@@ -258,11 +305,7 @@ def _analyze_python_test(
         or any(f in _SLOW_FIXTURES for f in fixtures)
     ):
         tier = "slow"
-    elif (
-        any(f in _MEDIUM_FIXTURES for f in fixtures)
-        or "TestClient" in text
-        or "AsyncClient" in text
-    ):
+    elif any(f in _MEDIUM_FIXTURES for f in fixtures) or "TestClient" in text or "AsyncClient" in text:
         tier = "medium"
     else:
         tier = "fast"
@@ -346,7 +389,9 @@ def generate_test_oracle(project_dir: Path, data_dir: Path) -> dict[str, Any]:
             except Exception:
                 continue
 
-            runtime_ms = junit_timings.get(rel, 200 if info["tier"] == "fast" else (1800 if info["tier"] == "medium" else 6500))
+            runtime_ms = junit_timings.get(
+                rel, 200 if info["tier"] == "fast" else (1800 if info["tier"] == "medium" else 6500)
+            )
             if runtime_ms >= 5000:
                 info["tier"] = "slow"
             elif runtime_ms >= 1000 and info["tier"] == "fast":
@@ -369,7 +414,7 @@ def generate_test_oracle(project_dir: Path, data_dir: Path) -> dict[str, Any]:
             base_stem = Path(rel).stem
             for pref in ("test_",):
                 if base_stem.startswith(pref):
-                    cand_stem = base_stem[len(pref):]
+                    cand_stem = base_stem[len(pref) :]
                     for src in all_sources:
                         if Path(src).stem == cand_stem and rel not in source_to_tests_raw[src]:
                             source_to_tests_raw[src][rel] = {
@@ -400,7 +445,12 @@ def generate_test_oracle(project_dir: Path, data_dir: Path) -> dict[str, Any]:
     for src, tmap in sorted(source_to_tests_raw.items()):
         ordered = sorted(
             tmap.values(),
-            key=lambda x: (_CONFIDENCE_RANK.get(x["confidence"], 9), _TIER_RANK.get(x["tier"], 9), int(x["runtime_ms"]), x["test"]),
+            key=lambda x: (
+                _CONFIDENCE_RANK.get(x["confidence"], 9),
+                _TIER_RANK.get(x["tier"], 9),
+                int(x["runtime_ms"]),
+                x["test"],
+            ),
         )
         source_to_tests[src] = ordered[:10]
 
@@ -429,11 +479,13 @@ def generate_test_oracle(project_dir: Path, data_dir: Path) -> dict[str, Any]:
             continue
         is_mut = src in mutating_files
         if is_mut or loc >= 200:
-            blind_spots.append({
-                "path": src,
-                "loc": loc,
-                "reason": "mutating_route_untested" if is_mut else "high_loc_untested",
-            })
+            blind_spots.append(
+                {
+                    "path": src,
+                    "loc": loc,
+                    "reason": "mutating_route_untested" if is_mut else "high_loc_untested",
+                }
+            )
     blind_spots.sort(key=lambda b: (0 if b["reason"] == "mutating_route_untested" else 1, -int(b["loc"]), b["path"]))
 
     by_tier = {"fast": 0, "medium": 0, "slow": 0}

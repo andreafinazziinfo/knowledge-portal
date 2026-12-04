@@ -58,9 +58,7 @@ _SECRET_NAME_RE = re.compile(
 _PY_ENV_RE = re.compile(
     r"""os\.(?:getenv|environ\.get)\s*\(\s*['"](?P<name>[A-Z][A-Z0-9_]{2,})['"](?:\s*,\s*['"]?(?P<default>[^'",)\n]{0,40})['"]?)?"""
 )
-_JS_ENV_RE = re.compile(
-    r"""(?:import\.meta\.env|process\.env)\.(?P<name>[A-Z][A-Z0-9_]{2,})"""
-)
+_JS_ENV_RE = re.compile(r"""(?:import\.meta\.env|process\.env)\.(?P<name>[A-Z][A-Z0-9_]{2,})""")
 _FEATURE_FLAG_RE = re.compile(
     r"^(?:ENABLE_|FEATURE_|USE_|ALLOW_|DISABLE_|MOCK_|DRY_RUN|PAPER_|LIVE_|SHADOW_|OFFLINE_|KILL_SWITCH|READ_ONLY|.+_ENABLED$|.+_MODE$|.+_ENV$)"
 )
@@ -104,7 +102,15 @@ _MODE_SPECS: list[dict[str, Any]] = [
         "risk_level": "CRITICAL",
         "default_services": ["database", "redis", "worker", "live_node", "external_api"],
         "keywords": ("live_mode", "live_trading", "production", "prod", "real_money"),
-        "env_hints": ("LIVE_MODE", "LIVE_TRADING", "TRADING_MODE", "EXECUTION_MODE", "APP_ENV", "ENVIRONMENT", "KILL_SWITCH"),
+        "env_hints": (
+            "LIVE_MODE",
+            "LIVE_TRADING",
+            "TRADING_MODE",
+            "EXECUTION_MODE",
+            "APP_ENV",
+            "ENVIRONMENT",
+            "KILL_SWITCH",
+        ),
     },
 ]
 
@@ -113,10 +119,18 @@ _GUARD_PATTERNS: list[tuple[str, re.Pattern[str], tuple[str, ...]]] = [
     ("paper_broker", re.compile(r"\bpaper[_-]?(?:broker|adapter|mode|trading)\b", re.IGNORECASE), ("dev", "paper")),
     ("dry_run_guard", re.compile(r"\bdry[_-]?run\b", re.IGNORECASE), ("offline", "dev", "paper", "shadow")),
     ("read_only_guard", re.compile(r"\bread[_-]?only\b", re.IGNORECASE), ("offline", "shadow")),
-    ("auth_middleware", re.compile(r"\b(?:require_auth|get_current_user|verify_token|jwt_auth|api_key_auth)\b", re.IGNORECASE), ("paper", "shadow", "live")),
+    (
+        "auth_middleware",
+        re.compile(r"\b(?:require_auth|get_current_user|verify_token|jwt_auth|api_key_auth)\b", re.IGNORECASE),
+        ("paper", "shadow", "live"),
+    ),
     ("rate_limiter", re.compile(r"\b(?:rate_limit|limiter|slowapi|throttle)\b", re.IGNORECASE), ("shadow", "live")),
     ("circuit_breaker", re.compile(r"\bcircuit[_-]?breaker\b", re.IGNORECASE), ("paper", "shadow", "live")),
-    ("drawdown_guard", re.compile(r"\b(?:max_drawdown|daily_loss_limit|risk_guard|position_limit)\b", re.IGNORECASE), ("paper", "shadow", "live")),
+    (
+        "drawdown_guard",
+        re.compile(r"\b(?:max_drawdown|daily_loss_limit|risk_guard|position_limit)\b", re.IGNORECASE),
+        ("paper", "shadow", "live"),
+    ),
 ]
 
 _SERVICE_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
@@ -141,7 +155,9 @@ def _sanitize_default(name: str, raw_default: str) -> str:
 
 def _is_safe_env_template(filename: str) -> bool:
     low = filename.lower()
-    return low in (".env.example", ".env.sample", ".env.template") or low.endswith((".env.example", ".env.sample", ".env.template"))
+    return low in (".env.example", ".env.sample", ".env.template") or low.endswith(
+        (".env.example", ".env.sample", ".env.template")
+    )
 
 
 def _is_forbidden_env_file(filename: str) -> bool:
@@ -230,12 +246,15 @@ def generate_runtime_modes(project_dir: Path, data_dir: Path) -> dict[str, Any]:
             for m in _PY_ENV_RE.finditer(text):
                 name = m.group("name")
                 default = _sanitize_default(name, m.group("default") or "")
-                entry = discovered_envs.setdefault(name, {
-                    "name": name,
-                    "default": default,
-                    "files": [],
-                    "is_feature_flag": bool(_FEATURE_FLAG_RE.match(name)),
-                })
+                entry = discovered_envs.setdefault(
+                    name,
+                    {
+                        "name": name,
+                        "default": default,
+                        "files": [],
+                        "is_feature_flag": bool(_FEATURE_FLAG_RE.match(name)),
+                    },
+                )
                 if not entry["default"] and default:
                     entry["default"] = default
                 if rel not in entry["files"] and len(entry["files"]) < 10:
@@ -243,12 +262,15 @@ def generate_runtime_modes(project_dir: Path, data_dir: Path) -> dict[str, Any]:
 
             for m in _JS_ENV_RE.finditer(text):
                 name = m.group("name")
-                entry = discovered_envs.setdefault(name, {
-                    "name": name,
-                    "default": "",
-                    "files": [],
-                    "is_feature_flag": bool(_FEATURE_FLAG_RE.match(name)),
-                })
+                entry = discovered_envs.setdefault(
+                    name,
+                    {
+                        "name": name,
+                        "default": "",
+                        "files": [],
+                        "is_feature_flag": bool(_FEATURE_FLAG_RE.match(name)),
+                    },
+                )
                 if rel not in entry["files"] and len(entry["files"]) < 10:
                     entry["files"].append(rel)
 
@@ -269,18 +291,21 @@ def generate_runtime_modes(project_dir: Path, data_dir: Path) -> dict[str, Any]:
                 hit = m_re.search(text)
                 if hit:
                     line_no = text.count("\n", 0, hit.start()) + 1
-                    mode_refs[mode_name].append({
-                        "file": rel,
-                        "line": line_no,
-                        "match": hit.group(0).strip()[:60],
-                    })
+                    mode_refs[mode_name].append(
+                        {
+                            "file": rel,
+                            "line": line_no,
+                            "match": hit.group(0).strip()[:60],
+                        }
+                    )
 
     # Build the 5 operational modes
     modes_list: list[dict[str, Any]] = []
     for spec in _MODE_SPECS:
         m_name = spec["mode"]
         req_services = [
-            s for s in spec["default_services"]
+            s
+            for s in spec["default_services"]
             if s in detected_services or s in ("local_storage", "paper_broker", "live_feed")
         ]
         if not req_services:
@@ -299,24 +324,28 @@ def generate_runtime_modes(project_dir: Path, data_dir: Path) -> dict[str, Any]:
         controlling_vars: list[dict[str, Any]] = []
         for env_name, env_info in sorted(discovered_envs.items()):
             if any(env_name.startswith(h) or h in env_name for h in spec["env_hints"]):
-                controlling_vars.append({
-                    "name": env_name,
-                    "default": env_info["default"],
-                    "files": env_info["files"][:3],
-                })
+                controlling_vars.append(
+                    {
+                        "name": env_name,
+                        "default": env_info["default"],
+                        "files": env_info["files"][:3],
+                    }
+                )
 
         refs = mode_refs.get(m_name) or []
-        modes_list.append({
-            "mode": m_name,
-            "label": spec["label"],
-            "risk_level": spec["risk_level"],
-            "detected_in_code": len(refs) > 0 or len(controlling_vars) > 0,
-            "required_services": req_services,
-            "active_guards": active_guards,
-            "active_guards_detected_count": sum(1 for g in active_guards if g["detected_in_code"]),
-            "controlling_env_vars": controlling_vars[:20],
-            "code_references": refs[:12],
-        })
+        modes_list.append(
+            {
+                "mode": m_name,
+                "label": spec["label"],
+                "risk_level": spec["risk_level"],
+                "detected_in_code": len(refs) > 0 or len(controlling_vars) > 0,
+                "required_services": req_services,
+                "active_guards": active_guards,
+                "active_guards_detected_count": sum(1 for g in active_guards if g["detected_in_code"]),
+                "controlling_env_vars": controlling_vars[:20],
+                "code_references": refs[:12],
+            }
+        )
 
     feature_flags = sorted(
         [v for v in discovered_envs.values() if v["is_feature_flag"]],

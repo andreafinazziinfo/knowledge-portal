@@ -71,7 +71,9 @@ def _handle_initialize(req_id: Any) -> dict[str, Any]:
     )
 
 
-def handle_jsonrpc_request(engine: PortalMcpEngine, req: dict[str, Any], code_mode: bool = False) -> dict[str, Any] | None:
+def handle_jsonrpc_request(
+    engine: PortalMcpEngine, req: dict[str, Any], code_mode: bool = False
+) -> dict[str, Any] | None:
     method = req.get("method", "")
     req_id = req.get("id")
     params = req.get("params") or {}
@@ -95,7 +97,9 @@ def handle_jsonrpc_request(engine: PortalMcpEngine, req: dict[str, Any], code_mo
     return handler()
 
 
-def run_mcp_stdio(project_dir: Path, data_dir: Path, portal_url: str = "http://127.0.0.1:8000", code_mode: bool = False) -> None:
+def run_mcp_stdio(
+    project_dir: Path, data_dir: Path, portal_url: str = "http://127.0.0.1:8000", code_mode: bool = False
+) -> None:
     engine = PortalMcpEngine(project_dir=project_dir, data_dir=data_dir, portal_url=portal_url)
     for raw_line in sys.stdin:
         line = raw_line.strip()

@@ -32,10 +32,12 @@ class FtsSearchEngine:
         candidates = []
         if self.extra_omni_path:
             candidates.append(self.extra_omni_path)
-        candidates.extend([
-            self.data_dir / "omni-search-index.json",
-            self.data_dir.parent / "views" / "data" / "omni-search-index.json",
-        ])
+        candidates.extend(
+            [
+                self.data_dir / "omni-search-index.json",
+                self.data_dir.parent / "views" / "data" / "omni-search-index.json",
+            ]
+        )
         for p in candidates:
             if p.exists() and p.is_file():
                 return p
@@ -95,9 +97,7 @@ class FtsSearchEngine:
     @staticmethod
     def _table_exists(conn: sqlite3.Connection) -> bool:
         try:
-            row = conn.execute(
-                "SELECT name FROM sqlite_master WHERE type='table' AND name='fts_entities'"
-            ).fetchone()
+            row = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='fts_entities'").fetchone()
             return row is not None
         except sqlite3.Error:
             return False
@@ -126,7 +126,9 @@ class FtsSearchEngine:
                     if not isinstance(item, dict):
                         continue
                     item_path = str(item.get("path") or "")
-                    if any(seg.startswith(".") or seg == "frozen" for seg in item_path.replace("\\", "/").split("/") if seg):
+                    if any(
+                        seg.startswith(".") or seg == "frozen" for seg in item_path.replace("\\", "/").split("/") if seg
+                    ):
                         continue
                     title = str(item.get("title") or item.get("name") or "").strip()
                     if not title or title == "---":
@@ -135,18 +137,20 @@ class FtsSearchEngine:
                             title = Path(fallback_src).stem.replace("-", " ").replace("_", " ").title()
                     subtitle = str(item.get("subtitle") or "")
                     stext = str(item.get("search_text") or item.get("summary") or item.get("tags") or "")
-                    rows.append((
-                        title,
-                        subtitle,
-                        stext,
-                        str(item.get("id") or title),
-                        str(item.get("badge") or ""),
-                        str(item.get("category") or "item"),
-                        str(item.get("tab") or ""),
-                        str(item.get("hash") or ""),
-                        str(item.get("action") or ""),
-                        str(item.get("path") or ""),
-                    ))
+                    rows.append(
+                        (
+                            title,
+                            subtitle,
+                            stext,
+                            str(item.get("id") or title),
+                            str(item.get("badge") or ""),
+                            str(item.get("category") or "item"),
+                            str(item.get("tab") or ""),
+                            str(item.get("hash") or ""),
+                            str(item.get("action") or ""),
+                            str(item.get("path") or ""),
+                        )
+                    )
                     if title:
                         seen_titles.add(title)
             except Exception:
@@ -162,18 +166,20 @@ class FtsSearchEngine:
                     if not title or title in seen_titles:
                         continue
                     path = str(node.get("path") or "")
-                    rows.append((
-                        title,
-                        path,
-                        f"{node.get('type', 'node')} {path}",
-                        str(node.get("id") or title),
-                        "🔗",
-                        str(node.get("type") or "node"),
-                        "graph",
-                        "",
-                        "",
-                        path,
-                    ))
+                    rows.append(
+                        (
+                            title,
+                            path,
+                            f"{node.get('type', 'node')} {path}",
+                            str(node.get("id") or title),
+                            "🔗",
+                            str(node.get("type") or "node"),
+                            "graph",
+                            "",
+                            "",
+                            path,
+                        )
+                    )
                     seen_titles.add(title)
             except Exception:
                 pass
@@ -243,7 +249,11 @@ class FtsSearchEngine:
             if graph_file is not None:
                 try:
                     g = json.loads(graph_file.read_text(encoding="utf-8"))
-                    seeds = {str(r.get("path") or r.get("id") or "").lower() for r in results[:3] if r.get("path") or r.get("id")}
+                    seeds = {
+                        str(r.get("path") or r.get("id") or "").lower()
+                        for r in results[:3]
+                        if r.get("path") or r.get("id")
+                    }
                     seen_paths = {str(r.get("path") or r.get("name") or "").lower() for r in results}
                     for e in g.get("edges") or g.get("links") or []:
                         if len(results) >= lim:
@@ -259,18 +269,20 @@ class FtsSearchEngine:
                             neighbor = s
                         if neighbor and "frozen/" not in neighbor.lower():
                             seen_paths.add(neighbor.lower())
-                            results.append({
-                                "id": neighbor,
-                                "name": Path(neighbor).name,
-                                "subtitle": "1-hop graph neighbor",
-                                "badge": "GRAPH",
-                                "category": "graph-neighbor",
-                                "tab": "reader",
-                                "hash": "",
-                                "action": "openFile",
-                                "path": neighbor,
-                                "graph_expanded": True,
-                            })
+                            results.append(
+                                {
+                                    "id": neighbor,
+                                    "name": Path(neighbor).name,
+                                    "subtitle": "1-hop graph neighbor",
+                                    "badge": "GRAPH",
+                                    "category": "graph-neighbor",
+                                    "tab": "reader",
+                                    "hash": "",
+                                    "action": "openFile",
+                                    "path": neighbor,
+                                    "graph_expanded": True,
+                                }
+                            )
                 except Exception:
                     pass
 

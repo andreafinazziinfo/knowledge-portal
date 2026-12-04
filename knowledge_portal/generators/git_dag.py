@@ -71,22 +71,22 @@ def _parse_worktrees_porcelain(raw: str) -> list[dict[str, Any]]:
                 cur = {}
             continue
         if line.startswith("worktree "):
-            cur["raw_path"] = line[len("worktree "):].strip()
+            cur["raw_path"] = line[len("worktree ") :].strip()
         elif line.startswith("HEAD "):
-            cur["head"] = line[len("HEAD "):].strip()
+            cur["head"] = line[len("HEAD ") :].strip()
         elif line.startswith("branch "):
-            ref = line[len("branch "):].strip()
-            cur["branch"] = ref[len("refs/heads/"):] if ref.startswith("refs/heads/") else ref
+            ref = line[len("branch ") :].strip()
+            cur["branch"] = ref[len("refs/heads/") :] if ref.startswith("refs/heads/") else ref
         elif line == "detached":
             cur["detached"] = True
         elif line == "bare":
             cur["bare"] = True
         elif line.startswith("locked"):
             cur["locked"] = True
-            cur["lock_reason"] = line[len("locked"):].strip()
+            cur["lock_reason"] = line[len("locked") :].strip()
         elif line.startswith("prunable"):
             cur["prunable"] = True
-            cur["prunable_reason"] = line[len("prunable"):].strip()
+            cur["prunable_reason"] = line[len("prunable") :].strip()
     if cur:
         entries.append(cur)
     return entries
@@ -119,13 +119,17 @@ def _inspect_worktrees(git_bin: str, project_dir: Path, max_inspect: int = 120) 
         age_days: int | None = None
 
         if not bare and not prunable and wt_path.exists():
-            st_rc, st_out, _ = _run_cmd([git_bin, "-C", str(wt_path), "status", "--porcelain"], project_dir, timeout=2.5)
+            st_rc, st_out, _ = _run_cmd(
+                [git_bin, "-C", str(wt_path), "status", "--porcelain"], project_dir, timeout=2.5
+            )
             if st_rc == 0:
                 changed = [ln for ln in st_out.splitlines() if ln.strip()]
                 modified_count = len(changed)
                 dirty = modified_count > 0
 
-            ts_rc, ts_out, _ = _run_cmd([git_bin, "-C", str(wt_path), "log", "-1", "--format=%ct"], project_dir, timeout=2.0)
+            ts_rc, ts_out, _ = _run_cmd(
+                [git_bin, "-C", str(wt_path), "log", "-1", "--format=%ct"], project_dir, timeout=2.0
+            )
             if ts_rc == 0 and ts_out.strip().isdigit():
                 last_commit_ts = int(ts_out.strip())
                 last_commit_iso = datetime.fromtimestamp(last_commit_ts, tz=timezone.utc).isoformat()
@@ -151,22 +155,24 @@ def _inspect_worktrees(git_bin: str, project_dir: Path, max_inspect: int = 120) 
         except OSError:
             pass
 
-        worktrees.append({
-            "name": name,
-            "branch": branch,
-            "head": head,
-            "is_primary": is_primary,
-            "detached": detached,
-            "bare": bare,
-            "locked": locked,
-            "prunable": prunable,
-            "dirty": dirty,
-            "modified_files": modified_count,
-            "stale": stale,
-            "age_days": age_days,
-            "last_commit_at": last_commit_iso,
-            "status": status,
-        })
+        worktrees.append(
+            {
+                "name": name,
+                "branch": branch,
+                "head": head,
+                "is_primary": is_primary,
+                "detached": detached,
+                "bare": bare,
+                "locked": locked,
+                "prunable": prunable,
+                "dirty": dirty,
+                "modified_files": modified_count,
+                "stale": stale,
+                "age_days": age_days,
+                "last_commit_at": last_commit_iso,
+                "status": status,
+            }
+        )
 
     return worktrees
 
@@ -178,7 +184,9 @@ def _inspect_branches(git_bin: str, project_dir: Path, default_branch: str) -> l
         return []
 
     merged_set: set[str] = set()
-    mrc, mout, _ = _run_cmd([git_bin, "branch", "--merged", default_branch, "--format=%(refname:short)"], project_dir, timeout=4.0)
+    mrc, mout, _ = _run_cmd(
+        [git_bin, "branch", "--merged", default_branch, "--format=%(refname:short)"], project_dir, timeout=4.0
+    )
     if mrc == 0:
         merged_set = {ln.strip() for ln in mout.splitlines() if ln.strip()}
 
@@ -194,17 +202,19 @@ def _inspect_branches(git_bin: str, project_dir: Path, default_branch: str) -> l
         last_iso = datetime.fromtimestamp(ts_int, tz=timezone.utc).isoformat() if ts_int > 0 else ""
         is_default = name == default_branch
         stale = (not is_default) and (age_days is not None and age_days >= STALE_DAYS_THRESHOLD)
-        branches.append({
-            "name": name,
-            "sha": sha,
-            "upstream": upstream,
-            "is_current": head_flag.strip() == "*",
-            "is_default": is_default,
-            "merged_into_default": (not is_default) and (name in merged_set),
-            "age_days": age_days,
-            "stale": stale,
-            "last_commit_at": last_iso,
-        })
+        branches.append(
+            {
+                "name": name,
+                "sha": sha,
+                "upstream": upstream,
+                "is_current": head_flag.strip() == "*",
+                "is_default": is_default,
+                "merged_into_default": (not is_default) and (name in merged_set),
+                "age_days": age_days,
+                "stale": stale,
+                "last_commit_at": last_iso,
+            }
+        )
 
     branches.sort(key=lambda b: (not b["is_default"], not b["is_current"], b["name"]))
     return branches
@@ -282,19 +292,21 @@ def _fetch_open_prs_rest_api(project_dir: Path, timeout: float = 5.0) -> tuple[b
         is_draft = bool(item.get("draft", False))
         head_obj = item.get("head") or {}
         base_obj = item.get("base") or {}
-        prs.append({
-            "number": int(item.get("number", 0)),
-            "title": str(item.get("title", "")),
-            "head": str(head_obj.get("ref", "")) if isinstance(head_obj, dict) else "",
-            "base": str(base_obj.get("ref", "")) if isinstance(base_obj, dict) else "",
-            "state": str(item.get("state", "open")).upper(),
-            "is_draft": is_draft,
-            "additions": int(item.get("additions", 0) or 0),
-            "deletions": int(item.get("deletions", 0) or 0),
-            "ci_status": "draft" if is_draft else "unknown",
-            "url": str(item.get("html_url", "")),
-            "updated_at": str(item.get("updated_at", "")),
-        })
+        prs.append(
+            {
+                "number": int(item.get("number", 0)),
+                "title": str(item.get("title", "")),
+                "head": str(head_obj.get("ref", "")) if isinstance(head_obj, dict) else "",
+                "base": str(base_obj.get("ref", "")) if isinstance(base_obj, dict) else "",
+                "state": str(item.get("state", "open")).upper(),
+                "is_draft": is_draft,
+                "additions": int(item.get("additions", 0) or 0),
+                "deletions": int(item.get("deletions", 0) or 0),
+                "ci_status": "draft" if is_draft else "unknown",
+                "url": str(item.get("html_url", "")),
+                "updated_at": str(item.get("updated_at", "")),
+            }
+        )
     prs.sort(key=lambda p: p["number"])
     return True, prs
 
@@ -326,19 +338,21 @@ def _fetch_open_prs(project_dir: Path, include_gh: bool = True) -> tuple[bool, l
             continue
         is_draft = bool(item.get("isDraft", False))
         ci = "draft" if is_draft else _normalize_ci_status(item.get("statusCheckRollup"))
-        prs.append({
-            "number": int(item.get("number", 0)),
-            "title": str(item.get("title", "")),
-            "head": str(item.get("headRefName", "")),
-            "base": str(item.get("baseRefName", "")),
-            "state": str(item.get("state", "OPEN")),
-            "is_draft": is_draft,
-            "additions": int(item.get("additions", 0) or 0),
-            "deletions": int(item.get("deletions", 0) or 0),
-            "ci_status": ci,
-            "url": str(item.get("url", "")),
-            "updated_at": str(item.get("updatedAt", "")),
-        })
+        prs.append(
+            {
+                "number": int(item.get("number", 0)),
+                "title": str(item.get("title", "")),
+                "head": str(item.get("headRefName", "")),
+                "base": str(item.get("baseRefName", "")),
+                "state": str(item.get("state", "OPEN")),
+                "is_draft": is_draft,
+                "additions": int(item.get("additions", 0) or 0),
+                "deletions": int(item.get("deletions", 0) or 0),
+                "ci_status": ci,
+                "url": str(item.get("url", "")),
+                "updated_at": str(item.get("updatedAt", "")),
+            }
+        )
     prs.sort(key=lambda p: p["number"])
     return True, prs
 
@@ -359,30 +373,36 @@ def build_stacked_dag(
         children: dict[str, list[dict[str, Any]]] = defaultdict(list)
         roots: list[dict[str, Any]] = []
 
-        nodes.append({
-            "id": f"branch:{default_branch}",
-            "label": default_branch,
-            "kind": "base",
-            "depth": 0,
-            "ci_status": "green",
-        })
+        nodes.append(
+            {
+                "id": f"branch:{default_branch}",
+                "label": default_branch,
+                "kind": "base",
+                "depth": 0,
+                "ci_status": "green",
+            }
+        )
 
         for pr in open_prs:
             base = pr.get("base") or default_branch
             if base in by_head:
                 children[base].append(pr)
-                edges.append({
-                    "source": f"pr:{by_head[base]['number']}",
-                    "target": f"pr:{pr['number']}",
-                    "relation": "stacked_on",
-                })
+                edges.append(
+                    {
+                        "source": f"pr:{by_head[base]['number']}",
+                        "target": f"pr:{pr['number']}",
+                        "relation": "stacked_on",
+                    }
+                )
             else:
                 roots.append(pr)
-                edges.append({
-                    "source": f"branch:{default_branch}",
-                    "target": f"pr:{pr['number']}",
-                    "relation": "targets",
-                })
+                edges.append(
+                    {
+                        "source": f"branch:{default_branch}",
+                        "target": f"pr:{pr['number']}",
+                        "relation": "targets",
+                    }
+                )
 
         # BFS topological depth & merge order
         depth_map: dict[int, int] = {}
@@ -395,28 +415,32 @@ def build_stacked_dag(
                 continue
             visited.add(num)
             depth_map[num] = depth
-            nodes.append({
-                "id": f"pr:{num}",
-                "label": f"#{num} {pr['title'][:42]}",
-                "number": num,
-                "head": pr["head"],
-                "base": pr["base"],
-                "kind": "pr",
-                "depth": depth,
-                "ci_status": pr["ci_status"],
-                "is_draft": pr["is_draft"],
-                "additions": pr["additions"],
-                "deletions": pr["deletions"],
-            })
-            merge_order.append({
-                "step": len(merge_order) + 1,
-                "pr_number": num,
-                "title": pr["title"],
-                "head": pr["head"],
-                "base": pr["base"],
-                "depth": depth,
-                "ci_status": pr["ci_status"],
-            })
+            nodes.append(
+                {
+                    "id": f"pr:{num}",
+                    "label": f"#{num} {pr['title'][:42]}",
+                    "number": num,
+                    "head": pr["head"],
+                    "base": pr["base"],
+                    "kind": "pr",
+                    "depth": depth,
+                    "ci_status": pr["ci_status"],
+                    "is_draft": pr["is_draft"],
+                    "additions": pr["additions"],
+                    "deletions": pr["deletions"],
+                }
+            )
+            merge_order.append(
+                {
+                    "step": len(merge_order) + 1,
+                    "pr_number": num,
+                    "title": pr["title"],
+                    "head": pr["head"],
+                    "base": pr["base"],
+                    "depth": depth,
+                    "ci_status": pr["ci_status"],
+                }
+            )
             for ch in sorted(children.get(pr["head"], []), key=lambda x: x["number"]):
                 queue.append((ch, depth + 1))
 
@@ -430,41 +454,49 @@ def build_stacked_dag(
         for r in sorted(roots, key=lambda x: x["number"]):
             chain_nums = _collect_chain(r)
             if len(chain_nums) >= 2:
-                stacked_chains.append({
-                    "root_pr": r["number"],
-                    "base_branch": r["base"],
-                    "length": len(chain_nums),
-                    "prs": chain_nums,
-                })
+                stacked_chains.append(
+                    {
+                        "root_pr": r["number"],
+                        "base_branch": r["base"],
+                        "length": len(chain_nums),
+                        "prs": chain_nums,
+                    }
+                )
     else:
         # Offline fallback: build DAG from local branches relative to default_branch
-        nodes.append({
-            "id": f"branch:{default_branch}",
-            "label": default_branch,
-            "kind": "base",
-            "depth": 0,
-            "ci_status": "green",
-        })
+        nodes.append(
+            {
+                "id": f"branch:{default_branch}",
+                "label": default_branch,
+                "kind": "base",
+                "depth": 0,
+                "ci_status": "green",
+            }
+        )
         for br in branches:
             if br["is_default"]:
                 continue
             nid = f"branch:{br['name']}"
             status = "stale" if br["stale"] else ("merged" if br["merged_into_default"] else "active")
-            nodes.append({
-                "id": nid,
-                "label": br["name"],
-                "kind": "branch",
-                "depth": 1,
-                "ci_status": status,
-                "sha": br["sha"],
-                "stale": br["stale"],
-                "merged_into_default": br["merged_into_default"],
-            })
-            edges.append({
-                "source": f"branch:{default_branch}",
-                "target": nid,
-                "relation": "branch_of",
-            })
+            nodes.append(
+                {
+                    "id": nid,
+                    "label": br["name"],
+                    "kind": "branch",
+                    "depth": 1,
+                    "ci_status": status,
+                    "sha": br["sha"],
+                    "stale": br["stale"],
+                    "merged_into_default": br["merged_into_default"],
+                }
+            )
+            edges.append(
+                {
+                    "source": f"branch:{default_branch}",
+                    "target": nid,
+                    "relation": "branch_of",
+                }
+            )
 
     return nodes, edges, stacked_chains, merge_order
 
@@ -486,11 +518,13 @@ def _scan_workflows(project_dir: Path) -> list[dict[str, Any]]:
         m_name = name_re.search(text)
         wf_name = m_name.group(1).strip().strip("\"'") if m_name else wf.stem
         triggers = sorted(set(on_re.findall(text)))
-        workflows.append({
-            "name": wf_name,
-            "file": f".github/workflows/{wf.name}",
-            "triggers": triggers,
-        })
+        workflows.append(
+            {
+                "name": wf_name,
+                "file": f".github/workflows/{wf.name}",
+                "triggers": triggers,
+            }
+        )
     return workflows
 
 

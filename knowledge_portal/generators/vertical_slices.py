@@ -86,19 +86,29 @@ _SQL_TABLE_RE = re.compile(
     re.IGNORECASE,
 )
 _SQL_STOPWORDS = {
-    "select", "where", "values", "set", "table", "index", "view", "dual",
-    "lateral", "unnest", "generate_series", "json_each", "jsonb_each",
-    "excluded", "information_schema", "pg_catalog", "pg_class",
+    "select",
+    "where",
+    "values",
+    "set",
+    "table",
+    "index",
+    "view",
+    "dual",
+    "lateral",
+    "unnest",
+    "generate_series",
+    "json_each",
+    "jsonb_each",
+    "excluded",
+    "information_schema",
+    "pg_catalog",
+    "pg_class",
 }
 _REDIS_KEY_RE = re.compile(
     r"""\b(?:redis|redis_client|cache|rc|r)\.(?:get|set|setex|setnx|hget|hset|hgetall|delete|expire|lock|publish)\s*\(\s*(?:f)?['"]([^'"]{2,80})['"]"""
 )
-_CELERY_CALL_RE = re.compile(
-    r"""\b([a-zA-Z_][a-zA-Z0-9_]*)\.(?:delay|apply_async)\s*\("""
-)
-_SEND_TASK_RE = re.compile(
-    r"""\.send_task\s*\(\s*['"]([^'"]+)['"]"""
-)
+_CELERY_CALL_RE = re.compile(r"""\b([a-zA-Z_][a-zA-Z0-9_]*)\.(?:delay|apply_async)\s*\(""")
+_SEND_TASK_RE = re.compile(r"""\.send_task\s*\(\s*['"]([^'"]+)['"]""")
 
 
 def normalize_api_path(raw: str) -> str:
@@ -174,9 +184,7 @@ def _extract_fe_calls(content: str, rel_path: str) -> list[dict[str, Any]]:
         helper_prefixes[m.group("fn")] = m.group("prefix").rstrip("/")
 
     for fn_name, prefix in helper_prefixes.items():
-        call_re = re.compile(
-            rf"""\b{re.escape(fn_name)}\s*\(\s*(?P<q>['"`])(?P<subpath>/[^'"`]*)(?P=q)"""
-        )
+        call_re = re.compile(rf"""\b{re.escape(fn_name)}\s*\(\s*(?P<q>['"`])(?P<subpath>/[^'"`]*)(?P=q)""")
         for m in call_re.finditer(content):
             line = content.count("\n", 0, m.start()) + 1
             raw_url = prefix + m.group("subpath")
@@ -369,8 +377,7 @@ def _extract_backend_downstream(
                     if isinstance(node, ast.ImportFrom) and node.module:
                         mod = node.module
                         if any(
-                            k in mod
-                            for k in (".services", ".workers", ".repositories", ".db", ".domain", ".ingestion")
+                            k in mod for k in (".services", ".workers", ".repositories", ".db", ".domain", ".ingestion")
                         ):
                             services.add(mod)
             except SyntaxError:

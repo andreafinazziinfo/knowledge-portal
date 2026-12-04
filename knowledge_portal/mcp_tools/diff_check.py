@@ -46,32 +46,38 @@ def check_diff(
     blast_d1_total = 0
     for f in target_files[:20]:
         if "frozen/" in f.lower() or f.lower().startswith("frozen/"):
-            violations.append({"rule": "P4_FROZEN_GATE", "path": f, "detail": "Modification inside frozen/ is strictly forbidden."})
+            violations.append(
+                {"rule": "P4_FROZEN_GATE", "path": f, "detail": "Modification inside frozen/ is strictly forbidden."}
+            )
             continue
         imp = engine.impact(f, max_depth=1)
         blast_d1_total += int((imp.get("counts") or {}).get("d1", 0))
 
     slop_alerts = ai_slop_and_cheat_guard(engine.project_dir, target_files, base, engine.data_dir)
-    oracle_res = query_test_oracle(engine, files=target_files, max_tests=6, include_slow=False, test_oracle_gen=test_oracle_gen)
+    oracle_res = query_test_oracle(
+        engine, files=target_files, max_tests=6, include_slow=False, test_oracle_gen=test_oracle_gen
+    )
 
     # Check data-contracts.json for Pydantic<->TS drift on touched files
     contract_alerts: list[dict[str, Any]] = []
     dc_data = engine._load_json("data-contracts.json") or {}
     if isinstance(dc_data, dict) and target_files:
         norm_targets = {f.lower() for f in target_files}
-        for dr in (dc_data.get("schema_drift") or []):
+        for dr in dc_data.get("schema_drift") or []:
             if not isinstance(dr, dict):
                 continue
             pf = str(dr.get("pydantic_file", "")).lower()
             tf = str(dr.get("ts_file", "")).lower()
             if pf in norm_targets or tf in norm_targets:
-                contract_alerts.append({
-                    "rule": "SCHEMA_DRIFT",
-                    "severity": "WARN",
-                    "pydantic_model": dr.get("pydantic_model"),
-                    "ts_type": dr.get("ts_type"),
-                    "missing_in_ts": (dr.get("missing_in_ts") or [])[:4],
-                })
+                contract_alerts.append(
+                    {
+                        "rule": "SCHEMA_DRIFT",
+                        "severity": "WARN",
+                        "pydantic_model": dr.get("pydantic_model"),
+                        "ts_type": dr.get("ts_type"),
+                        "missing_in_ts": (dr.get("missing_in_ts") or [])[:4],
+                    }
+                )
                 if len(contract_alerts) >= 6:
                     break
 

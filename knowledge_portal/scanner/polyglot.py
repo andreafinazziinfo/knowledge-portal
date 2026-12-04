@@ -29,9 +29,21 @@ from knowledge_portal.scanner.treesitter import _try_treesitter_extract  # noqa:
 from knowledge_portal.core.paths import resolve_ui_dir
 
 COMMUNITY_COLORS = [
-    "#38bdf8", "#818cf8", "#34d399", "#f472b6", "#fbbf24",
-    "#a78bfa", "#f87171", "#2dd4bf", "#fb923c", "#e879f9",
-    "#4ade80", "#22d3ee", "#f43f5e", "#c084fc", "#60a5fa"
+    "#38bdf8",
+    "#818cf8",
+    "#34d399",
+    "#f472b6",
+    "#fbbf24",
+    "#a78bfa",
+    "#f87171",
+    "#2dd4bf",
+    "#fb923c",
+    "#e879f9",
+    "#4ade80",
+    "#22d3ee",
+    "#f43f5e",
+    "#c084fc",
+    "#60a5fa",
 ]
 
 
@@ -51,8 +63,20 @@ class PolyglotScanner(
         supported_exts = set(EXTENSION_PARSERS)
 
         ignore_dirs = {
-            ".git", "node_modules", "dist", "build", ".venv", "venv",
-            "__pycache__", ".idea", ".vscode", "target", "vendor", "bin", "obj", "frozen"
+            ".git",
+            "node_modules",
+            "dist",
+            "build",
+            ".venv",
+            "venv",
+            "__pycache__",
+            ".idea",
+            ".vscode",
+            "target",
+            "vendor",
+            "bin",
+            "obj",
+            "frozen",
         }
 
         for root, dirs, files in os.walk(self.target_dir):
@@ -90,21 +114,23 @@ class PolyglotScanner(
         if not top_fns:
             top_fns = self.nodes[:8]
         for n in top_fns:
-            self.process_flows.append({
-                "id": f"flow_auto_{n['id']}",
-                "name": f"Flow: {n['label']}",
-                "category": "service_flow",
-                "route": None,
-                "method": None,
-                "entrypoint": {
-                    "file": n.get("path", ""),
-                    "function": n.get("label", "").replace("()", ""),
-                    "line": n.get("line", 1)
-                },
-                "call_chain": [],
-                "tables_accessed": list(self.db_tables.keys())[:3],
-                "description": n.get("doc", "") or f"Core flow {n['label']}"
-            })
+            self.process_flows.append(
+                {
+                    "id": f"flow_auto_{n['id']}",
+                    "name": f"Flow: {n['label']}",
+                    "category": "service_flow",
+                    "route": None,
+                    "method": None,
+                    "entrypoint": {
+                        "file": n.get("path", ""),
+                        "function": n.get("label", "").replace("()", ""),
+                        "line": n.get("line", 1),
+                    },
+                    "call_chain": [],
+                    "tables_accessed": list(self.db_tables.keys())[:3],
+                    "description": n.get("doc", "") or f"Core flow {n['label']}",
+                }
+            )
 
 
 def _domain_bucket(rel_path: str) -> str:
@@ -178,24 +204,22 @@ def scan_polyglot_codebase(target_dir: Path, output_dir: Path) -> Dict[str, Any]
         b = _domain_bucket(node.get("path", ""))
         comm = bucket_to_comm.get(b, max_comms - 1)
         deg = max(1, degree_by_path.get(node.get("path", ""), 1))
-        viz_nodes.append({
-            "id": node["id"],
-            "label": node["label"],
-            "community": comm,
-            "color": COMMUNITY_COLORS[comm % len(COMMUNITY_COLORS)],
-            "degree": deg,
-            "path": node["path"],
-            "lang": node.get("lang", "unknown"),
-            "x": (i % 25) * 45 - 500,
-            "y": (i // 25) * 45 - 300,
-            "doc": node.get("doc", "")
-        })
+        viz_nodes.append(
+            {
+                "id": node["id"],
+                "label": node["label"],
+                "community": comm,
+                "color": COMMUNITY_COLORS[comm % len(COMMUNITY_COLORS)],
+                "degree": deg,
+                "path": node["path"],
+                "lang": node.get("lang", "unknown"),
+                "x": (i % 25) * 45 - 500,
+                "y": (i // 25) * 45 - 300,
+                "doc": node.get("doc", ""),
+            }
+        )
 
-    graph_data = {
-        "nodes": viz_nodes,
-        "edges": edges,
-        "labels": labels_map
-    }
+    graph_data = {"nodes": viz_nodes, "edges": edges, "labels": labels_map}
 
     graph_json_path = output_dir / "graph.json"
     graph_prev_path = output_dir / "graph-prev.json"
@@ -207,7 +231,13 @@ def scan_polyglot_codebase(target_dir: Path, output_dir: Path) -> Dict[str, Any]
     if graph_json_path.exists():
         try:
             prev_raw = json.loads(graph_json_path.read_text(encoding="utf-8"))
-            prev_files = sorted({str(n.get("path") or n.get("id")) for n in (prev_raw.get("nodes") or []) if isinstance(n, dict) and (n.get("path") or n.get("id"))})
+            prev_files = sorted(
+                {
+                    str(n.get("path") or n.get("id"))
+                    for n in (prev_raw.get("nodes") or [])
+                    if isinstance(n, dict) and (n.get("path") or n.get("id"))
+                }
+            )
             prev_edges = prev_raw.get("edges") or prev_raw.get("links") or []
             graph_prev_path.write_text(json.dumps({"modules": prev_files, "edges": prev_edges}), encoding="utf-8")
         except Exception:
@@ -239,7 +269,7 @@ def scan_polyglot_codebase(target_dir: Path, output_dir: Path) -> Dict[str, Any]
             "caggs_count": caggs_cnt,
             "compressed_count": compressed_cnt,
         },
-        "tables": list(scanner.db_tables.values())
+        "tables": list(scanner.db_tables.values()),
     }
 
     db_json_path = output_dir / "db-schema.json"
@@ -256,9 +286,9 @@ def scan_polyglot_codebase(target_dir: Path, output_dir: Path) -> Dict[str, Any]
         "version": "1.0.0",
         "summary": {
             "total_flows": len(scanner.process_flows),
-            "categories": sorted(list(set(f["category"] for f in scanner.process_flows)))
+            "categories": sorted(list(set(f["category"] for f in scanner.process_flows))),
         },
-        "flows": scanner.process_flows
+        "flows": scanner.process_flows,
     }
 
     flows_json_path = output_dir / "process-flows.json"
@@ -287,10 +317,7 @@ def scan_polyglot_codebase(target_dir: Path, output_dir: Path) -> Dict[str, Any]
     if has_view("api-catalog"):
         available_views.append("api-catalog")
 
-    views_manifest = {
-        "version": "1.0.0",
-        "available_views": available_views
-    }
+    views_manifest = {"version": "1.0.0", "available_views": available_views}
 
     manifest_json_path = output_dir / "views-manifest.json"
     manifest_js_path = output_dir / "views_manifest.js"
@@ -312,5 +339,5 @@ def scan_polyglot_codebase(target_dir: Path, output_dir: Path) -> Dict[str, Any]
         "total_edges": len(edges),
         "total_tables": len(scanner.db_tables),
         "total_flows": len(scanner.process_flows),
-        "communities": min(len(COMMUNITY_COLORS), len(nodes)) if nodes else 0
+        "communities": min(len(COMMUNITY_COLORS), len(nodes)) if nodes else 0,
     }

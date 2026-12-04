@@ -23,10 +23,26 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-_IGNORE_DIRS = frozenset({
-    ".git", "node_modules", "dist", "dev-dist", "build", ".venv", "venv",
-    "__pycache__", ".idea", ".vscode", "target", "vendor", "bin", "obj", "frozen", "archive",
-})
+_IGNORE_DIRS = frozenset(
+    {
+        ".git",
+        "node_modules",
+        "dist",
+        "dev-dist",
+        "build",
+        ".venv",
+        "venv",
+        "__pycache__",
+        ".idea",
+        ".vscode",
+        "target",
+        "vendor",
+        "bin",
+        "obj",
+        "frozen",
+        "archive",
+    }
+)
 
 _SQL_DESTRUCTIVE_RE = re.compile(
     r"\b(DROP\s+TABLE|DROP\s+COLUMN|TRUNCATE\s+(?:TABLE\s+)?[a-zA-Z_\"`])",
@@ -43,9 +59,18 @@ _SQL_ADD_COL_NOT_NULL_RE = re.compile(
 _SQL_LOCK_TIMEOUT_RE = re.compile(r"\bSET\s+(?:LOCAL\s+)?(?:lock_timeout|statement_timeout)\b", re.IGNORECASE)
 _SQL_ALTER_OR_IDX_RE = re.compile(r"\b(?:ALTER\s+TABLE|CREATE\s+(?:UNIQUE\s+)?INDEX)\b", re.IGNORECASE)
 
-_HTTP_LLM_IMPORTS = frozenset({
-    "httpx", "aiohttp", "requests", "urllib3", "openai", "anthropic", "google", "litellm",
-})
+_HTTP_LLM_IMPORTS = frozenset(
+    {
+        "httpx",
+        "aiohttp",
+        "requests",
+        "urllib3",
+        "openai",
+        "anthropic",
+        "google",
+        "litellm",
+    }
+)
 _RETRY_HINTS_RE = re.compile(
     r"\b(tenacity|@retry|backoff|Retry|max_retries|retry_policy|CircuitBreaker|circuit_breaker|exponential_backoff)\b",
     re.IGNORECASE,
@@ -70,7 +95,10 @@ def _is_test_path(rel: str) -> bool:
 def _is_migration_file(rel: str) -> bool:
     low = rel.lower()
     if low.endswith(".sql"):
-        return any(h in f"/{low}" for h in ("/migration/", "/migrations/", "/migrate/", "/alembic/", "/db/")) or "migration" in low
+        return (
+            any(h in f"/{low}" for h in ("/migration/", "/migrations/", "/migrate/", "/alembic/", "/db/"))
+            or "migration" in low
+        )
     if low.endswith(".py"):
         return "alembic/versions/" in low or "/migrations/" in low
     return False
@@ -93,15 +121,17 @@ def _scan_sql_migration(src: str, rel: str) -> list[dict[str, Any]]:
         prev_line = lines[lineno - 2] if lineno >= 2 else ""
         if "migration-safe" in raw_line.lower() or "migration-safe" in prev_line.lower():
             continue
-        findings.append({
-            "rule": "SQL_DESTRUCTIVE_DDL",
-            "severity": "CRITICAL",
-            "category": "migration",
-            "path": rel,
-            "line": lineno,
-            "detail": f"Destructive DDL `{m.group(1).strip()}` without `-- migration-safe` guard",
-            "remediation": "Verify zero-downtime rollout (expand-contract) or annotate intentionally safe cleanup with `-- migration-safe`.",
-        })
+        findings.append(
+            {
+                "rule": "SQL_DESTRUCTIVE_DDL",
+                "severity": "CRITICAL",
+                "category": "migration",
+                "path": rel,
+                "line": lineno,
+                "detail": f"Destructive DDL `{m.group(1).strip()}` without `-- migration-safe` guard",
+                "remediation": "Verify zero-downtime rollout (expand-contract) or annotate intentionally safe cleanup with `-- migration-safe`.",
+            }
+        )
 
     for m in _SQL_CREATE_INDEX_RE.finditer(cleaned):
         lineno = _line_of_offset(cleaned, m.start())
@@ -109,15 +139,17 @@ def _scan_sql_migration(src: str, rel: str) -> list[dict[str, Any]]:
         prev_line = lines[lineno - 2] if lineno >= 2 else ""
         if "migration-safe" in raw_line.lower() or "migration-safe" in prev_line.lower():
             continue
-        findings.append({
-            "rule": "SQL_INDEX_WITHOUT_CONCURRENTLY",
-            "severity": "HIGH",
-            "category": "migration",
-            "path": rel,
-            "line": lineno,
-            "detail": "`CREATE INDEX` without `CONCURRENTLY` acquires a table write lock on Postgres/TimescaleDB",
-            "remediation": "Use `CREATE INDEX CONCURRENTLY IF NOT EXISTS ...` outside a transaction block.",
-        })
+        findings.append(
+            {
+                "rule": "SQL_INDEX_WITHOUT_CONCURRENTLY",
+                "severity": "HIGH",
+                "category": "migration",
+                "path": rel,
+                "line": lineno,
+                "detail": "`CREATE INDEX` without `CONCURRENTLY` acquires a table write lock on Postgres/TimescaleDB",
+                "remediation": "Use `CREATE INDEX CONCURRENTLY IF NOT EXISTS ...` outside a transaction block.",
+            }
+        )
 
     for m in _SQL_ADD_COL_NOT_NULL_RE.finditer(cleaned):
         stmt = m.group(0)
@@ -127,33 +159,39 @@ def _scan_sql_migration(src: str, rel: str) -> list[dict[str, Any]]:
         raw_line = lines[lineno - 1] if lineno <= len(lines) else ""
         if "migration-safe" in raw_line.lower():
             continue
-        findings.append({
-            "rule": "SQL_NOT_NULL_NO_DEFAULT",
-            "severity": "HIGH",
-            "category": "migration",
-            "path": rel,
-            "line": lineno,
-            "detail": "`ALTER TABLE ... ADD COLUMN ... NOT NULL` without `DEFAULT` fails on populated tables or forces table rewrite",
-            "remediation": "Add a `DEFAULT` value, or add nullable first, backfill in batches, then `SET NOT NULL`.",
-        })
+        findings.append(
+            {
+                "rule": "SQL_NOT_NULL_NO_DEFAULT",
+                "severity": "HIGH",
+                "category": "migration",
+                "path": rel,
+                "line": lineno,
+                "detail": "`ALTER TABLE ... ADD COLUMN ... NOT NULL` without `DEFAULT` fails on populated tables or forces table rewrite",
+                "remediation": "Add a `DEFAULT` value, or add nullable first, backfill in batches, then `SET NOT NULL`.",
+            }
+        )
 
     if _SQL_ALTER_OR_IDX_RE.search(cleaned) and not _SQL_LOCK_TIMEOUT_RE.search(cleaned):
         first_m = _SQL_ALTER_OR_IDX_RE.search(cleaned)
         lineno = _line_of_offset(cleaned, first_m.start()) if first_m else 1
-        findings.append({
-            "rule": "SQL_LOCK_TIMEOUT_MISSING",
-            "severity": "MEDIUM",
-            "category": "migration",
-            "path": rel,
-            "line": lineno,
-            "detail": "Migration performs `ALTER TABLE`/`CREATE INDEX` without `SET lock_timeout` or `SET statement_timeout`",
-            "remediation": "Add `SET lock_timeout = '5s'; SET statement_timeout = '30s';` at top of migration to prevent lock queue pileups.",
-        })
+        findings.append(
+            {
+                "rule": "SQL_LOCK_TIMEOUT_MISSING",
+                "severity": "MEDIUM",
+                "category": "migration",
+                "path": rel,
+                "line": lineno,
+                "detail": "Migration performs `ALTER TABLE`/`CREATE INDEX` without `SET lock_timeout` or `SET statement_timeout`",
+                "remediation": "Add `SET lock_timeout = '5s'; SET statement_timeout = '30s';` at top of migration to prevent lock queue pileups.",
+            }
+        )
 
     return findings
 
 
-def _migration_finding(rule: str, severity: str, rel: str, lineno: int, detail: str, remediation: str) -> dict[str, Any]:
+def _migration_finding(
+    rule: str, severity: str, rel: str, lineno: int, detail: str, remediation: str
+) -> dict[str, Any]:
     return {
         "rule": rule,
         "severity": severity,
@@ -168,7 +206,10 @@ def _migration_finding(rule: str, severity: str, rel: str, lineno: int, detail: 
 def _alembic_op_finding(op_name: str, node: ast.Call, rel: str, lineno: int, raw_line: str) -> dict[str, Any] | None:
     if op_name in ("drop_table", "drop_column"):
         return _migration_finding(
-            "SQL_DESTRUCTIVE_DDL", "CRITICAL", rel, lineno,
+            "SQL_DESTRUCTIVE_DDL",
+            "CRITICAL",
+            rel,
+            lineno,
             f"Alembic `op.{op_name}()` is destructive without `# migration-safe` guard",
             "Use expand-contract rollout or annotate with `# migration-safe` after verification.",
         )
@@ -177,7 +218,10 @@ def _alembic_op_finding(op_name: str, node: ast.Call, rel: str, lineno: int, raw
         conc = kw.get("postgresql_concurrently")
         if not (isinstance(conc, ast.Constant) and conc.value is True):
             return _migration_finding(
-                "SQL_INDEX_WITHOUT_CONCURRENTLY", "HIGH", rel, lineno,
+                "SQL_INDEX_WITHOUT_CONCURRENTLY",
+                "HIGH",
+                rel,
+                lineno,
                 "Alembic `op.create_index()` missing `postgresql_concurrently=True`",
                 "Pass `postgresql_concurrently=True` inside `with op.get_context().autocommit_block():`.",
             )
@@ -185,7 +229,10 @@ def _alembic_op_finding(op_name: str, node: ast.Call, rel: str, lineno: int, raw
         call_src = ast.unparse(node) if hasattr(ast, "unparse") else raw_line
         if "nullable=False" in call_src and "server_default=" not in call_src:
             return _migration_finding(
-                "SQL_NOT_NULL_NO_DEFAULT", "HIGH", rel, lineno,
+                "SQL_NOT_NULL_NO_DEFAULT",
+                "HIGH",
+                rel,
+                lineno,
                 "Alembic `op.add_column(..., nullable=False)` without `server_default=`",
                 "Provide `server_default=...` or backfill before enforcing `nullable=False`.",
             )
@@ -210,7 +257,11 @@ def _scan_alembic_migration(src: str, rel: str) -> list[dict[str, Any]]:
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
-        if isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name) and node.func.value.id == "op":
+        if (
+            isinstance(node.func, ast.Attribute)
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id == "op"
+        ):
             op_name = node.func.attr
             lineno = getattr(node, "lineno", 1)
             raw_line = lines[lineno - 1] if lineno <= len(lines) else ""
@@ -225,11 +276,16 @@ def _scan_alembic_migration(src: str, rel: str) -> list[dict[str, Any]]:
                 findings.append(finding)
 
     if has_alter_or_index and not has_lock_timeout:
-        findings.append(_migration_finding(
-            "SQL_LOCK_TIMEOUT_MISSING", "MEDIUM", rel, first_alter_line,
-            "Alembic migration alters schema without `SET lock_timeout` / `SET statement_timeout`",
-            "Run `op.execute(\"SET lock_timeout = '5s'\")` before DDL operations.",
-        ))
+        findings.append(
+            _migration_finding(
+                "SQL_LOCK_TIMEOUT_MISSING",
+                "MEDIUM",
+                rel,
+                first_alter_line,
+                "Alembic migration alters schema without `SET lock_timeout` / `SET statement_timeout`",
+                "Run `op.execute(\"SET lock_timeout = '5s'\")` before DDL operations.",
+            )
+        )
     return findings
 
 
@@ -264,7 +320,7 @@ def _fstring_log_finding(node: ast.Call, rel: str) -> dict[str, Any] | None:
             "category": "sre",
             "path": rel,
             "line": getattr(node, "lineno", 1),
-            "detail": f"Unstructured f-string in `{owner}.{func.attr}(f\"...\")` eagerly formats message and breaks structured log aggregation",
+            "detail": f'Unstructured f-string in `{owner}.{func.attr}(f"...")` eagerly formats message and breaks structured log aggregation',
             "remediation": "Use lazy `%s` placeholders (`logger.info('msg %s', val)`) or structured `extra={...}` / `structlog`.",
         }
     return None
@@ -324,36 +380,60 @@ def _read_limited(fpath: Path, limit: int) -> str | None:
 
 
 def _sre_gap(rule: str, severity: str, path: str, detail: str, remediation: str) -> dict[str, Any]:
-    return {"rule": rule, "severity": severity, "category": "sre", "path": path, "line": 1, "detail": detail, "remediation": remediation}
+    return {
+        "rule": rule,
+        "severity": severity,
+        "category": "sre",
+        "path": path,
+        "line": 1,
+        "detail": detail,
+        "remediation": remediation,
+    }
 
 
 def _sre_gaps(st: _SreState, http_without_retry: list[str]) -> list[dict[str, Any]]:
     gaps: list[dict[str, Any]] = []
     scanned = st.py_files_scanned > 0
     if scanned and not st.has_graceful_shutdown:
-        gaps.append(_sre_gap(
-            "SRE_MISSING_GRACEFUL_SHUTDOWN", "HIGH", "backend",
-            "No FastAPI `lifespan`, `on_event('shutdown')`, or `SIGTERM` handler detected",
-            "Add a FastAPI `lifespan` context manager or `SIGTERM` signal handler to drain connections cleanly.",
-        ))
+        gaps.append(
+            _sre_gap(
+                "SRE_MISSING_GRACEFUL_SHUTDOWN",
+                "HIGH",
+                "backend",
+                "No FastAPI `lifespan`, `on_event('shutdown')`, or `SIGTERM` handler detected",
+                "Add a FastAPI `lifespan` context manager or `SIGTERM` signal handler to drain connections cleanly.",
+            )
+        )
     if scanned and not st.has_structured_logging:
-        gaps.append(_sre_gap(
-            "SRE_MISSING_STRUCTURED_LOGGING", "MEDIUM", "backend",
-            "No structured logging (`structlog`, `JsonFormatter`, or `extra={...}`) detected",
-            "Adopt JSON structured logging or pass contextual fields via `extra={...}`.",
-        ))
+        gaps.append(
+            _sre_gap(
+                "SRE_MISSING_STRUCTURED_LOGGING",
+                "MEDIUM",
+                "backend",
+                "No structured logging (`structlog`, `JsonFormatter`, or `extra={...}`) detected",
+                "Adopt JSON structured logging or pass contextual fields via `extra={...}`.",
+            )
+        )
     if st.http_llm_client_files and not st.has_retry_policy:
-        gaps.append(_sre_gap(
-            "SRE_MISSING_RETRY_BACKOFF", "HIGH", http_without_retry[0] if http_without_retry else "backend",
-            f"{len(http_without_retry)}/{len(st.http_llm_client_files)} HTTP/LLM client files lack retry/backoff or circuit-breaker policy",
-            "Wrap outbound HTTP/LLM calls with exponential backoff (`tenacity` / retry helper) and circuit breaker.",
-        ))
+        gaps.append(
+            _sre_gap(
+                "SRE_MISSING_RETRY_BACKOFF",
+                "HIGH",
+                http_without_retry[0] if http_without_retry else "backend",
+                f"{len(http_without_retry)}/{len(st.http_llm_client_files)} HTTP/LLM client files lack retry/backoff or circuit-breaker policy",
+                "Wrap outbound HTTP/LLM calls with exponential backoff (`tenacity` / retry helper) and circuit breaker.",
+            )
+        )
     if scanned and not st.has_rate_limiting:
-        gaps.append(_sre_gap(
-            "SRE_MISSING_RATE_LIMITING", "LOW", "backend",
-            "No API rate limiting (`slowapi` / `RateLimiter` / `TokenBucket`) detected",
-            "Protect public/mutating endpoints with rate limiting middleware.",
-        ))
+        gaps.append(
+            _sre_gap(
+                "SRE_MISSING_RATE_LIMITING",
+                "LOW",
+                "backend",
+                "No API rate limiting (`slowapi` / `RateLimiter` / `TokenBucket`) detected",
+                "Protect public/mutating endpoints with rate limiting middleware.",
+            )
+        )
     return gaps
 
 

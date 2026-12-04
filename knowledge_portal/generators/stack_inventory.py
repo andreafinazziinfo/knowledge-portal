@@ -50,7 +50,10 @@ def _detect_project_license(root: Path) -> str:
                 return "BSD"
     pp = root / "pyproject.toml"
     if pp.is_file():
-        m = re.search(r"""license\s*=\s*(?:\{[^}]*text\s*=\s*)?["']([^"']+)["']""", pp.read_text(encoding="utf-8", errors="ignore"))
+        m = re.search(
+            r"""license\s*=\s*(?:\{[^}]*text\s*=\s*)?["']([^"']+)["']""",
+            pp.read_text(encoding="utf-8", errors="ignore"),
+        )
         if m:
             return m.group(1)
     pj = root / "package.json"
@@ -130,7 +133,8 @@ def _scan_python_deps(root: Path) -> list[dict[str, Any]]:
     deps: list[dict[str, Any]] = []
     seen: set[tuple[str, str]] = set()
     req_files = sorted(
-        p for p in root.rglob("requirements*.txt")
+        p
+        for p in root.rglob("requirements*.txt")
         if not any(part in p.parts for part in (".git", "node_modules", ".venv", "venv", ".claude", "dist"))
     )
     for rf in req_files:
@@ -143,19 +147,22 @@ def _scan_python_deps(root: Path) -> list[dict[str, Any]]:
                     key = (parsed["name"].lower(), scope)
                     if key not in seen:
                         seen.add(key)
-                        deps.append({
-                            "name": parsed["name"],
-                            "version": parsed["version"],
-                            "ecosystem": "Python / PyPI",
-                            "scope": scope,
-                            "source": rel,
-                        })
+                        deps.append(
+                            {
+                                "name": parsed["name"],
+                                "version": parsed["version"],
+                                "ecosystem": "Python / PyPI",
+                                "scope": scope,
+                                "source": rel,
+                            }
+                        )
         except OSError:
             continue
 
     # Check pyproject.toml if no requirements or as supplement
     for pp in sorted(
-        p for p in root.rglob("pyproject.toml")
+        p
+        for p in root.rglob("pyproject.toml")
         if not any(part in p.parts for part in (".git", "node_modules", ".venv", "venv", ".claude", "dist"))
     ):
         rel = str(pp.relative_to(root)).replace("\\", "/")
@@ -177,13 +184,15 @@ def _scan_python_deps(root: Path) -> list[dict[str, Any]]:
                     parsed = _parse_req_line(item)
                     if parsed and (parsed["name"].lower(), "runtime") not in seen:
                         seen.add((parsed["name"].lower(), "runtime"))
-                        deps.append({
-                            "name": parsed["name"],
-                            "version": parsed["version"],
-                            "ecosystem": "Python / PyPI",
-                            "scope": "runtime",
-                            "source": rel,
-                        })
+                        deps.append(
+                            {
+                                "name": parsed["name"],
+                                "version": parsed["version"],
+                                "ecosystem": "Python / PyPI",
+                                "scope": "runtime",
+                                "source": rel,
+                            }
+                        )
         except OSError:
             continue
     return deps
@@ -192,7 +201,8 @@ def _scan_python_deps(root: Path) -> list[dict[str, Any]]:
 def _scan_node_deps(root: Path) -> list[dict[str, Any]]:
     deps: list[dict[str, Any]] = []
     pkg_files = sorted(
-        p for p in root.rglob("package.json")
+        p
+        for p in root.rglob("package.json")
         if not any(part in p.parts for part in (".git", "node_modules", ".venv", "venv", ".claude", "dist"))
     )
     for pf in pkg_files:
@@ -205,13 +215,15 @@ def _scan_node_deps(root: Path) -> list[dict[str, Any]]:
             block = data.get(section, {})
             if isinstance(block, dict):
                 for name, ver in sorted(block.items()):
-                    deps.append({
-                        "name": name,
-                        "version": str(ver),
-                        "ecosystem": "Node.js / npm",
-                        "scope": scope,
-                        "source": rel,
-                    })
+                    deps.append(
+                        {
+                            "name": name,
+                            "version": str(ver),
+                            "ecosystem": "Node.js / npm",
+                            "scope": scope,
+                            "source": rel,
+                        }
+                    )
     return deps
 
 
@@ -219,7 +231,8 @@ def _scan_docker_services(root: Path) -> list[dict[str, Any]]:
     services: list[dict[str, Any]] = []
     seen: set[tuple[str, str]] = set()
     compose_files = sorted(
-        p for p in root.rglob("docker-compose*.y*ml")
+        p
+        for p in root.rglob("docker-compose*.y*ml")
         if not any(part in p.parts for part in (".git", "node_modules", ".claude", "dist"))
     )
     for cf in compose_files:
@@ -246,22 +259,26 @@ def _scan_docker_services(root: Path) -> list[dict[str, Any]]:
             if in_services and indent == 2 and stripped.endswith(":"):
                 if current_svc and (current_svc, rel) not in seen:
                     seen.add((current_svc, rel))
-                    services.append({
-                        "name": current_svc,
-                        "image": svc_image or "custom-build",
-                        "source": rel,
-                    })
+                    services.append(
+                        {
+                            "name": current_svc,
+                            "image": svc_image or "custom-build",
+                            "source": rel,
+                        }
+                    )
                 current_svc = stripped[:-1]
                 svc_image = ""
             elif in_services and current_svc and indent >= 4 and stripped.startswith("image:"):
-                svc_image = stripped.split(":", 1)[1].strip().strip('"\'')
+                svc_image = stripped.split(":", 1)[1].strip().strip("\"'")
         if current_svc and (current_svc, rel) not in seen:
             seen.add((current_svc, rel))
-            services.append({
-                "name": current_svc,
-                "image": svc_image or "custom-build",
-                "source": rel,
-            })
+            services.append(
+                {
+                    "name": current_svc,
+                    "image": svc_image or "custom-build",
+                    "source": rel,
+                }
+            )
     return services
 
 
@@ -345,9 +362,19 @@ def _scan_repositories(root: Path) -> list[dict[str, Any]]:
 
 
 _ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
-_MOBILE_IGNORE_DIRS = frozenset({
-    ".git", "node_modules", ".venv", "venv", "build", ".gradle", "dist", "__pycache__", "frozen",
-})
+_MOBILE_IGNORE_DIRS = frozenset(
+    {
+        ".git",
+        "node_modules",
+        ".venv",
+        "venv",
+        "build",
+        ".gradle",
+        "dist",
+        "__pycache__",
+        "frozen",
+    }
+)
 
 
 def _parse_gradle_metadata(gradle_path: Path, root: Path) -> dict[str, Any]:
@@ -458,52 +485,58 @@ def _scan_mobile_manifests(root: Path) -> list[dict[str, Any]]:
 
         resolved_pkg = package_name or gmeta.get("applicationId") or gmeta.get("namespace")
         if uses_cleartext is True:
-            findings.append({
-                "severity": "MEDIUM",
-                "rule": "ANDROID_CLEARTEXT_TRAFFIC",
-                "file": rel,
-                "detail": "AndroidManifest.xml sets android:usesCleartextTraffic=\"true\" (allows unencrypted HTTP).",
-            })
+            findings.append(
+                {
+                    "severity": "MEDIUM",
+                    "rule": "ANDROID_CLEARTEXT_TRAFFIC",
+                    "file": rel,
+                    "detail": 'AndroidManifest.xml sets android:usesCleartextTraffic="true" (allows unencrypted HTTP).',
+                }
+            )
 
         uniq_perms = sorted(set(permissions))
-        manifests.append({
-            "platform": "android",
-            "manifest_path": rel,
-            "gradle_path": gmeta.get("gradle_path"),
-            "package": resolved_pkg,
-            "versionName": gmeta.get("versionName"),
-            "versionCode": gmeta.get("versionCode"),
-            "usesCleartextTraffic": uses_cleartext,
-            "allowBackup": allow_backup,
-            "minifyEnabled": gmeta.get("minifyEnabled"),
-            "permissions_count": len(uniq_perms),
-            "permissions": uniq_perms[:40],
-            "exported_components": exported_components[:20],
-            "dependencies_count": int(gmeta.get("dependencies_count") or 0),
-            "security_findings": findings,
-        })
+        manifests.append(
+            {
+                "platform": "android",
+                "manifest_path": rel,
+                "gradle_path": gmeta.get("gradle_path"),
+                "package": resolved_pkg,
+                "versionName": gmeta.get("versionName"),
+                "versionCode": gmeta.get("versionCode"),
+                "usesCleartextTraffic": uses_cleartext,
+                "allowBackup": allow_backup,
+                "minifyEnabled": gmeta.get("minifyEnabled"),
+                "permissions_count": len(uniq_perms),
+                "permissions": uniq_perms[:40],
+                "exported_components": exported_components[:20],
+                "dependencies_count": int(gmeta.get("dependencies_count") or 0),
+                "security_findings": findings,
+            }
+        )
 
     # If only build.gradle exists without AndroidManifest.xml
     if not manifests:
         for gpath in sorted(gradle_files):
             gmeta = _parse_gradle_metadata(gpath, root)
             if gmeta.get("applicationId") or gmeta.get("namespace") or gmeta.get("versionName"):
-                manifests.append({
-                    "platform": "android",
-                    "manifest_path": None,
-                    "gradle_path": gmeta.get("gradle_path"),
-                    "package": gmeta.get("applicationId") or gmeta.get("namespace"),
-                    "versionName": gmeta.get("versionName"),
-                    "versionCode": gmeta.get("versionCode"),
-                    "usesCleartextTraffic": None,
-                    "allowBackup": None,
-                    "minifyEnabled": gmeta.get("minifyEnabled"),
-                    "permissions_count": 0,
-                    "permissions": [],
-                    "exported_components": [],
-                    "dependencies_count": int(gmeta.get("dependencies_count") or 0),
-                    "security_findings": [],
-                })
+                manifests.append(
+                    {
+                        "platform": "android",
+                        "manifest_path": None,
+                        "gradle_path": gmeta.get("gradle_path"),
+                        "package": gmeta.get("applicationId") or gmeta.get("namespace"),
+                        "versionName": gmeta.get("versionName"),
+                        "versionCode": gmeta.get("versionCode"),
+                        "usesCleartextTraffic": None,
+                        "allowBackup": None,
+                        "minifyEnabled": gmeta.get("minifyEnabled"),
+                        "permissions_count": 0,
+                        "permissions": [],
+                        "exported_components": [],
+                        "dependencies_count": int(gmeta.get("dependencies_count") or 0),
+                        "security_findings": [],
+                    }
+                )
 
     return manifests
 
@@ -576,7 +609,9 @@ def generate_stack_inventory(target_dir: Path, output_dir: Path) -> dict[str, An
     if views_data.exists() or output_dir.name == "data":
         views_data.mkdir(parents=True, exist_ok=True)
         (views_data / "stack-ecosystem.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
-        (views_data / "stack_ecosystem.js").write_text(f"window.STACK_ECOSYSTEM = {json.dumps(payload)};\n", encoding="utf-8")
+        (views_data / "stack_ecosystem.js").write_text(
+            f"window.STACK_ECOSYSTEM = {json.dumps(payload)};\n", encoding="utf-8"
+        )
         (views_data / "sbom.cdx.json").write_text(json.dumps(sbom, indent=2), encoding="utf-8")
 
     return payload

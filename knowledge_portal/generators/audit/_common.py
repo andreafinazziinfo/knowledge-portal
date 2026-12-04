@@ -6,10 +6,25 @@ import re
 from pathlib import Path
 
 
-_IGNORE_DIRS = frozenset({
-    ".git", "node_modules", "dist", "dev-dist", "build", ".venv", "venv",
-    "__pycache__", ".idea", ".vscode", "target", "vendor", "bin", "obj", "frozen",
-})
+_IGNORE_DIRS = frozenset(
+    {
+        ".git",
+        "node_modules",
+        "dist",
+        "dev-dist",
+        "build",
+        ".venv",
+        "venv",
+        "__pycache__",
+        ".idea",
+        ".vscode",
+        "target",
+        "vendor",
+        "bin",
+        "obj",
+        "frozen",
+    }
+)
 
 
 def _is_ignored_path(rel_path: str) -> bool:
@@ -26,7 +41,9 @@ def _is_generated_asset(fname: str) -> bool:
 
 def _is_test_rel(rel: str) -> bool:
     low = f"/{rel.lower()}"
-    return any(h in low for h in ("/tests/", "/test/", "/test_", "test_", "_test.py", ".spec.", ".test.", "conftest.py"))
+    return any(
+        h in low for h in ("/tests/", "/test/", "/test_", "test_", "_test.py", ".spec.", ".test.", "conftest.py")
+    )
 
 
 _TEST_SUBDIR_SKIP = frozenset({"unit", "integration", "e2e", "functional", "fixtures", "helpers", "mocks", "__tests__"})
@@ -71,7 +88,9 @@ def _resolve_test_domain(rel: str, prod_domains: set[str]) -> str:
     scoped = [d for d in prod_domains if d.startswith(f"{root_prefix}/")] or list(prod_domains)
 
     # 1. Exact folder token match in test path against prod domain leaf
-    folder_tokens = [p for p in parts[:-1] if p not in _TEST_SUBDIR_SKIP and p not in ("tests", "test", "backend", "frontend")]
+    folder_tokens = [
+        p for p in parts[:-1] if p not in _TEST_SUBDIR_SKIP and p not in ("tests", "test", "backend", "frontend")
+    ]
     for tok in folder_tokens:
         for d in sorted(scoped):
             leaf = d.rsplit("/", 1)[-1].lower()

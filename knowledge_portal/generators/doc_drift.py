@@ -34,7 +34,11 @@ def _git_changed_files(project_dir: Path, base: str = "main") -> list[str]:
                 check=False,
             )
             if proc.returncode == 0 and proc.stdout.strip():
-                return [ln.strip().replace("\\", "/") for ln in proc.stdout.splitlines() if ln.strip() and "frozen/" not in ln.lower()]
+                return [
+                    ln.strip().replace("\\", "/")
+                    for ln in proc.stdout.splitlines()
+                    if ln.strip() and "frozen/" not in ln.lower()
+                ]
         except Exception:
             continue
     return []
@@ -57,7 +61,16 @@ def detect_doc_drift(
     for cf in code_changed:
         token_to_code[cf] = cf
         stem = Path(cf).stem
-        if len(stem) >= 5 and stem.lower() not in ("index", "utils", "types", "models", "config", "common", "helpers", "__init__"):
+        if len(stem) >= 5 and stem.lower() not in (
+            "index",
+            "utils",
+            "types",
+            "models",
+            "config",
+            "common",
+            "helpers",
+            "__init__",
+        ):
             token_to_code[stem] = cf
 
     stale_docs: list[dict[str, Any]] = []
@@ -131,6 +144,8 @@ def render_pr_comment_markdown(drift: dict[str, Any], health_report: dict[str, A
 
     tests = drift.get("impacted_tests") or []
     if tests:
-        lines.extend(["", f"### 🧪 Suggested Impacted Tests ({len(tests)})", "", f"```bash\npytest {' '.join(tests[:8])}\n```"])
+        lines.extend(
+            ["", f"### 🧪 Suggested Impacted Tests ({len(tests)})", "", f"```bash\npytest {' '.join(tests[:8])}\n```"]
+        )
     lines.append("")
     return "\n".join(lines)

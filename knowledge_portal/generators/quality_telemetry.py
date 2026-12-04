@@ -21,10 +21,23 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 
-_IGNORE_PARTS = frozenset({
-    ".git", "node_modules", "dist", "dev-dist", "build", ".venv", "venv",
-    "__pycache__", ".idea", ".vscode", "target", "vendor", "frozen",
-})
+_IGNORE_PARTS = frozenset(
+    {
+        ".git",
+        "node_modules",
+        "dist",
+        "dev-dist",
+        "build",
+        ".venv",
+        "venv",
+        "__pycache__",
+        ".idea",
+        ".vscode",
+        "target",
+        "vendor",
+        "frozen",
+    }
+)
 
 _MYPY_LINE_RE = re.compile(r"^([^:\s][^:]*):(\d+)(?::(\d+))?:\s*(error|warning|note):\s*(.+?)(?:\s+\[([^\]]+)\])?$")
 _TSC_PAREN_RE = re.compile(r"^([^\s(][^(]*)\((\d+),(\d+)\):\s*(error|warning)\s+(TS\d+):\s*(.+)$")
@@ -196,34 +209,40 @@ def _parse_junit_reports(project_dir: Path) -> dict[str, Any]:
             name = tc.attrib.get("name", "unknown")
             cls = tc.attrib.get("classname", "")
             tfile = tc.attrib.get("file", "") or cls.replace(".", "/")
-            all_cases.append({
-                "name": name,
-                "classname": cls,
-                "file": tfile,
-                "time_sec": round(t_sec, 3),
-                "source": rel,
-            })
+            all_cases.append(
+                {
+                    "name": name,
+                    "classname": cls,
+                    "file": tfile,
+                    "time_sec": round(t_sec, 3),
+                    "source": rel,
+                }
+            )
             fail_el = tc.find("failure")
             err_el = tc.find("error")
             skip_el = tc.find("skipped")
             if fail_el is not None:
                 failures += 1
-                failed_cases.append({
-                    "name": name,
-                    "classname": cls,
-                    "file": tfile,
-                    "kind": "failure",
-                    "message": (fail_el.attrib.get("message") or (fail_el.text or ""))[:180].strip(),
-                })
+                failed_cases.append(
+                    {
+                        "name": name,
+                        "classname": cls,
+                        "file": tfile,
+                        "kind": "failure",
+                        "message": (fail_el.attrib.get("message") or (fail_el.text or ""))[:180].strip(),
+                    }
+                )
             elif err_el is not None:
                 errors += 1
-                failed_cases.append({
-                    "name": name,
-                    "classname": cls,
-                    "file": tfile,
-                    "kind": "error",
-                    "message": (err_el.attrib.get("message") or (err_el.text or ""))[:180].strip(),
-                })
+                failed_cases.append(
+                    {
+                        "name": name,
+                        "classname": cls,
+                        "file": tfile,
+                        "kind": "error",
+                        "message": (err_el.attrib.get("message") or (err_el.text or ""))[:180].strip(),
+                    }
+                )
             elif skip_el is not None:
                 skipped += 1
 
@@ -290,12 +309,14 @@ def _parse_ruff_reports(project_dir: Path) -> dict[str, Any]:
             if fname:
                 by_file[fname] += 1
             if len(findings) < 50:
-                findings.append({
-                    "code": code,
-                    "path": fname,
-                    "line": line,
-                    "message": msg,
-                })
+                findings.append(
+                    {
+                        "code": code,
+                        "path": fname,
+                        "line": line,
+                        "message": msg,
+                    }
+                )
 
     if not sources:
         return {"available": False, "sources": [], "total": 0, "by_code": {}, "top_files": [], "findings": []}
@@ -351,12 +372,14 @@ def _parse_mypy_reports(project_dir: Path) -> dict[str, Any]:
                 by_domain[_domain_bucket(fp)] += 1
                 by_code[code] += 1
                 if len(findings) < 50:
-                    findings.append({
-                        "path": fp,
-                        "line": int(item.get("line", 1) or 1),
-                        "code": code,
-                        "message": str(item.get("message", ""))[:180],
-                    })
+                    findings.append(
+                        {
+                            "path": fp,
+                            "line": int(item.get("line", 1) or 1),
+                            "code": code,
+                            "message": str(item.get("message", ""))[:180],
+                        }
+                    )
             if items or text.strip() in ("[]", ""):
                 parsed_any = True
         else:
@@ -373,12 +396,14 @@ def _parse_mypy_reports(project_dir: Path) -> dict[str, Any]:
                 by_domain[_domain_bucket(fp_norm)] += 1
                 by_code[code or "mypy"] += 1
                 if len(findings) < 50:
-                    findings.append({
-                        "path": fp_norm,
-                        "line": int(line_s),
-                        "code": code or "mypy",
-                        "message": msg.strip()[:180],
-                    })
+                    findings.append(
+                        {
+                            "path": fp_norm,
+                            "line": int(line_s),
+                            "code": code or "mypy",
+                            "message": msg.strip()[:180],
+                        }
+                    )
             if "Success: no issues found" in text:
                 parsed_any = True
         if parsed_any:
@@ -424,12 +449,14 @@ def _parse_tsc_reports(project_dir: Path) -> dict[str, Any]:
             by_code[code] += 1
             by_domain[_domain_bucket(fp_norm)] += 1
             if len(findings) < 50:
-                findings.append({
-                    "path": fp_norm,
-                    "line": int(line_s),
-                    "code": code,
-                    "message": msg.strip()[:180],
-                })
+                findings.append(
+                    {
+                        "path": fp_norm,
+                        "line": int(line_s),
+                        "code": code,
+                        "message": msg.strip()[:180],
+                    }
+                )
 
     if not sources:
         return {"available": False, "sources": [], "total": 0, "by_domain": {}, "by_code": {}, "findings": []}
@@ -476,16 +503,26 @@ def _parse_eslint(project_dir: Path) -> dict[str, Any]:
                 sev = "error" if int(msg.get("severity", 1) or 1) >= 2 else "warning"
                 by_rule[rule] += 1
                 if len(findings) < 50:
-                    findings.append({
-                        "path": fp,
-                        "line": int(msg.get("line", 1) or 1),
-                        "severity": sev,
-                        "rule": rule,
-                        "message": str(msg.get("message") or "")[:180],
-                    })
+                    findings.append(
+                        {
+                            "path": fp,
+                            "line": int(msg.get("line", 1) or 1),
+                            "severity": sev,
+                            "rule": rule,
+                            "message": str(msg.get("message") or "")[:180],
+                        }
+                    )
 
     if not sources:
-        return {"available": False, "sources": [], "total": 0, "errors": 0, "warnings": 0, "by_rule": {}, "findings": []}
+        return {
+            "available": False,
+            "sources": [],
+            "total": 0,
+            "errors": 0,
+            "warnings": 0,
+            "by_rule": {},
+            "findings": [],
+        }
     return {
         "available": True,
         "sources": sources,
@@ -526,7 +563,15 @@ def _parse_knip(project_dir: Path) -> dict[str, Any]:
             unused_deps += len(issue.get("dependencies") or []) + len(issue.get("devDependencies") or [])
 
     if not sources:
-        return {"available": False, "sources": [], "total": 0, "unused_files": 0, "unused_exports": 0, "unused_deps": 0, "sample_files": []}
+        return {
+            "available": False,
+            "sources": [],
+            "total": 0,
+            "unused_files": 0,
+            "unused_exports": 0,
+            "unused_deps": 0,
+            "sample_files": [],
+        }
     return {
         "available": True,
         "sources": sources,
@@ -558,13 +603,15 @@ def _parse_vulture(project_dir: Path) -> dict[str, Any]:
                 continue
             total += 1
             if len(findings) < 50:
-                findings.append({
-                    "path": str(item.get("filename") or item.get("file") or "").replace("\\", "/"),
-                    "line": int(item.get("first_lineno") or item.get("line") or 1),
-                    "name": str(item.get("name") or ""),
-                    "confidence": int(item.get("confidence", 60) or 60),
-                    "message": str(item.get("message") or "")[:180],
-                })
+                findings.append(
+                    {
+                        "path": str(item.get("filename") or item.get("file") or "").replace("\\", "/"),
+                        "line": int(item.get("first_lineno") or item.get("line") or 1),
+                        "name": str(item.get("name") or ""),
+                        "confidence": int(item.get("confidence", 60) or 60),
+                        "message": str(item.get("message") or "")[:180],
+                    }
+                )
 
     if not sources:
         return {"available": False, "sources": [], "total": 0, "findings": []}

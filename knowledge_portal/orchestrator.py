@@ -28,13 +28,15 @@ from knowledge_portal.core.freshness import (
 )
 
 # Legacy graph views still load these via <script src="../data/*.js">; keep them even when emit_js=False.
-_ESSENTIAL_JS_FILES: frozenset[str] = frozenset({
-    "config.js",
-    "graph_viz.js",
-    "graph_labels.js",
-    "process_flows.js",
-    "views_manifest.js",
-})
+_ESSENTIAL_JS_FILES: frozenset[str] = frozenset(
+    {
+        "config.js",
+        "graph_viz.js",
+        "graph_labels.js",
+        "process_flows.js",
+        "views_manifest.js",
+    }
+)
 
 _CODE_EXTS: set[str] = {".py", ".ts", ".tsx", ".js", ".jsx", ".vue", ".go", ".rs", ".java", ".cs", ".rb", ".php"}
 _DOC_EXTS: set[str] = {".md", ".mdx", ".rst", ".txt"}
@@ -62,13 +64,15 @@ def save_prev_graph_snapshot(data_dir: Path) -> bool:
         return False
     try:
         g = json.loads(curr.read_text(encoding="utf-8"))
-        mods = sorted({
-            str(n.get("path") or n.get("id") or "").replace("\\", "/")
-            for n in (g.get("nodes") or [])
-            if isinstance(n, dict)
-            and (n.get("path") or n.get("id"))
-            and "frozen/" not in str(n.get("path") or "").lower()
-        })
+        mods = sorted(
+            {
+                str(n.get("path") or n.get("id") or "").replace("\\", "/")
+                for n in (g.get("nodes") or [])
+                if isinstance(n, dict)
+                and (n.get("path") or n.get("id"))
+                and "frozen/" not in str(n.get("path") or "").lower()
+            }
+        )
         edges = [
             {"source": str(e.get("source", "")), "target": str(e.get("target", ""))}
             for e in (g.get("edges") or g.get("links") or [])
@@ -221,8 +225,10 @@ def run_portal_rebuild(
         save_prev_graph_snapshot(data_dir)
         if classic:
             from knowledge_portal.scanner.python_ast import scan_codebase
+
             return scan_codebase(project_dir, data_dir)
         from knowledge_portal.scanner.polyglot import scan_polyglot_codebase
+
         return scan_polyglot_codebase(project_dir, data_dir)
 
     scan_outputs = [
@@ -273,23 +279,73 @@ def run_portal_rebuild(
     from knowledge_portal.generators.test_oracle import generate_test_oracle
 
     wave_b_specs: list[tuple[str, str, list[Path], Callable[[], Any]]] = [
-        ("stack_inventory", h_cfg, [data_dir / "stack-ecosystem.json"], lambda: generate_stack_inventory(project_dir, data_dir)),
+        (
+            "stack_inventory",
+            h_cfg,
+            [data_dir / "stack-ecosystem.json"],
+            lambda: generate_stack_inventory(project_dir, data_dir),
+        ),
         ("cve_report", h_cfg, [data_dir / "cve-report.json"], lambda: generate_cve_report(project_dir, data_dir)),
-        ("sarif_findings", h_cfg, [data_dir / "sarif-findings.json"], lambda: generate_sarif_findings(project_dir, data_dir)),
+        (
+            "sarif_findings",
+            h_cfg,
+            [data_dir / "sarif-findings.json"],
+            lambda: generate_sarif_findings(project_dir, data_dir),
+        ),
         ("api_catalog", h_code, [data_dir / "api-catalog.json"], lambda: generate_api_catalog(project_dir, data_dir)),
-        ("call_graph", h_code, [data_dir / "call-graph.json", data_dir / "dead-code.json"], lambda: generate_call_graph(project_dir, data_dir)),
-        ("async_topology", h_code, [data_dir / "async-topology.json"], lambda: generate_async_topology(project_dir, data_dir)),
-        ("data_contracts", h_code, [data_dir / "data-contracts.json"], lambda: generate_data_contracts(project_dir, data_dir)),
-        ("runtime_modes", h_code, [data_dir / "runtime-modes.json"], lambda: generate_runtime_modes(project_dir, data_dir)),
+        (
+            "call_graph",
+            h_code,
+            [data_dir / "call-graph.json", data_dir / "dead-code.json"],
+            lambda: generate_call_graph(project_dir, data_dir),
+        ),
+        (
+            "async_topology",
+            h_code,
+            [data_dir / "async-topology.json"],
+            lambda: generate_async_topology(project_dir, data_dir),
+        ),
+        (
+            "data_contracts",
+            h_code,
+            [data_dir / "data-contracts.json"],
+            lambda: generate_data_contracts(project_dir, data_dir),
+        ),
+        (
+            "runtime_modes",
+            h_code,
+            [data_dir / "runtime-modes.json"],
+            lambda: generate_runtime_modes(project_dir, data_dir),
+        ),
         ("ownership", h_all, [data_dir / "ownership.json"], lambda: generate_ownership_map(project_dir, data_dir)),
-        ("config_matrix", f"{h_cfg}:{h_code}", [data_dir / "config-matrix.json"], lambda: generate_config_matrix(project_dir, data_dir)),
+        (
+            "config_matrix",
+            f"{h_cfg}:{h_code}",
+            [data_dir / "config-matrix.json"],
+            lambda: generate_config_matrix(project_dir, data_dir),
+        ),
         ("iac_topology", h_cfg, [data_dir / "iac-topology.json"], lambda: generate_iac_topology(project_dir, data_dir)),
-        ("ai_registry", f"{h_code}:{h_docs}", [data_dir / "ai-registry.json"], lambda: generate_ai_registry(project_dir, data_dir)),
+        (
+            "ai_registry",
+            f"{h_code}:{h_docs}",
+            [data_dir / "ai-registry.json"],
+            lambda: generate_ai_registry(project_dir, data_dir),
+        ),
         ("git_dag", h_git, [data_dir / "git-dag.json"], lambda: generate_git_dag(project_dir, data_dir)),
         ("adr_graph", h_docs, [data_dir / "adr-graph.json"], lambda: generate_adr_graph(project_dir, data_dir)),
         ("test_oracle", h_code, [data_dir / "test-oracle.json"], lambda: generate_test_oracle(project_dir, data_dir)),
-        ("module_cards", h_code, [data_dir / "module-cards.json"], lambda: generate_module_cards(project_dir, data_dir)),
-        ("agent_instructions_audit", h_docs, [data_dir / "agent-instructions-audit.json"], lambda: generate_agent_instructions_audit(project_dir, data_dir)),
+        (
+            "module_cards",
+            h_code,
+            [data_dir / "module-cards.json"],
+            lambda: generate_module_cards(project_dir, data_dir),
+        ),
+        (
+            "agent_instructions_audit",
+            h_docs,
+            [data_dir / "agent-instructions-audit.json"],
+            lambda: generate_agent_instructions_audit(project_dir, data_dir),
+        ),
     ]
 
     wave_b_dirty = False
@@ -341,7 +397,9 @@ def run_portal_rebuild(
         h_code,
         [data_dir / "vertical-slices.json"],
         lambda: generate_vertical_slices(project_dir, data_dir),
-        force=scan_dirty or wave_b_results.get("api_catalog", (False, 0.0))[0] or wave_b_results.get("call_graph", (False, 0.0))[0],
+        force=scan_dirty
+        or wave_b_results.get("api_catalog", (False, 0.0))[0]
+        or wave_b_results.get("call_graph", (False, 0.0))[0],
     )
     ah_dirty, _ = _run_step(
         "arch_health",

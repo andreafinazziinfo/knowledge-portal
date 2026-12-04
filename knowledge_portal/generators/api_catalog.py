@@ -21,13 +21,38 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-_IGNORE_DIRS = frozenset({
-    ".git", "node_modules", "dist", "build", ".venv", "venv",
-    "__pycache__", ".idea", ".vscode", "target", "vendor", "bin", "obj", "frozen",
-})
+_IGNORE_DIRS = frozenset(
+    {
+        ".git",
+        "node_modules",
+        "dist",
+        "build",
+        ".venv",
+        "venv",
+        "__pycache__",
+        ".idea",
+        ".vscode",
+        "target",
+        "vendor",
+        "bin",
+        "obj",
+        "frozen",
+    }
+)
 _HTTP_METHODS = frozenset({"get", "post", "put", "patch", "delete", "options", "head", "websocket"})
 _ROUTER_RECEIVERS = frozenset({"app", "router", "api_router", "bp", "blueprint", "v1_router", "api"})
-_AUTH_HINTS = ("depends", "security", "auth", "current_user", "require_admin", "user", "token", "api_key", "guard", "permission")
+_AUTH_HINTS = (
+    "depends",
+    "security",
+    "auth",
+    "current_user",
+    "require_admin",
+    "user",
+    "token",
+    "api_key",
+    "guard",
+    "permission",
+)
 
 _JS_ROUTE_RE = re.compile(
     r"""\b(?:app|router|server|fastify)\.(get|post|put|patch|delete)\s*\(\s*["'`]([^"'`\n]+)["'`]""",
@@ -77,7 +102,11 @@ def _detect_router_prefix_and_tags(tree: ast.AST) -> tuple[str, list[str]]:
             _, fname = _call_parts(node)
             if fname in ("apirouter", "blueprint"):
                 for kw in node.keywords:
-                    if kw.arg in ("prefix", "url_prefix") and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
+                    if (
+                        kw.arg in ("prefix", "url_prefix")
+                        and isinstance(kw.value, ast.Constant)
+                        and isinstance(kw.value.value, str)
+                    ):
                         router_prefix = kw.value.value.rstrip("/")
                     elif kw.arg == "tags" and isinstance(kw.value, (ast.List, ast.Tuple)):
                         for elt in kw.value.elts:
@@ -216,36 +245,42 @@ def _extract_js_go_routes(rel: str, src: str, ext: str) -> list[dict[str, Any]]:
             if m:
                 method = m.group(1).upper()
                 path = m.group(2)
-                endpoints.append({
-                    "method": method,
-                    "path": path,
-                    "tag": _tag_from_path(rel, path),
-                    "summary": f"{method} {path}",
-                    "handler": Path(rel).stem,
-                    "file": rel,
-                    "line": lineno,
-                    "auth": "Protected" if any(h in line.lower() for h in ("auth", "guard", "jwt", "verify")) else "Public",
-                    "response_model": None,
-                    "framework": "Node/TS",
-                })
+                endpoints.append(
+                    {
+                        "method": method,
+                        "path": path,
+                        "tag": _tag_from_path(rel, path),
+                        "summary": f"{method} {path}",
+                        "handler": Path(rel).stem,
+                        "file": rel,
+                        "line": lineno,
+                        "auth": "Protected"
+                        if any(h in line.lower() for h in ("auth", "guard", "jwt", "verify"))
+                        else "Public",
+                        "response_model": None,
+                        "framework": "Node/TS",
+                    }
+                )
     elif ext == ".go":
         for lineno, line in enumerate(src.splitlines(), 1):
             m = _GO_ROUTE_RE.search(line)
             if m:
                 method = (m.group(1) or "GET").upper()
                 path = m.group(2)
-                endpoints.append({
-                    "method": method,
-                    "path": path,
-                    "tag": _tag_from_path(rel, path),
-                    "summary": f"{method} {path}",
-                    "handler": Path(rel).stem,
-                    "file": rel,
-                    "line": lineno,
-                    "auth": "Public",
-                    "response_model": None,
-                    "framework": "Go",
-                })
+                endpoints.append(
+                    {
+                        "method": method,
+                        "path": path,
+                        "tag": _tag_from_path(rel, path),
+                        "summary": f"{method} {path}",
+                        "handler": Path(rel).stem,
+                        "file": rel,
+                        "line": lineno,
+                        "auth": "Public",
+                        "response_model": None,
+                        "framework": "Go",
+                    }
+                )
     return endpoints
 
 

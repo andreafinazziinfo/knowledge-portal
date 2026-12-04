@@ -18,12 +18,29 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-_IGNORE_DIRS = frozenset({
-    ".git", "node_modules", "dist", "dev-dist", "build", ".venv", "venv",
-    "__pycache__", ".idea", ".vscode", "target", "vendor", "frozen",
-    "graphify-out", "coverage", ".pytest_cache", ".mypy_cache", ".ruff_cache",
-    "archive",
-})
+_IGNORE_DIRS = frozenset(
+    {
+        ".git",
+        "node_modules",
+        "dist",
+        "dev-dist",
+        "build",
+        ".venv",
+        "venv",
+        "__pycache__",
+        ".idea",
+        ".vscode",
+        "target",
+        "vendor",
+        "frozen",
+        "graphify-out",
+        "coverage",
+        ".pytest_cache",
+        ".mypy_cache",
+        ".ruff_cache",
+        "archive",
+    }
+)
 
 _MAX_CARD_TOKENS = 180
 
@@ -35,11 +52,32 @@ _SQL_TABLE_RE = re.compile(
     r"""\b(?:FROM|JOIN|INTO|UPDATE)\s+["'`]?([a-zA-Z_][a-zA-Z0-9_]{2,40})["'`]?""",
     re.IGNORECASE,
 )
-_SQL_NOISE = frozenset({
-    "select", "where", "values", "set", "table", "index", "view", "dual",
-    "information_schema", "pg_catalog", "this", "that", "self", "none",
-    "true", "false", "null", "import", "from", "return", "async", "await",
-})
+_SQL_NOISE = frozenset(
+    {
+        "select",
+        "where",
+        "values",
+        "set",
+        "table",
+        "index",
+        "view",
+        "dual",
+        "information_schema",
+        "pg_catalog",
+        "this",
+        "that",
+        "self",
+        "none",
+        "true",
+        "false",
+        "null",
+        "import",
+        "from",
+        "return",
+        "async",
+        "await",
+    }
+)
 _JS_EXPORT_RE = re.compile(
     r"""export\s+(?:default\s+)?(?:async\s+)?(?:function|class|const|let|interface|type)\s+([A-Za-z_][A-Za-z0-9_]*)"""
 )
@@ -55,7 +93,9 @@ def estimate_tokens(obj: Any) -> int:
 def _is_test_or_generated(rel: str) -> bool:
     low = rel.lower()
     name = low.rsplit("/", 1)[-1]
-    if name.startswith("test_") or name.endswith(("_test.py", ".spec.ts", ".test.ts", ".spec.js", ".test.js", ".min.js", ".d.ts")):
+    if name.startswith("test_") or name.endswith(
+        ("_test.py", ".spec.ts", ".test.ts", ".spec.js", ".test.js", ".min.js", ".d.ts")
+    ):
         return True
     if "/tests/" in f"/{low}" or low.startswith("tests/"):
         return True
@@ -96,7 +136,9 @@ def _infer_role(rel: str, lang: str, text: str, routes: list[str]) -> str:
 def _extract_tables(text: str) -> list[str]:
     found: list[str] = []
     seen: set[str] = set()
-    if not any(k in text.upper() for k in ("SELECT ", "INSERT ", "UPDATE ", "DELETE ", "CREATE TABLE", "__TABLENAME__")):
+    if not any(
+        k in text.upper() for k in ("SELECT ", "INSERT ", "UPDATE ", "DELETE ", "CREATE TABLE", "__TABLENAME__")
+    ):
         return []
     for m in re.finditer(r"""__tablename__\s*=\s*["']([a-zA-Z_][a-zA-Z0-9_]*)["']""", text):
         t = m.group(1).lower()
@@ -105,10 +147,15 @@ def _extract_tables(text: str) -> list[str]:
             found.append(t)
     for m in _SQL_TABLE_RE.finditer(text):
         t = m.group(1).lower()
-        if t not in _SQL_NOISE and t not in seen and "_" in t or (t not in _SQL_NOISE and t not in seen and len(t) >= 4):
+        if (
+            t not in _SQL_NOISE
+            and t not in seen
+            and "_" in t
+            or (t not in _SQL_NOISE and t not in seen and len(t) >= 4)
+        ):
             # Only capture when near SQL keyword context
             start = max(0, m.start() - 40)
-            ctx = text[start:m.end()].upper()
+            ctx = text[start : m.end()].upper()
             if any(k in ctx for k in ("SELECT", "INSERT", "UPDATE", "DELETE", "JOIN", "FROM ")):
                 seen.add(t)
                 found.append(t)
@@ -145,7 +192,14 @@ def _extract_python_card(fpath: Path, rel: str) -> dict[str, Any]:
                 if not node.name.startswith("_"):
                     exports.append(node.name)
             elif isinstance(node, ast.ImportFrom) and node.module:
-                if node.level > 0 or node.module.split(".")[0] in ("app", "knowledge_portal", "scripts", "src", "core", "services"):
+                if node.level > 0 or node.module.split(".")[0] in (
+                    "app",
+                    "knowledge_portal",
+                    "scripts",
+                    "src",
+                    "core",
+                    "services",
+                ):
                     if node.module not in imports_internal:
                         imports_internal.append(node.module)
 
@@ -190,10 +244,9 @@ def _extract_js_vue_card(fpath: Path, rel: str, lang: str) -> dict[str, Any]:
     text = fpath.read_text(encoding="utf-8", errors="replace")
     loc = len(text.splitlines())
     exports = list(dict.fromkeys(_JS_EXPORT_RE.findall(text)))[:6]
-    imports_internal = [
-        imp for imp in dict.fromkeys(_JS_IMPORT_RE.findall(text))
-        if imp.startswith((".", "@/", "~/"))
-    ][:6]
+    imports_internal = [imp for imp in dict.fromkeys(_JS_IMPORT_RE.findall(text)) if imp.startswith((".", "@/", "~/"))][
+        :6
+    ]
     routes: list[str] = []
     for m in re.finditer(r"""["'](/api/[a-zA-Z0-9_/\-${}]+)["']""", text):
         r = m.group(1)
@@ -237,7 +290,13 @@ def _enforce_token_cap(card: dict[str, Any], limit: int = _MAX_CARD_TOKENS) -> d
         return card
     trimmed = dict(card)
     trimmed["purpose"] = str(trimmed.get("purpose", ""))[:80]
-    for key, max_len in (("imports_internal", 4), ("exports", 4), ("routes", 3), ("tables_touched", 3), ("fast_tests", 2)):
+    for key, max_len in (
+        ("imports_internal", 4),
+        ("exports", 4),
+        ("routes", 3),
+        ("tables_touched", 3),
+        ("fast_tests", 2),
+    ):
         if isinstance(trimmed.get(key), list) and len(trimmed[key]) > max_len:
             trimmed[key] = trimmed[key][:max_len]
     if estimate_tokens(trimmed) <= limit:
@@ -293,10 +352,7 @@ def generate_module_cards(project_dir: Path, data_dir: Path) -> dict[str, Any]:
             except Exception:
                 continue
 
-            fast_tests = [
-                str(t["test"]) for t in oracle_map.get(rel, [])
-                if isinstance(t, dict) and t.get("test")
-            ][:3]
+            fast_tests = [str(t["test"]) for t in oracle_map.get(rel, []) if isinstance(t, dict) and t.get("test")][:3]
             card["fast_tests"] = fast_tests
             card = _enforce_token_cap(card, _MAX_CARD_TOKENS)
             cards[rel] = card

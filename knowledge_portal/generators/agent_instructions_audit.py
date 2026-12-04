@@ -33,8 +33,17 @@ _SCAN_DIRS = (
 
 _PATH_BACKTICK_RE = re.compile(r"`([A-Za-z0-9_./-]+\.[A-Za-z0-9]{1,8})`")
 _DIR_PREFIXES = (
-    "backend/", "frontend/", "scripts/", "docs/", "tests/", "src/",
-    "knowledge_portal/", "template/", "config/", ".github/", "packages/",
+    "backend/",
+    "frontend/",
+    "scripts/",
+    "docs/",
+    "tests/",
+    "src/",
+    "knowledge_portal/",
+    "template/",
+    "config/",
+    ".github/",
+    "packages/",
 )
 _IGNORE_PATH_TOKENS = ("*", "<", ">", "{", "}", "$", "http://", "https://", "localhost", "example.", "...")
 _BLOAT_WARN_TOKENS = 2500
@@ -157,25 +166,29 @@ def generate_agent_instructions_audit(project_dir: Path, data_dir: Path) -> dict
         if dead:
             suggestions.append(f"Remove or update {len(dead)} stale file path reference(s).")
 
-        files_report.append({
-            "path": rel,
-            "bytes": len(text.encode("utf-8")),
-            "lines": len(lines),
-            "estimated_tokens": tok,
-            "bloat_level": bloat,
-            "dead_paths_count": len(dead),
-            "dead_paths": dead[:20],
-            "suggestions": suggestions,
-        })
+        files_report.append(
+            {
+                "path": rel,
+                "bytes": len(text.encode("utf-8")),
+                "lines": len(lines),
+                "estimated_tokens": tok,
+                "bloat_level": bloat,
+                "dead_paths_count": len(dead),
+                "dead_paths": dead[:20],
+                "suggestions": suggestions,
+            }
+        )
 
     duplications: list[dict[str, Any]] = []
     for norm_line, origins in norm_lines_map.items():
         if len(origins) >= 2:
-            duplications.append({
-                "line": norm_line[:140],
-                "occurrences": len(origins),
-                "files": sorted(set(origins)),
-            })
+            duplications.append(
+                {
+                    "line": norm_line[:140],
+                    "occurrences": len(origins),
+                    "files": sorted(set(origins)),
+                }
+            )
     duplications.sort(key=lambda d: (-int(d["occurrences"]), str(d["line"])))
 
     contradictions: list[dict[str, Any]] = []
@@ -183,12 +196,14 @@ def generate_agent_instructions_audit(project_dir: Path, data_dir: Path) -> dict
         hit_a = [rel for rel, txt in full_corpus if pat_a.search(txt)]
         hit_b = [rel for rel, txt in full_corpus if pat_b.search(txt)]
         if hit_a and hit_b:
-            contradictions.append({
-                "id": cid,
-                "description": desc,
-                "side_a_files": hit_a,
-                "side_b_files": hit_b,
-            })
+            contradictions.append(
+                {
+                    "id": cid,
+                    "description": desc,
+                    "side_a_files": hit_a,
+                    "side_b_files": hit_b,
+                }
+            )
 
     penalty = (
         min(40, len(dead_paths_all) * 3)

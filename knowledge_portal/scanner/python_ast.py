@@ -12,9 +12,18 @@ from typing import Any, Dict, List
 from knowledge_portal.core.paths import resolve_ui_dir
 
 COMMUNITY_COLORS = [
-    "#38bdf8", "#818cf8", "#34d399", "#f472b6", "#fbbf24",
-    "#a78bfa", "#f87171", "#2dd4bf", "#fb923c", "#e879f9"
+    "#38bdf8",
+    "#818cf8",
+    "#34d399",
+    "#f472b6",
+    "#fbbf24",
+    "#a78bfa",
+    "#f87171",
+    "#2dd4bf",
+    "#fb923c",
+    "#e879f9",
 ]
+
 
 class CodeVisitor(ast.NodeVisitor):
     def __init__(self, file_path: str, rel_path: str):
@@ -26,14 +35,16 @@ class CodeVisitor(ast.NodeVisitor):
 
     def visit_ClassDef(self, node):
         class_id = f"class_{self.rel_path}_{node.name}".replace("/", "_").replace(".", "_")
-        self.nodes.append({
-            "id": class_id,
-            "label": node.name,
-            "type": "class",
-            "path": self.rel_path,
-            "line": node.lineno,
-            "doc": ast.get_docstring(node) or ""
-        })
+        self.nodes.append(
+            {
+                "id": class_id,
+                "label": node.name,
+                "type": "class",
+                "path": self.rel_path,
+                "line": node.lineno,
+                "doc": ast.get_docstring(node) or "",
+            }
+        )
         prev_class = self.current_class
         self.current_class = class_id
         self.generic_visit(node)
@@ -41,24 +52,23 @@ class CodeVisitor(ast.NodeVisitor):
 
     def visit_FunctionDef(self, node):
         func_id = f"func_{self.rel_path}_{node.name}".replace("/", "_").replace(".", "_")
-        self.nodes.append({
-            "id": func_id,
-            "label": f"{node.name}()",
-            "type": "function",
-            "path": self.rel_path,
-            "line": node.lineno,
-            "doc": ast.get_docstring(node) or ""
-        })
+        self.nodes.append(
+            {
+                "id": func_id,
+                "label": f"{node.name}()",
+                "type": "function",
+                "path": self.rel_path,
+                "line": node.lineno,
+                "doc": ast.get_docstring(node) or "",
+            }
+        )
         if self.current_class:
-            self.edges.append({
-                "source": self.current_class,
-                "target": func_id,
-                "type": "method_of"
-            })
+            self.edges.append({"source": self.current_class, "target": func_id, "type": "method_of"})
         self.generic_visit(node)
 
     def visit_AsyncFunctionDef(self, node):
         self.visit_FunctionDef(node)
+
 
 def scan_codebase(target_dir: Path, output_dir: Path) -> Dict[str, Any]:
     all_nodes = []
@@ -92,23 +102,21 @@ def scan_codebase(target_dir: Path, output_dir: Path) -> Dict[str, Any]:
     viz_nodes = []
     for i, node in enumerate(all_nodes):
         comm = i % len(COMMUNITY_COLORS)
-        viz_nodes.append({
-            "id": node["id"],
-            "label": node["label"],
-            "community": comm,
-            "color": COMMUNITY_COLORS[comm],
-            "degree": 1,
-            "path": node["path"],
-            "x": (i % 20) * 40 - 400,
-            "y": (i // 20) * 40 - 200,
-            "doc": node.get("doc", "")
-        })
+        viz_nodes.append(
+            {
+                "id": node["id"],
+                "label": node["label"],
+                "community": comm,
+                "color": COMMUNITY_COLORS[comm],
+                "degree": 1,
+                "path": node["path"],
+                "x": (i % 20) * 40 - 400,
+                "y": (i // 20) * 40 - 200,
+                "doc": node.get("doc", ""),
+            }
+        )
 
-    graph_data = {
-        "nodes": viz_nodes,
-        "edges": all_edges,
-        "labels": {}
-    }
+    graph_data = {"nodes": viz_nodes, "edges": all_edges, "labels": {}}
 
     # Write data files
     graph_json_path = output_dir / "graph.json"
@@ -125,11 +133,7 @@ def scan_codebase(target_dir: Path, output_dir: Path) -> Dict[str, Any]:
         f.write("window.GRAPH_CONFIG = { title: 'Knowledge Portal', node_limit: 5000 };\n")
 
     # Write default db-schema files
-    db_schema_data = {
-        "schema_version": "1.0.0",
-        "summary": {"total_tables": 0, "relationships_count": 0},
-        "tables": []
-    }
+    db_schema_data = {"schema_version": "1.0.0", "summary": {"total_tables": 0, "relationships_count": 0}, "tables": []}
     with open(output_dir / "db-schema.json", "w", encoding="utf-8") as f:
         json.dump(db_schema_data, f, indent=2)
     with open(output_dir / "db_schema.js", "w", encoding="utf-8") as f:
@@ -152,10 +156,7 @@ def scan_codebase(target_dir: Path, output_dir: Path) -> Dict[str, Any]:
     if has_view("api-catalog"):
         available_views.append("api-catalog")
 
-    views_manifest = {
-        "version": "1.0.0",
-        "available_views": available_views
-    }
+    views_manifest = {"version": "1.0.0", "available_views": available_views}
     with open(output_dir / "views-manifest.json", "w", encoding="utf-8") as f:
         json.dump(views_manifest, f, indent=2)
     with open(output_dir / "views_manifest.js", "w", encoding="utf-8") as f:
@@ -170,5 +171,5 @@ def scan_codebase(target_dir: Path, output_dir: Path) -> Dict[str, Any]:
         "total_words": word_count,
         "total_nodes": len(all_nodes),
         "total_edges": len(all_edges),
-        "communities": min(len(COMMUNITY_COLORS), len(all_nodes)) if all_nodes else 0
+        "communities": min(len(COMMUNITY_COLORS), len(all_nodes)) if all_nodes else 0,
     }

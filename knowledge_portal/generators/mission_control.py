@@ -73,9 +73,7 @@ def _critical_findings(hv4: dict[str, Any], legacy_lists: tuple[Any, Any, Any]) 
     owasp_crit = _int((owasp_audit.get("by_severity") or {}).get("CRITICAL", 0))
     mig_crit = _int(((mig_sre.get("migration_safety") or {}).get("by_severity") or {}).get("CRITICAL", 0))
     sev_sum_crit = sum(
-        _int(row.get("critical", 0))
-        for row in (hv4.get("severity_summary") or [])
-        if isinstance(row, dict)
+        _int(row.get("critical", 0)) for row in (hv4.get("severity_summary") or []) if isinstance(row, dict)
     )
     v4_crit = max(sev_sum_crit, rb_v2_crit + owasp_crit + mig_crit)
     return v4_crit if v4_crit > 0 else legacy_crit
@@ -90,8 +88,14 @@ def _runtime_metrics(health: dict[str, Any], h_sum: dict[str, Any]) -> dict[str,
     owasp_audit = hv4.get("owasp_audit") or {}
     sre_gaps = ((hv4.get("migration_sre") or {}).get("sre_resilience") or {}).get("gaps") or []
 
-    sre_count = len(sre_gaps) if isinstance(sre_gaps, list) and sre_gaps else (len(sre_findings) if isinstance(sre_findings, list) else 0)
-    owasp_count = _int(owasp_audit.get("findings_count", 0)) or (len(sec_findings) if isinstance(sec_findings, list) else 0)
+    sre_count = (
+        len(sre_gaps)
+        if isinstance(sre_gaps, list) and sre_gaps
+        else (len(sre_findings) if isinstance(sre_findings, list) else 0)
+    )
+    owasp_count = _int(owasp_audit.get("findings_count", 0)) or (
+        len(sec_findings) if isinstance(sec_findings, list) else 0
+    )
     return {
         "hv4": hv4,
         "runtime_bugs_count": _runtime_bugs_count(hv4, runtime_bugs, h_sum),
@@ -182,7 +186,9 @@ def _codescene_metrics(health: dict[str, Any]) -> dict[str, Any]:
 def _graph_scale(graph: dict[str, Any]) -> dict[str, int]:
     return {
         "total_nodes": len(graph.get("nodes") or []) if isinstance(graph.get("nodes"), list) else 0,
-        "total_edges": len(graph.get("edges") or graph.get("links") or []) if isinstance(graph.get("edges") or graph.get("links"), list) else 0,
+        "total_edges": len(graph.get("edges") or graph.get("links") or [])
+        if isinstance(graph.get("edges") or graph.get("links"), list)
+        else 0,
     }
 
 
@@ -321,63 +327,96 @@ def _build_subsystems(m: dict[str, Any]) -> list[dict[str, Any]]:
 # Prioritized Anomaly & Action Feed rules, evaluated in order:
 # (predicate, severity, category, title(m), detail(m), view, action_label)
 _AnomalyRule = tuple[
-    Callable[[dict[str, Any]], bool], str, str, Callable[[dict[str, Any]], str], Callable[[dict[str, Any]], str], str, str
+    Callable[[dict[str, Any]], bool],
+    str,
+    str,
+    Callable[[dict[str, Any]], str],
+    Callable[[dict[str, Any]], str],
+    str,
+    str,
 ]
 
 _ANOMALY_RULES: list[_AnomalyRule] = [
     (
-        lambda m: m["cve_critical"] > 0, "P0", "Security",
+        lambda m: m["cve_critical"] > 0,
+        "P0",
+        "Security",
         lambda m: f"{m['cve_critical']} Critical CVE vulnerabilities detected",
         lambda m: "Upgrade affected dependencies and re-run SBOM / CVE audit.",
-        "stack-ecosystem", "Inspect SBOM & CVEs",
+        "stack-ecosystem",
+        "Inspect SBOM & CVEs",
     ),
     (
-        lambda m: m["critical_findings"] > 0, "P0", "Runtime",
+        lambda m: m["critical_findings"] > 0,
+        "P0",
+        "Runtime",
         lambda m: f"{m['critical_findings']} CRITICAL runtime/security findings",
         lambda m: "Review Health Engine 4.0 report and resolve high-severity defects before release.",
-        "arch-health", "Open Health Audit",
+        "arch-health",
+        "Open Health Audit",
     ),
     (
-        lambda m: bool(m["health"]) and m["health_score"] < 70, "P1", "Architecture",
+        lambda m: bool(m["health"]) and m["health_score"] < 70,
+        "P1",
+        "Architecture",
         lambda m: f"Architecture Health Score below target ({m['health_score']}/100)",
         lambda m: f"Detected {m['cycle_count']} dependency cycles and {m['orphan_count']} orphan modules.",
-        "arch-health", "Analyze Architecture",
+        "arch-health",
+        "Analyze Architecture",
     ),
     (
-        lambda m: m["stale_worktrees"] > 10, "P1", "Git Hygiene",
+        lambda m: m["stale_worktrees"] > 10,
+        "P1",
+        "Git Hygiene",
         lambda m: f"{m['stale_worktrees']} stale Git worktrees detected (total: {m['active_worktrees']})",
         lambda m: "Prune merged or abandoned worktrees to prevent drift and disk bloat.",
-        "git-pr-dag", "Open Worktree Matrix",
+        "git-pr-dag",
+        "Open Worktree Matrix",
     ),
     (
-        lambda m: m["stacked_chains"] > 0, "P2", "PR Stack",
+        lambda m: m["stacked_chains"] > 0,
+        "P2",
+        "PR Stack",
         lambda m: f"{m['stacked_chains']} stacked PR chain(s) awaiting ordered merge",
         lambda m: "Follow the topological Merge Order in Git & PR DAG to avoid rebase conflicts.",
-        "git-pr-dag", "View Merge Order",
+        "git-pr-dag",
+        "View Merge Order",
     ),
     (
-        lambda m: m["ai_guardrails"] > 0, "P1", "LLMOps",
+        lambda m: m["ai_guardrails"] > 0,
+        "P1",
+        "LLMOps",
         lambda m: f"{m['ai_guardrails']} AI/LLM guardrail or prompt-injection risk(s)",
         lambda m: "Review AI Registry findings and enforce strict prompt sanitization.",
-        "ai-registry", "Inspect AI Registry",
+        "ai-registry",
+        "Inspect AI Registry",
     ),
     (
-        lambda m: m["proposed_adrs"] > 0, "P2", "Governance",
+        lambda m: m["proposed_adrs"] > 0,
+        "P2",
+        "Governance",
         lambda m: f"{m['proposed_adrs']} ADR(s) still in Proposed/Draft status",
         lambda m: "Review pending Architecture Decision Records in the ADR & Runbook Hub.",
-        "adr-runbook-hub", "Open ADR Hub",
+        "adr-runbook-hub",
+        "Open ADR Hub",
     ),
     (
-        lambda m: m["fg_available"] and not m["fg_passed"], "P0", "Fitness Gate",
+        lambda m: m["fg_available"] and not m["fg_passed"],
+        "P0",
+        "Fitness Gate",
         lambda m: f".arch-rules.json Fitness Gate failed ({m['fg_errors']} ERROR violation(s))",
         lambda m: "Resolve forbidden architectural boundary imports before merging.",
-        "arch-health", "Inspect Fitness Gate",
+        "arch-health",
+        "Inspect Fitness Gate",
     ),
     (
-        lambda m: len(m["hidden_tc_list"]) >= 5, "P2", "CodeScene",
+        lambda m: len(m["hidden_tc_list"]) >= 5,
+        "P2",
+        "CodeScene",
         lambda m: f"{len(m['hidden_tc_list'])} Hidden Temporal Coupling pairs (no direct import)",
         lambda m: "Files co-changing >=3x in 90d without a direct import edge indicate implicit coupling.",
-        "arch-health", "Inspect CodeScene",
+        "arch-health",
+        "Inspect CodeScene",
     ),
 ]
 
@@ -420,14 +459,49 @@ def _build_anomalies(m: dict[str, Any], hub_summary: dict[str, Any] | None) -> l
 
 def _build_quick_jumps(m: dict[str, Any]) -> list[dict[str, str]]:
     return [
-        {"id": "git-pr-dag", "title": "Git & Stacked-PR DAG", "desc": f"{m['open_prs']} PRs · {m['active_worktrees']} worktrees", "icon": "🌿"},
-        {"id": "adr-runbook-hub", "title": "ADR & Runbook Hub", "desc": f"{m['total_adrs']} ADRs · {m['total_runbooks']} runbooks", "icon": "📘"},
-        {"id": "ai-mission-launcher", "title": "AI Mission Launcher", "desc": "Mission Pack & CodeMode Workbench", "icon": "🚀"},
-        {"id": "arch-health", "title": "Health & Audit 4.0", "desc": f"Score {m['health_score']}/100 ({m['grade']})", "icon": "🩺"},
-        {"id": "graph-studio", "title": "Graph Studio", "desc": f"{m['total_nodes']} nodes · {m['total_edges']} edges", "icon": "🕸️"},
+        {
+            "id": "git-pr-dag",
+            "title": "Git & Stacked-PR DAG",
+            "desc": f"{m['open_prs']} PRs · {m['active_worktrees']} worktrees",
+            "icon": "🌿",
+        },
+        {
+            "id": "adr-runbook-hub",
+            "title": "ADR & Runbook Hub",
+            "desc": f"{m['total_adrs']} ADRs · {m['total_runbooks']} runbooks",
+            "icon": "📘",
+        },
+        {
+            "id": "ai-mission-launcher",
+            "title": "AI Mission Launcher",
+            "desc": "Mission Pack & CodeMode Workbench",
+            "icon": "🚀",
+        },
+        {
+            "id": "arch-health",
+            "title": "Health & Audit 4.0",
+            "desc": f"Score {m['health_score']}/100 ({m['grade']})",
+            "icon": "🩺",
+        },
+        {
+            "id": "graph-studio",
+            "title": "Graph Studio",
+            "desc": f"{m['total_nodes']} nodes · {m['total_edges']} edges",
+            "icon": "🕸️",
+        },
         {"id": "api-catalog", "title": "API Catalog", "desc": "HTTP/WS endpoints & OpenAPI", "icon": "🔌"},
-        {"id": "iac-topology", "title": "IaC & CI/CD", "desc": f"{m['workflows_count']} workflows · infra map", "icon": "🐳"},
-        {"id": "ai-registry", "title": "AI / LLM Registry", "desc": f"{m['ai_sdks']} SDKs · {m['ai_prompts']} prompts", "icon": "🤖"},
+        {
+            "id": "iac-topology",
+            "title": "IaC & CI/CD",
+            "desc": f"{m['workflows_count']} workflows · infra map",
+            "icon": "🐳",
+        },
+        {
+            "id": "ai-registry",
+            "title": "AI / LLM Registry",
+            "desc": f"{m['ai_sdks']} SDKs · {m['ai_prompts']} prompts",
+            "icon": "🤖",
+        },
     ]
 
 

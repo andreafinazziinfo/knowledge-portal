@@ -137,13 +137,15 @@ def _pydantic_fields(node: ast.ClassDef) -> list[dict[str, Any]]:
             has_default = stmt.value is not None
             is_opt = "Optional[" in ftype or "| None" in ftype or "None |" in ftype or has_default
             default_preview = repr(stmt.value.value)[:40] if isinstance(stmt.value, ast.Constant) else ""
-            fields.append({
-                "name": fname,
-                "type": ftype[:80],
-                "optional": is_opt,
-                "has_default": has_default,
-                "default": default_preview,
-            })
+            fields.append(
+                {
+                    "name": fname,
+                    "type": ftype[:80],
+                    "optional": is_opt,
+                    "has_default": has_default,
+                    "default": default_preview,
+                }
+            )
     return fields
 
 
@@ -156,24 +158,28 @@ def _scan_classes(acc: _PyContractAcc, tree: ast.Module, rel: str) -> None:
 
         if any(b in acc.discovered_pydantic for b in bases):
             fields = _pydantic_fields(node)
-            acc.pydantic_models.append({
-                "name": node.name,
-                "file": rel,
-                "line": node.lineno,
-                "bases": bases,
-                "fields": fields,
-                "field_count": len(fields),
-            })
+            acc.pydantic_models.append(
+                {
+                    "name": node.name,
+                    "file": rel,
+                    "line": node.lineno,
+                    "bases": bases,
+                    "fields": fields,
+                    "field_count": len(fields),
+                }
+            )
 
         if any(b in _BUILTIN_EXC_BASES or b.endswith(("Error", "Exception")) for b in bases):
             doc = (ast.get_docstring(node) or "").splitlines()[0].strip()[:120] if ast.get_docstring(node) else ""
-            acc.custom_exceptions.append({
-                "name": node.name,
-                "bases": bases,
-                "file": rel,
-                "line": node.lineno,
-                "docstring": doc,
-            })
+            acc.custom_exceptions.append(
+                {
+                    "name": node.name,
+                    "bases": bases,
+                    "file": rel,
+                    "line": node.lineno,
+                    "docstring": doc,
+                }
+            )
 
 
 def _classify_untyped(resp_model: str | None, ret_ann: str) -> tuple[bool, str]:
@@ -204,14 +210,16 @@ def _scan_route_decorators(acc: _PyContractAcc, node: ast.FunctionDef | ast.Asyn
         ret_ann = _safe_unparse(node.returns) if node.returns is not None else ""
         is_generic, reason = _classify_untyped(resp_model, ret_ann)
         if is_generic and route_path:
-            acc.untyped_routes.append({
-                "method": method.upper(),
-                "path": route_path,
-                "handler": node.name,
-                "file": rel,
-                "line": node.lineno,
-                "reason": reason,
-            })
+            acc.untyped_routes.append(
+                {
+                    "method": method.upper(),
+                    "path": route_path,
+                    "handler": node.name,
+                    "file": rel,
+                    "line": node.lineno,
+                    "reason": reason,
+                }
+            )
 
 
 def _record_http_exception(acc: _PyContractAcc, sub: ast.Call, rel: str, fn_name: str) -> None:
@@ -226,13 +234,15 @@ def _record_http_exception(acc: _PyContractAcc, sub: ast.Call, rel: str, fn_name
             sc = _resolve_status_code(kw.value)
         elif kw.arg == "detail":
             detail_str = _safe_unparse(kw.value)[:100]
-    acc.http_exceptions.append({
-        "status_code": sc or 500,
-        "detail": detail_str.strip("'\""),
-        "file": rel,
-        "line": sub.lineno,
-        "function": fn_name,
-    })
+    acc.http_exceptions.append(
+        {
+            "status_code": sc or 500,
+            "detail": detail_str.strip("'\""),
+            "file": rel,
+            "line": sub.lineno,
+            "function": fn_name,
+        }
+    )
 
 
 def _record_orm_access(acc: _PyContractAcc, sub: ast.Call, callee: str, rel: str, fn_name: str) -> None:

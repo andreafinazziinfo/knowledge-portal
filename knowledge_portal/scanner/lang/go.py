@@ -20,27 +20,31 @@ class GoParser(ParserBase):
             if m_t:
                 name, kind = m_t.group(1), m_t.group(2)
                 t_id = f"go_{kind}_{sanitize_id(rel_path)}_{name}"
-                self.nodes.append({
-                    "id": t_id,
-                    "label": name,
-                    "type": kind,
-                    "lang": "go",
-                    "path": rel_path,
-                    "line": idx,
-                    "doc": f"Go {kind}"
-                })
+                self.nodes.append(
+                    {
+                        "id": t_id,
+                        "label": name,
+                        "type": kind,
+                        "lang": "go",
+                        "path": rel_path,
+                        "line": idx,
+                        "doc": f"Go {kind}",
+                    }
+                )
                 continue
 
             m_fn = fn_pattern.search(line)
             if m_fn:
                 name = m_fn.group(1)
                 f_id = f"go_fn_{sanitize_id(rel_path)}_{name}"
-                self.nodes.append({
-                    "id": f_id,
-                    "label": f"{name}()",
-                    "type": "function",
-                    "lang": "go",
-                    "path": rel_path,
-                    "line": idx,
-                    "doc": "Go Function/Method"
-                })
+                self.nodes.append(
+                    {
+                        "id": f_id,
+                        "label": f"{name}()",
+                        "type": "function",
+                        "lang": "go",
+                        "path": rel_path,
+                        "line": idx,
+                        "doc": "Go Function/Method",
+                    }
+                )

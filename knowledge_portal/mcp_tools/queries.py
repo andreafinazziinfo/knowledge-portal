@@ -8,6 +8,7 @@ from typing import Any
 
 from knowledge_portal.mcp_tools.budget_core import _load_or_generate, _truncate_to_token_cap, apply_detail_budget
 
+
 def query_test_oracle(
     engine: Any,
     files: list[str] | None = None,
@@ -18,7 +19,11 @@ def query_test_oracle(
 ) -> dict[str, Any]:
     """Select 3-8 fastest pertinent tests and ready-to-run command in <= 500 tokens."""
     cap = max(1, min(int(max_tests or 8), 15))
-    oracle = _load_or_generate(engine, "test-oracle.json", test_oracle_gen) if test_oracle_gen else (engine._load_json("test-oracle.json") or {})
+    oracle = (
+        _load_or_generate(engine, "test-oracle.json", test_oracle_gen)
+        if test_oracle_gen
+        else (engine._load_json("test-oracle.json") or {})
+    )
     s2t: dict[str, list[dict[str, Any]]] = oracle.get("source_to_tests") or {}
     sym2t: dict[str, list[str]] = oracle.get("symbol_to_tests") or {}
     raw_tests_meta = oracle.get("tests")
@@ -69,7 +74,11 @@ def query_test_oracle(
 
     ordered = sorted(
         selected.values(),
-        key=lambda x: ({"fast": 0, "medium": 1, "slow": 2}.get(str(x.get("tier", "fast")), 9), int(x.get("runtime_ms", 200)), str(x.get("test", ""))),
+        key=lambda x: (
+            {"fast": 0, "medium": 1, "slow": 2}.get(str(x.get("tier", "fast")), 9),
+            int(x.get("runtime_ms", 200)),
+            str(x.get("test", "")),
+        ),
     )[:cap]
 
     py_tests = [str(x["test"]) for x in ordered if str(x.get("test", "")).endswith(".py")]
@@ -82,18 +91,22 @@ def query_test_oracle(
 
     fixtures = sorted({fx for x in ordered for fx in (x.get("fixtures") or [])})[:8]
 
-    return _truncate_to_token_cap({
-        "summary": oracle.get("summary") or {},
-        "matched_count": len(ordered),
-        "tests": ordered,
-        "command": " && ".join(cmds),
-        "fixtures_required": fixtures,
-        "blind_spot": bool(blind_spots and not ordered),
-        "blind_spot_files": blind_spots[:8],
-    }, cap=500)
+    return _truncate_to_token_cap(
+        {
+            "summary": oracle.get("summary") or {},
+            "matched_count": len(ordered),
+            "tests": ordered,
+            "command": " && ".join(cmds),
+            "fixtures_required": fixtures,
+            "blind_spot": bool(blind_spots and not ordered),
+            "blind_spot_files": blind_spots[:8],
+        },
+        cap=500,
+    )
 
 
 # ── Vertical Slice & Async Topology Query Helpers (Wave 2) ──────────────────
+
 
 def query_vertical_slice(
     engine: Any,
@@ -130,23 +143,26 @@ def query_vertical_slice(
             if not isinstance(s, dict):
                 continue
             layers = s.get("layers") or {}
-            blob = " ".join([
-                str(s.get("id", "")),
-                str(s.get("feature", "")),
-                str(s.get("endpoint", "")),
-                " ".join(str(x) for x in (layers.get("components") or [])),
-                " ".join(str(x) for x in (layers.get("stores") or [])),
-                " ".join(str(x) for x in (layers.get("api_clients") or [])),
-                str((layers.get("backend_route") or {}).get("file", "")),
-                str((layers.get("backend_route") or {}).get("handler", "")),
-                " ".join(str(x) for x in ((layers.get("services_and_tasks") or {}).get("celery_tasks") or [])),
-                " ".join(str(x) for x in ((layers.get("storage") or {}).get("db_tables") or [])),
-            ]).lower()
+            blob = " ".join(
+                [
+                    str(s.get("id", "")),
+                    str(s.get("feature", "")),
+                    str(s.get("endpoint", "")),
+                    " ".join(str(x) for x in (layers.get("components") or [])),
+                    " ".join(str(x) for x in (layers.get("stores") or [])),
+                    " ".join(str(x) for x in (layers.get("api_clients") or [])),
+                    str((layers.get("backend_route") or {}).get("file", "")),
+                    str((layers.get("backend_route") or {}).get("handler", "")),
+                    " ".join(str(x) for x in ((layers.get("services_and_tasks") or {}).get("celery_tasks") or [])),
+                    " ".join(str(x) for x in ((layers.get("storage") or {}).get("db_tables") or [])),
+                ]
+            ).lower()
             if q in blob:
                 filtered.append(s)
         slices = filtered
         stores = [
-            st for st in stores
+            st
+            for st in stores
             if isinstance(st, dict) and q in f"{st.get('name', '')} {st.get('id', '')} {st.get('file', '')}".lower()
         ]
 
@@ -155,11 +171,18 @@ def query_vertical_slice(
         for s in slices:
             layers = s.get("layers") or {}
             if lyr == "frontend":
-                sub = {"components": layers.get("components"), "stores": layers.get("stores"), "api_clients": layers.get("api_clients")}
+                sub = {
+                    "components": layers.get("components"),
+                    "stores": layers.get("stores"),
+                    "api_clients": layers.get("api_clients"),
+                }
             elif lyr == "api":
                 sub = {"api_clients": layers.get("api_clients"), "backend_route": layers.get("backend_route")}
             elif lyr == "backend":
-                sub = {"backend_route": layers.get("backend_route"), "services_and_tasks": layers.get("services_and_tasks")}
+                sub = {
+                    "backend_route": layers.get("backend_route"),
+                    "services_and_tasks": layers.get("services_and_tasks"),
+                }
             elif lyr == "storage":
                 sub = {"storage": layers.get("storage")}
             else:
@@ -286,18 +309,22 @@ def _contract_proto(data: dict[str, Any], scoped: dict[str, Any], matches: _Matc
         if not isinstance(p, dict):
             continue
         if not q:
-            filtered_protos.append({
-                **_proto_header(p),
-                "sample_messages": [m.get("name") for m in (p.get("messages") or [])[:8]],
-                "sample_enums": [e.get("name") for e in (p.get("enums") or [])[:6]],
-            })
+            filtered_protos.append(
+                {
+                    **_proto_header(p),
+                    "sample_messages": [m.get("name") for m in (p.get("messages") or [])[:8]],
+                    "sample_enums": [e.get("name") for e in (p.get("enums") or [])[:6]],
+                }
+            )
         elif matches(p):
-            filtered_protos.append({
-                **_proto_header(p),
-                "messages": _filter(p.get("messages"), matches)[:12],
-                "enums": _filter(p.get("enums"), matches)[:8],
-                "rpcs": _filter(p.get("rpcs"), matches)[:8],
-            })
+            filtered_protos.append(
+                {
+                    **_proto_header(p),
+                    "messages": _filter(p.get("messages"), matches)[:12],
+                    "enums": _filter(p.get("enums"), matches)[:8],
+                    "rpcs": _filter(p.get("rpcs"), matches)[:8],
+                }
+            )
     scoped["proto_contracts"] = filtered_protos
 
 
@@ -314,9 +341,7 @@ def _as_dict(data: Any) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
-def _scoped_runtime_modes(
-    engine: Any, runtime_modes_gen: Any, k: str, query: str, matches: _Matcher
-) -> dict[str, Any]:
+def _scoped_runtime_modes(engine: Any, runtime_modes_gen: Any, k: str, query: str, matches: _Matcher) -> dict[str, Any]:
     data = _as_dict(
         _load_or_generate(engine, "runtime-modes.json", runtime_modes_gen)
         if runtime_modes_gen

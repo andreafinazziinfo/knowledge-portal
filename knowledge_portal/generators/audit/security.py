@@ -157,9 +157,7 @@ def _scan_security_hygiene(src: str, ext: str, rel: str) -> list[dict[str, Any]]
         eval_lines: set[int] = set()
         for node in ast.walk(tree):
             if isinstance(node, ast.Call):
-                is_eval_exec = (
-                    isinstance(node.func, ast.Name) and node.func.id in ("eval", "exec")
-                ) or (
+                is_eval_exec = (isinstance(node.func, ast.Name) and node.func.id in ("eval", "exec")) or (
                     isinstance(node.func, ast.Attribute)
                     and node.func.attr in ("eval", "exec")
                     and isinstance(node.func.value, ast.Name)
@@ -286,7 +284,9 @@ def analyze_extended_health_checks(project_dir: Path, max_files: int = 2000) -> 
                 for sec in ("dependencies", "devDependencies"):
                     for k, v in (pj.get(sec) or {}).items():
                         if str(v).strip() in ("*", "latest"):
-                            unpinned.append({"file": str(pkg_file.relative_to(project_dir)).replace("\\", "/"), "dep": f"{k}:{v}"})
+                            unpinned.append(
+                                {"file": str(pkg_file.relative_to(project_dir)).replace("\\", "/"), "dep": f"{k}:{v}"}
+                            )
             except Exception:
                 pass
 

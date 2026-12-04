@@ -24,7 +24,11 @@ class GraphQueries(EngineBase):
             return {"query": query, "engine": "sqlite-fts5-bm25", "count": len(results), "results": results}
 
         omni = self._load_json("omni-search-index.json")
-        items = (omni.get("entities") or omni.get("items") or []) if isinstance(omni, dict) else (omni if isinstance(omni, list) else [])
+        items = (
+            (omni.get("entities") or omni.get("items") or [])
+            if isinstance(omni, dict)
+            else (omni if isinstance(omni, list) else [])
+        )
         results = [
             {
                 "name": e.get("title") or e.get("name") or "",
@@ -39,9 +43,7 @@ class GraphQueries(EngineBase):
         return {"query": query, "engine": "snapshot", "count": len(results), "results": results}
 
     @staticmethod
-    def _expand_neighbors(
-        edges: list[Any], matched_ids: list[str], hops: int
-    ) -> tuple[set[str], list[dict[str, Any]]]:
+    def _expand_neighbors(edges: list[Any], matched_ids: list[str], hops: int) -> tuple[set[str], list[dict[str, Any]]]:
         frontier = set(matched_ids)
         visited = set(matched_ids)
         rel_edges: list[dict[str, Any]] = []
@@ -53,7 +55,9 @@ class GraphQueries(EngineBase):
                 s = str(e.get("source", ""))
                 t = str(e.get("target", ""))
                 if s in frontier or t in frontier:
-                    rel_edges.append({"source": s, "target": t, "relation": e.get("relation") or e.get("type") or "edge"})
+                    rel_edges.append(
+                        {"source": s, "target": t, "relation": e.get("relation") or e.get("type") or "edge"}
+                    )
                     next_frontier.update(x for x in (s, t) if x not in visited)
             visited.update(next_frontier)
             frontier = next_frontier
@@ -71,7 +75,8 @@ class GraphQueries(EngineBase):
         edges = graph.get("edges") or graph.get("links") or []
 
         matched_ids = [
-            nid for nid, n in nodes.items()
+            nid
+            for nid, n in nodes.items()
             if target_q in nid.lower() or target_q in str(n.get("label") or n.get("name") or "").lower()
         ][:5]
         visited, rel_edges = self._expand_neighbors(edges, matched_ids, hops)
@@ -145,7 +150,9 @@ class GraphQueries(EngineBase):
                     conn_cls = http.client.HTTPSConnection if parsed.scheme == "https" else http.client.HTTPConnection
                     conn = conn_cls(parsed.netloc, timeout=1.5)
                     try:
-                        conn.request("GET", f"{parsed.path.rstrip('/')}/api/telemetry", headers={"Accept": "application/json"})
+                        conn.request(
+                            "GET", f"{parsed.path.rstrip('/')}/api/telemetry", headers={"Accept": "application/json"}
+                        )
                         resp = conn.getresponse()
                         if resp.status == 200:
                             data = json.loads(resp.read().decode("utf-8"))
@@ -195,7 +202,12 @@ class GraphQueries(EngineBase):
                 continue
             mk = raw_p if ("/" in raw_p or "." in raw_p) else nid
             if mk not in modules:
-                modules[mk] = {"id": nid, "label": n.get("label") or Path(raw_p).name or nid, "path": raw_p, "type": n.get("type") or "file"}
+                modules[mk] = {
+                    "id": nid,
+                    "label": n.get("label") or Path(raw_p).name or nid,
+                    "path": raw_p,
+                    "type": n.get("type") or "file",
+                }
             id_to_mod[nid] = mk
             p_low = raw_p.lower()
             path_to_mod.setdefault(p_low, mk)
@@ -248,7 +260,12 @@ class GraphQueries(EngineBase):
                         visited.add(caller)
                         next_frontier.add(caller)
             by_depth[f"d{d}"] = [
-                {"id": modules[cid]["id"], "label": modules[cid]["label"], "path": modules[cid]["path"], "type": modules[cid]["type"]}
+                {
+                    "id": modules[cid]["id"],
+                    "label": modules[cid]["label"],
+                    "path": modules[cid]["path"],
+                    "type": modules[cid]["type"],
+                }
                 for cid in sorted(next_frontier)[:40]
             ]
             frontier = next_frontier
@@ -277,7 +294,13 @@ class GraphQueries(EngineBase):
 
         graph = self._load_json("graph.json")
         if not isinstance(graph, dict):
-            return {"target": target, "risk": "UNKNOWN", "counts": {"d1": 0, "d2": 0, "d3": 0, "total": 0}, "by_depth": {}, "affected_flows": []}
+            return {
+                "target": target,
+                "risk": "UNKNOWN",
+                "counts": {"d1": 0, "d2": 0, "d3": 0, "total": 0},
+                "by_depth": {},
+                "affected_flows": [],
+            }
 
         edges = graph.get("edges") or graph.get("links") or []
         modules, _res = self._build_impact_modules(graph)
@@ -285,7 +308,8 @@ class GraphQueries(EngineBase):
         rev_adj = self._reverse_adjacency(edges, _res)
 
         matched_ids = [
-            mk for mk, m in modules.items()
+            mk
+            for mk, m in modules.items()
             if q in mk.lower() or q in m["id"].lower() or q in m["path"].lower() or q in str(m["label"]).lower()
         ][:5]
         by_depth = self._callers_by_depth(modules, rev_adj, matched_ids, hops)
@@ -301,7 +325,9 @@ class GraphQueries(EngineBase):
 
         return {
             "target": target,
-            "matched_nodes": [{"id": modules[i]["id"], "label": modules[i]["label"], "path": modules[i]["path"]} for i in matched_ids],
+            "matched_nodes": [
+                {"id": modules[i]["id"], "label": modules[i]["label"], "path": modules[i]["path"]} for i in matched_ids
+            ],
             "risk": risk,
             "counts": {"d1": d1, "d2": d2, "d3": d3, "total": total},
             "by_depth": by_depth,

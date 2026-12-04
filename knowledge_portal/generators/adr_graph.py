@@ -43,8 +43,14 @@ _CODE_BLOCK_RE = re.compile(r"```(?:bash|sh|shell|zsh|console)?\n(.*?)```", re.D
 
 _DOMAIN_RULES: list[tuple[str, tuple[str, ...]]] = [
     ("Security", ("security", "auth", "owasp", "compliance", "cve", "sanitiz", "secret", "rbac", "tls", "audit")),
-    ("DataOps", ("database", "schema", "migration", "sql", "storage", "backup", "ingestion", "etl", "pipeline", "cache")),
-    ("Infra/CI", ("docker", "kubernetes", "k8s", "ci", "cd", "deploy", "nginx", "infra", "terraform", "github", "systemd")),
+    (
+        "DataOps",
+        ("database", "schema", "migration", "sql", "storage", "backup", "ingestion", "etl", "pipeline", "cache"),
+    ),
+    (
+        "Infra/CI",
+        ("docker", "kubernetes", "k8s", "ci", "cd", "deploy", "nginx", "infra", "terraform", "github", "systemd"),
+    ),
     ("AI/MCP", ("mcp", "llm", "ai ", "prompt", "agent", "codemode", "rag", "embedding", "vector")),
     ("Portal/UI", ("portal", "ui", "frontend", "dashboard", "view", "graph", "theme", "playwright", "css", "svg")),
     ("Architecture", ("architecture", "module", "layer", "event", "async", "worker", "queue", "api", "service")),
@@ -245,18 +251,20 @@ def generate_adr_graph(project_dir: Path, output_dir: Path | None = None) -> dic
                 references.append(norm)
 
         raw_refs.append((adr_id, supersedes, references))
-        nodes.append({
-            "id": adr_id,
-            "number": adr_num,
-            "title": title,
-            "status": status,
-            "date": date_str,
-            "domain": domain,
-            "path": rel,
-            "summary": _extract_summary(text),
-            "supersedes": supersedes,
-            "references": references[:15],
-        })
+        nodes.append(
+            {
+                "id": adr_id,
+                "number": adr_num,
+                "title": title,
+                "status": status,
+                "date": date_str,
+                "domain": domain,
+                "path": rel,
+                "summary": _extract_summary(text),
+                "supersedes": supersedes,
+                "references": references[:15],
+            }
+        )
 
     # Sort chronologically by number, then ID
     nodes.sort(key=lambda n: (n["number"] is None, n["number"] or 0, n["id"]))

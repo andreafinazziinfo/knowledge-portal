@@ -8,8 +8,16 @@ from typing import Any
 from knowledge_portal.mcp.protocol import rpc_error, rpc_result
 
 PROMPTS: list[dict[str, Any]] = [
-    {"name": "audit_pr_impact", "description": "Analyze blast radius, cycles, and OWASP/SRE findings for a target module.", "arguments": [{"name": "target", "required": True}]},
-    {"name": "onboard_module", "description": "Generate an onboarding briefing for a module using context-pack and API catalog.", "arguments": [{"name": "module", "required": True}]},
+    {
+        "name": "audit_pr_impact",
+        "description": "Analyze blast radius, cycles, and OWASP/SRE findings for a target module.",
+        "arguments": [{"name": "target", "required": True}],
+    },
+    {
+        "name": "onboard_module",
+        "description": "Generate an onboarding briefing for a module using context-pack and API catalog.",
+        "arguments": [{"name": "module", "required": True}],
+    },
 ]
 
 

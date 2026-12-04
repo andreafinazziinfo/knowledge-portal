@@ -21,10 +21,24 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-_IGNORE_DIRS = frozenset({
-    ".git", "node_modules", "dist", "build", ".venv", "venv",
-    "__pycache__", ".idea", ".vscode", "target", "vendor", "bin", "obj", "frozen",
-})
+_IGNORE_DIRS = frozenset(
+    {
+        ".git",
+        "node_modules",
+        "dist",
+        "build",
+        ".venv",
+        "venv",
+        "__pycache__",
+        ".idea",
+        ".vscode",
+        "target",
+        "vendor",
+        "bin",
+        "obj",
+        "frozen",
+    }
+)
 _SDK_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("OpenAI", re.compile(r"\b(?:from\s+openai\b|import\s+openai\b|OpenAI\s*\(|AsyncOpenAI\s*\()")),
     ("Anthropic", re.compile(r"\b(?:from\s+anthropic\b|import\s+anthropic\b|Anthropic\s*\()")),
@@ -79,13 +93,15 @@ def generate_ai_registry(project_dir: Path, data_dir: Path, max_files: int = 250
             if ext in (".prompt", ".jinja2", ".j2") or ("prompt" in fname.lower() and ext in (".txt", ".md")):
                 try:
                     txt = fpath.read_text(encoding="utf-8", errors="ignore")
-                    prompts.append({
-                        "name": fname,
-                        "file": rel,
-                        "line": 1,
-                        "est_tokens": max(1, len(txt) // 4),
-                        "kind": "template_file",
-                    })
+                    prompts.append(
+                        {
+                            "name": fname,
+                            "file": rel,
+                            "line": 1,
+                            "est_tokens": max(1, len(txt) // 4),
+                            "kind": "template_file",
+                        }
+                    )
                 except OSError:
                     pass
                 continue
@@ -116,21 +132,25 @@ def generate_ai_registry(project_dir: Path, data_dir: Path, max_files: int = 250
                 for m in _MODEL_ID_RE.finditer(s):
                     mid = m.group(1)
                     is_dep = any(d in mid.lower() for d in _DEPRECATED_MODELS) or mid.lower().endswith(":latest")
-                    model_refs.append({
-                        "model": mid,
-                        "sdk": file_sdks[0] if file_sdks else "LLM",
-                        "file": rel,
-                        "line": lineno,
-                        "deprecated_or_unpinned": is_dep,
-                    })
-                    if is_dep:
-                        guardrails.append({
-                            "severity": "MEDIUM",
-                            "rule": "UNPINNED_OR_DEPRECATED_MODEL",
+                    model_refs.append(
+                        {
+                            "model": mid,
+                            "sdk": file_sdks[0] if file_sdks else "LLM",
                             "file": rel,
                             "line": lineno,
-                            "detail": f"Model ID `{mid}` is deprecated or uses floating `:latest` tag.",
-                        })
+                            "deprecated_or_unpinned": is_dep,
+                        }
+                    )
+                    if is_dep:
+                        guardrails.append(
+                            {
+                                "severity": "MEDIUM",
+                                "rule": "UNPINNED_OR_DEPRECATED_MODEL",
+                                "file": rel,
+                                "line": lineno,
+                                "detail": f"Model ID `{mid}` is deprecated or uses floating `:latest` tag.",
+                            }
+                        )
 
             if ext == ".py":
                 try:
@@ -144,22 +164,30 @@ def generate_ai_registry(project_dir: Path, data_dir: Path, max_files: int = 250
                             if not tname or not _PROMPT_VAR_RE.search(tname):
                                 continue
                             lineno = getattr(node, "lineno", 1)
-                            if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str) and len(node.value.value) >= 25:
-                                prompts.append({
-                                    "name": tname,
-                                    "file": rel,
-                                    "line": lineno,
-                                    "est_tokens": max(1, len(node.value.value) // 4),
-                                    "kind": "python_constant",
-                                })
+                            if (
+                                isinstance(node.value, ast.Constant)
+                                and isinstance(node.value.value, str)
+                                and len(node.value.value) >= 25
+                            ):
+                                prompts.append(
+                                    {
+                                        "name": tname,
+                                        "file": rel,
+                                        "line": lineno,
+                                        "est_tokens": max(1, len(node.value.value) // 4),
+                                        "kind": "python_constant",
+                                    }
+                                )
                             elif isinstance(node.value, ast.JoinedStr):
-                                guardrails.append({
-                                    "severity": "HIGH",
-                                    "rule": "PROMPT_INJECTION_SURFACE",
-                                    "file": rel,
-                                    "line": lineno,
-                                    "detail": f"Dynamic f-string interpolation directly inside `{tname}` — validate/escape untrusted variables.",
-                                })
+                                guardrails.append(
+                                    {
+                                        "severity": "HIGH",
+                                        "rule": "PROMPT_INJECTION_SURFACE",
+                                        "file": rel,
+                                        "line": lineno,
+                                        "detail": f"Dynamic f-string interpolation directly inside `{tname}` — validate/escape untrusted variables.",
+                                    }
+                                )
 
     unique_models = sorted({m["model"] for m in model_refs})
     payload: dict[str, Any] = {

@@ -9,16 +9,51 @@ from collections import Counter
 from typing import Any
 
 
-_SECRET_PLACEHOLDER_HINTS = ("example", "changeme", "your_", "dummy", "placeholder", "xxxx", "test_", "fake", "sample", "localhost")
+_SECRET_PLACEHOLDER_HINTS = (
+    "example",
+    "changeme",
+    "your_",
+    "dummy",
+    "placeholder",
+    "xxxx",
+    "test_",
+    "fake",
+    "sample",
+    "localhost",
+)
 
 
 _SECRET_VAR_RE = re.compile(r"(?:secret|token|api_?key|passwd|password|private_?key)", re.IGNORECASE)
 
 
-_PUBLIC_ROUTE_HINTS = ("/login", "/logout", "/auth", "/token", "/register", "/signup", "/health", "/ready", "/webhook", "/metrics", "/docs", "/openapi")
+_PUBLIC_ROUTE_HINTS = (
+    "/login",
+    "/logout",
+    "/auth",
+    "/token",
+    "/register",
+    "/signup",
+    "/health",
+    "/ready",
+    "/webhook",
+    "/metrics",
+    "/docs",
+    "/openapi",
+)
 
 
-_AUTH_PARAM_HINTS = ("depends", "security", "auth", "current_user", "user", "token", "api_key", "session", "permission", "guard")
+_AUTH_PARAM_HINTS = (
+    "depends",
+    "security",
+    "auth",
+    "current_user",
+    "user",
+    "token",
+    "api_key",
+    "session",
+    "permission",
+    "guard",
+)
 
 
 _HTTP_TIMEOUT_CALLS = frozenset({"get", "post", "put", "delete", "patch", "request", "head", "options"})
@@ -124,7 +159,9 @@ def _scan_python_ast_v4(
                 for dec in node.decorator_list:
                     dec_src = ast.unparse(dec) if hasattr(ast, "unparse") else ""
                     if "skip" in dec_src.lower():
-                        test_smells.append({"rule": "SKIPPED_TEST", "path": rel, "line": lineno, "detail": f"{node.name} is skipped"})
+                        test_smells.append(
+                            {"rule": "SKIPPED_TEST", "path": rel, "line": lineno, "detail": f"{node.name} is skipped"}
+                        )
                         break
                 has_assertion = False
                 for sub in ast.walk(node):
@@ -135,9 +172,23 @@ def _scan_python_ast_v4(
                         if fname in ("raises", "warns", "fail") or fname.startswith("assert"):
                             has_assertion = True
                         if recv == "time" and fname == "sleep":
-                            test_smells.append({"rule": "SLEEP_IN_TEST", "path": rel, "line": getattr(sub, "lineno", lineno), "detail": f"time.sleep() inside {node.name}"})
+                            test_smells.append(
+                                {
+                                    "rule": "SLEEP_IN_TEST",
+                                    "path": rel,
+                                    "line": getattr(sub, "lineno", lineno),
+                                    "detail": f"time.sleep() inside {node.name}",
+                                }
+                            )
                 if not has_assertion:
-                    test_smells.append({"rule": "ASSERT_LESS_TEST", "path": rel, "line": lineno, "detail": f"{node.name} has no assert / pytest.raises"})
+                    test_smells.append(
+                        {
+                            "rule": "ASSERT_LESS_TEST",
+                            "path": rel,
+                            "line": lineno,
+                            "detail": f"{node.name} has no assert / pytest.raises",
+                        }
+                    )
         return
 
     # 1b. ADR-080 P0.1: Pre-scan module for APIRouter/FastAPI instances & router-level dependencies
@@ -216,15 +267,21 @@ def _scan_python_ast_v4(
                 low_val = val.lower()
                 if not any(h in low_val for h in _SECRET_PLACEHOLDER_HINTS):
                     for tgt in node.targets:
-                        tname = tgt.id if isinstance(tgt, ast.Name) else (tgt.attr if isinstance(tgt, ast.Attribute) else "")
+                        tname = (
+                            tgt.id
+                            if isinstance(tgt, ast.Name)
+                            else (tgt.attr if isinstance(tgt, ast.Attribute) else "")
+                        )
                         if tname and _SECRET_VAR_RE.search(tname) and _shannon_entropy(val) >= 4.3:
-                            owasp_findings.append({
-                                "severity": "CRITICAL",
-                                "rule": "HIGH_ENTROPY_SECRET",
-                                "path": rel,
-                                "line": lineno,
-                                "detail": f"High-entropy literal assigned to `{tname}` (H={_shannon_entropy(val):.2f})",
-                            })
+                            owasp_findings.append(
+                                {
+                                    "severity": "CRITICAL",
+                                    "rule": "HIGH_ENTROPY_SECRET",
+                                    "path": rel,
+                                    "line": lineno,
+                                    "detail": f"High-entropy literal assigned to `{tname}` (H={_shannon_entropy(val):.2f})",
+                                }
+                            )
                             break
 
         # Reliability: Silent except: pass / bare except: + Swallowed Exception (ADR-080 P0.2)
@@ -232,17 +289,25 @@ def _scan_python_ast_v4(
             lineno = getattr(node, "lineno", 1)
             if not _has_nosec(lineno):
                 is_bare = node.type is None
-                is_broad = is_bare or (isinstance(node.type, ast.Name) and node.type.id in ("Exception", "BaseException"))
+                is_broad = is_bare or (
+                    isinstance(node.type, ast.Name) and node.type.id in ("Exception", "BaseException")
+                )
                 is_pass_only = len(node.body) == 1 and (
                     isinstance(node.body[0], ast.Pass)
-                    or (isinstance(node.body[0], ast.Expr) and isinstance(node.body[0].value, ast.Constant) and node.body[0].value.value is Ellipsis)
+                    or (
+                        isinstance(node.body[0], ast.Expr)
+                        and isinstance(node.body[0].value, ast.Constant)
+                        and node.body[0].value.value is Ellipsis
+                    )
                 )
                 if is_bare or is_pass_only:
-                    silent_except.append({
-                        "path": rel,
-                        "line": lineno,
-                        "kind": "bare_except" if is_bare else "except_pass",
-                    })
+                    silent_except.append(
+                        {
+                            "path": rel,
+                            "line": lineno,
+                            "kind": "bare_except" if is_bare else "except_pass",
+                        }
+                    )
                 if is_broad and len(node.body) == 1 and isinstance(node.body[0], ast.Return):
                     has_log_or_raise = False
                     for sub in ast.walk(node):
@@ -251,19 +316,26 @@ def _scan_python_ast_v4(
                             break
                         if isinstance(sub, ast.Call):
                             r_sub, f_sub = _call_name_parts(sub)
-                            if any(h in r_sub for h in ("log", "logger", "logging", "sentry")) or f_sub in ("exception", "error", "warning", "warn"):
+                            if any(h in r_sub for h in ("log", "logger", "logging", "sentry")) or f_sub in (
+                                "exception",
+                                "error",
+                                "warning",
+                                "warn",
+                            ):
                                 has_log_or_raise = True
                                 break
                     if not has_log_or_raise:
-                        py_runtime_v2.append({
-                            "language": "python",
-                            "severity": "HIGH",
-                            "rule": "SWALLOWED_EXCEPTION",
-                            "path": rel,
-                            "line": lineno,
-                            "detail": "Broad `except Exception:` silently returns without logging or re-raising.",
-                            "remediation": "Log the exception (`logger.warning`/`logger.exception`) or catch a specific exception type.",
-                        })
+                        py_runtime_v2.append(
+                            {
+                                "language": "python",
+                                "severity": "HIGH",
+                                "rule": "SWALLOWED_EXCEPTION",
+                                "path": rel,
+                                "line": lineno,
+                                "detail": "Broad `except Exception:` silently returns without logging or re-raising.",
+                                "remediation": "Log the exception (`logger.warning`/`logger.exception`) or catch a specific exception type.",
+                            }
+                        )
 
         # Mutable default arguments (ADR-080 P0.2) + API Contract Governance on route decorators
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -272,15 +344,17 @@ def _scan_python_ast_v4(
                 all_defaults = list(node.args.defaults) + [d for d in node.args.kw_defaults if d is not None]
                 for d_node in all_defaults:
                     if _is_mutable_default(d_node):
-                        py_runtime_v2.append({
-                            "language": "python",
-                            "severity": "MEDIUM",
-                            "rule": "MUTABLE_DEFAULT_ARG",
-                            "path": rel,
-                            "line": fn_lineno,
-                            "detail": f"Mutable default argument in `{node.name}()` (shared across calls).",
-                            "remediation": "Use `None` as default and initialize inside the function body (`if arg is None: arg = []`).",
-                        })
+                        py_runtime_v2.append(
+                            {
+                                "language": "python",
+                                "severity": "MEDIUM",
+                                "rule": "MUTABLE_DEFAULT_ARG",
+                                "path": rel,
+                                "line": fn_lineno,
+                                "detail": f"Mutable default argument in `{node.name}()` (shared across calls).",
+                                "remediation": "Use `None` as default and initialize inside the function body (`if arg is None: arg = []`).",
+                            }
+                        )
                         break
 
             # Late-binding closure in loop for inner def
@@ -289,20 +363,24 @@ def _scan_python_ast_v4(
                 used_names = {n.id for n in ast.walk(node) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
                 leaked = sorted((used_names & loop_vars) - bound_args)
                 if leaked:
-                    py_runtime_v2.append({
-                        "language": "python",
-                        "severity": "MEDIUM",
-                        "rule": "LATE_BINDING_CLOSURE",
-                        "path": rel,
-                        "line": fn_lineno,
-                        "detail": f"Inner function `{node.name}` captures loop variable `{leaked[0]}` by reference.",
-                        "remediation": f"Bind it as a default argument (`{leaked[0]}={leaked[0]}`) or use `functools.partial`.",
-                    })
+                    py_runtime_v2.append(
+                        {
+                            "language": "python",
+                            "severity": "MEDIUM",
+                            "rule": "LATE_BINDING_CLOSURE",
+                            "path": rel,
+                            "line": fn_lineno,
+                            "detail": f"Inner function `{node.name}` captures loop variable `{leaked[0]}` by reference.",
+                            "remediation": f"Bind it as a default argument (`{leaked[0]}={leaked[0]}`) or use `functools.partial`.",
+                        }
+                    )
 
             for dec in node.decorator_list:
                 if isinstance(dec, ast.Call):
                     recv, method = _call_name_parts(dec)
-                    if method in ("post", "put", "patch", "delete") and (recv in ("app", "router", "api_router", "bp", "blueprint") or recv in declared_routers):
+                    if method in ("post", "put", "patch", "delete") and (
+                        recv in ("app", "router", "api_router", "bp", "blueprint") or recv in declared_routers
+                    ):
                         route_str = ""
                         if dec.args and isinstance(dec.args[0], ast.Constant) and isinstance(dec.args[0].value, str):
                             route_str = dec.args[0].value
@@ -331,55 +409,70 @@ def _scan_python_ast_v4(
                                         has_auth = True
                                         break
                         if not has_auth:
-                            unprotected_routes.append({
-                                "path": rel,
-                                "line": lineno,
-                                "method": method.upper(),
-                                "route": route_str or node.name,
-                                "func": node.name,
-                            })
+                            unprotected_routes.append(
+                                {
+                                    "path": rel,
+                                    "line": lineno,
+                                    "method": method.upper(),
+                                    "route": route_str or node.name,
+                                    "func": node.name,
+                                }
+                            )
                         if "response_model" not in dec_kw_names and node.returns is None:
-                            missing_resp_model.append({
-                                "path": rel,
-                                "line": lineno,
-                                "method": method.upper(),
-                                "route": route_str or node.name,
-                                "func": node.name,
-                            })
+                            missing_resp_model.append(
+                                {
+                                    "path": rel,
+                                    "line": lineno,
+                                    "method": method.upper(),
+                                    "route": route_str or node.name,
+                                    "func": node.name,
+                                }
+                            )
 
         # Late-binding closure in loop for lambda (ADR-080 P0.2)
         if isinstance(node, ast.Lambda) and in_loop and loop_vars:
             lineno = getattr(node, "lineno", 1)
             if not _has_nosec(lineno):
                 bound_args = {a.arg for a in node.args.args + node.args.kwonlyargs + node.args.posonlyargs}
-                used_names = {n.id for n in ast.walk(node.body) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
+                used_names = {
+                    n.id for n in ast.walk(node.body) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)
+                }
                 leaked = sorted((used_names & loop_vars) - bound_args)
                 if leaked:
-                    py_runtime_v2.append({
-                        "language": "python",
-                        "severity": "MEDIUM",
-                        "rule": "LATE_BINDING_CLOSURE",
-                        "path": rel,
-                        "line": lineno,
-                        "detail": f"`lambda` inside loop captures variable `{leaked[0]}` by late binding.",
-                        "remediation": f"Capture loop variable eagerly: `lambda {leaked[0]}={leaked[0]}: ...`.",
-                    })
+                    py_runtime_v2.append(
+                        {
+                            "language": "python",
+                            "severity": "MEDIUM",
+                            "rule": "LATE_BINDING_CLOSURE",
+                            "path": rel,
+                            "line": lineno,
+                            "detail": f"`lambda` inside loop captures variable `{leaked[0]}` by late binding.",
+                            "remediation": f"Capture loop variable eagerly: `lambda {leaked[0]}={leaked[0]}: ...`.",
+                        }
+                    )
 
         # Resource leak: open() / httpx.Client() / sqlite3.connect() assigned outside `with` (ADR-080 P0.2)
-        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call) and not in_with_item and not enclosing_fn_has_close:
+        if (
+            isinstance(node, ast.Assign)
+            and isinstance(node.value, ast.Call)
+            and not in_with_item
+            and not enclosing_fn_has_close
+        ):
             lineno = getattr(node, "lineno", 1)
             if not _has_nosec(lineno):
                 res_call = _is_resource_open_call(node.value)
                 if res_call:
-                    py_runtime_v2.append({
-                        "language": "python",
-                        "severity": "MEDIUM",
-                        "rule": "UNCLOSED_RESOURCE",
-                        "path": rel,
-                        "line": lineno,
-                        "detail": f"`{res_call}` assigned outside a `with` context manager without `.close()`.",
-                        "remediation": f"Use `with {res_call} as ...:` to guarantee deterministic cleanup.",
-                    })
+                    py_runtime_v2.append(
+                        {
+                            "language": "python",
+                            "severity": "MEDIUM",
+                            "rule": "UNCLOSED_RESOURCE",
+                            "path": rel,
+                            "line": lineno,
+                            "detail": f"`{res_call}` assigned outside a `with` context manager without `.close()`.",
+                            "remediation": f"Use `with {res_call} as ...:` to guarantee deterministic cleanup.",
+                        }
+                    )
 
         # Calls: SQLi AST, Missing timeout=, Async blocking I/O (extended), Observability print(), DB N+1 in loops
         if isinstance(node, ast.Call):
@@ -390,23 +483,31 @@ def _scan_python_ast_v4(
             # SQLi AST: .execute(f"...") / + / % / .format()
             if fname in ("execute", "executemany", "raw") and node.args and not _has_nosec(lineno):
                 if _is_dynamic_sql_arg(node.args[0]):
-                    owasp_findings.append({
-                        "severity": "CRITICAL",
-                        "rule": "SQL_INJECTION_AST",
-                        "path": rel,
-                        "line": lineno,
-                        "detail": f"Dynamic string interpolation in `.{fname}()` — use parameterized queries.",
-                    })
+                    owasp_findings.append(
+                        {
+                            "severity": "CRITICAL",
+                            "rule": "SQL_INJECTION_AST",
+                            "path": rel,
+                            "line": lineno,
+                            "detail": f"Dynamic string interpolation in `.{fname}()` — use parameterized queries.",
+                        }
+                    )
 
             # Reliability: Missing timeout=
             if not _has_nosec(lineno):
-                if (recv in _HTTP_CLIENTS and fname in _HTTP_TIMEOUT_CALLS) or (recv == "subprocess" and fname in _SUBPROCESS_CALLS) or fname == "urlopen":
+                if (
+                    (recv in _HTTP_CLIENTS and fname in _HTTP_TIMEOUT_CALLS)
+                    or (recv == "subprocess" and fname in _SUBPROCESS_CALLS)
+                    or fname == "urlopen"
+                ):
                     if "timeout" not in kw_names:
-                        missing_timeout.append({
-                            "path": rel,
-                            "line": lineno,
-                            "call": f"{recv}.{fname}" if recv else fname,
-                        })
+                        missing_timeout.append(
+                            {
+                                "path": rel,
+                                "line": lineno,
+                                "call": f"{recv}.{fname}" if recv else fname,
+                            }
+                        )
 
             # Reliability: Blocking I/O inside async def (ADR-080 P0.2 extended, excludes to_thread/run_in_executor)
             if in_async_fn and not in_thread_offload and not _has_nosec(lineno):
@@ -432,21 +533,25 @@ def _scan_python_ast_v4(
                 elif fname in _ASYNC_BLOCKING_PATH_METHODS:
                     blocking_call = f"Path.{fname}"
                 if blocking_call:
-                    async_blocking.append({
-                        "path": rel,
-                        "line": lineno,
-                        "func": in_async_fn,
-                        "call": blocking_call,
-                    })
-                    py_runtime_v2.append({
-                        "language": "python",
-                        "severity": "CRITICAL",
-                        "rule": "ASYNC_BLOCKING_IO",
-                        "path": rel,
-                        "line": lineno,
-                        "detail": f"Blocking `{blocking_call}()` called directly inside `async def {in_async_fn}()`.",
-                        "remediation": "Offload via `await asyncio.to_thread(...)` or use an async client (`aiofiles`/`httpx.AsyncClient`).",
-                    })
+                    async_blocking.append(
+                        {
+                            "path": rel,
+                            "line": lineno,
+                            "func": in_async_fn,
+                            "call": blocking_call,
+                        }
+                    )
+                    py_runtime_v2.append(
+                        {
+                            "language": "python",
+                            "severity": "CRITICAL",
+                            "rule": "ASYNC_BLOCKING_IO",
+                            "path": rel,
+                            "line": lineno,
+                            "detail": f"Blocking `{blocking_call}()` called directly inside `async def {in_async_fn}()`.",
+                            "remediation": "Offload via `await asyncio.to_thread(...)` or use an async client (`aiofiles`/`httpx.AsyncClient`).",
+                        }
+                    )
 
             # Observability: print() in production code
             if not is_cli and recv == "" and fname == "print" and not _has_nosec(lineno):
@@ -457,11 +562,13 @@ def _scan_python_ast_v4(
             # DB Governance: N+1 query inside loop
             if in_loop and fname in _DB_QUERY_METHODS and not _has_nosec(lineno):
                 if recv and any(h in recv for h in _DB_RECEIVER_HINTS):
-                    n_plus_one.append({
-                        "path": rel,
-                        "line": lineno,
-                        "call": f"{recv}.{fname}()",
-                    })
+                    n_plus_one.append(
+                        {
+                            "path": rel,
+                            "line": lineno,
+                            "call": f"{recv}.{fname}()",
+                        }
+                    )
 
         # Recurse with updated context
         next_async = in_async_fn

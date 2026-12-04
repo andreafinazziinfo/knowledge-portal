@@ -73,7 +73,9 @@ def _fast_file_max_mccabe(project_dir: Path, rel_path: str) -> int:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             cc = 1
             for sub in ast.walk(node):
-                if isinstance(sub, (ast.If, ast.For, ast.AsyncFor, ast.While, ast.ExceptHandler, ast.IfExp, ast.comprehension)):
+                if isinstance(
+                    sub, (ast.If, ast.For, ast.AsyncFor, ast.While, ast.ExceptHandler, ast.IfExp, ast.comprehension)
+                ):
                     cc += 1
                 elif isinstance(sub, ast.BoolOp):
                     cc += max(0, len(sub.values) - 1)
@@ -106,7 +108,17 @@ def analyze_git_crime_scene(
 
     try:
         proc = subprocess.run(  # nosec B603 B607
-            ["git", "-C", str(project_dir), "log", f"--since={days} days ago", "--numstat", "--format=COMMIT|%an|%at", "-n", "400"],
+            [
+                "git",
+                "-C",
+                str(project_dir),
+                "log",
+                f"--since={days} days ago",
+                "--numstat",
+                "--format=COMMIT|%an|%at",
+                "-n",
+                "400",
+            ],
             capture_output=True,
             text=True,
             timeout=10,
@@ -169,21 +181,21 @@ def analyze_git_crime_scene(
         if max_mc is None:
             max_mc = _fast_file_max_mccabe(project_dir, p_norm)
         cs_risk = round(float(churn_90d * max_mc), 1)
-        hotspots.append({
-            "path": p,
-            "commits": c,
-            "lines_churned": churn_90d,
-            "authors": len(file_authors[p]),
-            "max_mccabe": max_mc,
-            "codescene_risk": cs_risk,
-            "hotspot_score": round(c * math.log1p(churn_90d), 1),
-        })
+        hotspots.append(
+            {
+                "path": p,
+                "commits": c,
+                "lines_churned": churn_90d,
+                "authors": len(file_authors[p]),
+                "max_mccabe": max_mc,
+                "codescene_risk": cs_risk,
+                "hotspot_score": round(c * math.log1p(churn_90d), 1),
+            }
+        )
     hotspots.sort(key=lambda h: -float(h["hotspot_score"]))
 
     temporal_coupling = [
-        {"file_a": a, "file_b": b, "co_changes": cnt}
-        for (a, b), cnt in pair_counts.most_common(20)
-        if cnt >= 3
+        {"file_a": a, "file_b": b, "co_changes": cnt} for (a, b), cnt in pair_counts.most_common(20) if cnt >= 3
     ]
 
     direct_edges = _build_direct_import_pairs(graph_data)
@@ -200,14 +212,16 @@ def analyze_git_crime_scene(
             continue
         denom = max(1, min(file_commits.get(a, cnt), file_commits.get(b, cnt)))
         strength = round(min(1.0, cnt / denom), 2)
-        hidden_temporal_coupling.append({
-            "file_a": a,
-            "file_b": b,
-            "co_changes": cnt,
-            "coupling_strength": strength,
-            "coupling_ratio_pct": round(strength * 100.0, 1),
-            "has_direct_import": False,
-        })
+        hidden_temporal_coupling.append(
+            {
+                "file_a": a,
+                "file_b": b,
+                "co_changes": cnt,
+                "coupling_strength": strength,
+                "coupling_ratio_pct": round(strength * 100.0, 1),
+                "has_direct_import": False,
+            }
+        )
         if len(hidden_temporal_coupling) >= 20:
             break
 
