@@ -8,6 +8,9 @@ from pathlib import Path
 from typing import Any
 
 from knowledge_portal.generators.audit._common import _domain_bucket, _is_ignored_path
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 
 def analyze_coverage_reports(project_dir: Path) -> dict[str, Any]:
@@ -24,8 +27,8 @@ def analyze_coverage_reports(project_dir: Path) -> dict[str, Any]:
                     rate = cls.attrib.get("line-rate")
                     if fn and rate is not None and not _is_ignored_path(fn):
                         files_cov[fn.replace("\\", "/")] = round(float(rate) * 100.0, 1)
-            except Exception:
-                pass
+            except (OSError, ET.ParseError, ValueError) as exc:
+                logger.debug("skip coverage xml %s: %s", cand, exc)
 
     for cand in (project_dir / "coverage" / "lcov.info", project_dir / "frontend" / "coverage" / "lcov.info"):
         if cand.exists() and cand.is_file():
@@ -42,8 +45,8 @@ def analyze_coverage_reports(project_dir: Path) -> dict[str, Any]:
                         lh = int(line[3:] or 0)
                     elif line == "end_of_record" and cur_f and lf > 0 and not _is_ignored_path(cur_f):
                         files_cov[cur_f] = round(100.0 * lh / lf, 1)
-            except Exception:
-                pass
+            except (OSError, ValueError) as exc:
+                logger.debug("skip lcov file %s: %s", cand, exc)
 
     if not files_cov:
         return {"available": False, "overall_pct": None, "files_measured": 0, "by_domain": [], "lowest_covered": []}

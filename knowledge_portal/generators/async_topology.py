@@ -26,6 +26,9 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 SKIP_DIRS = {
     ".git",
@@ -155,7 +158,8 @@ def _eval_scalar(node: ast.AST | None) -> Any:
         return ast.unparse(node)
     try:
         return ast.unparse(node)
-    except Exception:
+    except (ValueError, RecursionError) as exc:
+        logger.debug("ast.unparse failed: %s", exc)
         return None
 
 
@@ -182,7 +186,8 @@ def _is_redis_receiver(node: ast.AST) -> bool:
     """Heuristic check if an attribute call target looks like a Redis client."""
     try:
         src = ast.unparse(node).lower()
-    except Exception:
+    except (ValueError, RecursionError) as exc:
+        logger.debug("ast.unparse failed: %s", exc)
         return False
     if src in ("r", "rc", "redis", "redis_client", "cache", "pubsub"):
         return True
@@ -196,7 +201,8 @@ def _format_beat_schedule(node: ast.AST) -> str:
         return str(node.value)
     try:
         return ast.unparse(node)
-    except Exception:
+    except (ValueError, RecursionError) as exc:
+        logger.debug("ast.unparse failed: %s", exc)
         return "custom"
 
 

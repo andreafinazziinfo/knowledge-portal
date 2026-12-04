@@ -20,6 +20,9 @@ import time
 from collections import Counter
 from pathlib import Path
 from typing import Any
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 _IGNORE_DIRS = frozenset(
     {
@@ -220,7 +223,8 @@ def _decorator_endpoints(
 def _extract_python_routes(rel: str, src: str) -> list[dict[str, Any]]:
     try:
         tree = ast.parse(src)
-    except Exception:
+    except (SyntaxError, ValueError, RecursionError) as exc:
+        logger.debug("skip unparsable %s: %s", rel, exc)
         return []
 
     router_prefix, router_tags = _detect_router_prefix_and_tags(tree)
@@ -382,8 +386,8 @@ def _load_openapi(
                     openapi_loaded = spec
                     _ingest_openapi_spec(spec, cand, endpoints, seen)
                     break
-            except Exception:
-                pass
+            except (OSError, ValueError, TypeError, AttributeError) as exc:
+                logger.debug("skip openapi candidate %s: %s", cp, exc)
     return openapi_loaded
 
 

@@ -19,6 +19,9 @@ import time
 from pathlib import Path
 from typing import Any
 import contextlib
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 _SEVERITY_NORM = {
     "CRITICAL": "CRITICAL",
@@ -212,7 +215,8 @@ def _enrich_sbom(data_dir: Path, vulns: list[dict[str, Any]]) -> int:
         return 0
     try:
         sbom = json.loads(sbom_path.read_text(encoding="utf-8"))
-    except Exception:
+    except (OSError, ValueError) as exc:
+        logger.debug("unreadable %s: %s", sbom_path, exc)
         return 0
     if not isinstance(sbom, dict):
         return 0
@@ -284,7 +288,8 @@ def generate_cve_report(project_dir: Path, data_dir: Path) -> dict[str, Any]:
             seen_files.add(cand)
             try:
                 raw = json.loads(cand.read_text(encoding="utf-8"))
-            except Exception:
+            except (OSError, ValueError) as exc:
+                logger.debug("skip unreadable %s: %s", cand, exc)
                 continue
             try:
                 rel = str(cand.relative_to(project_dir)).replace("\\", "/")

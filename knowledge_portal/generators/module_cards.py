@@ -17,6 +17,9 @@ import time
 from collections import Counter
 from pathlib import Path
 from typing import Any
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 _IGNORE_DIRS = frozenset(
     {
@@ -318,8 +321,8 @@ def generate_module_cards(project_dir: Path, data_dir: Path) -> dict[str, Any]:
             raw_o = json.loads(oracle_file.read_text(encoding="utf-8"))
             if isinstance(raw_o.get("source_to_tests"), dict):
                 oracle_map = raw_o["source_to_tests"]
-        except Exception:
-            pass
+        except (OSError, ValueError, TypeError, AttributeError) as exc:
+            logger.debug("ignore unreadable %s: %s", oracle_file, exc)
 
     cards: dict[str, dict[str, Any]] = {}
     by_lang: Counter[str] = Counter()
@@ -344,7 +347,8 @@ def generate_module_cards(project_dir: Path, data_dir: Path) -> dict[str, Any]:
                     card = _extract_js_vue_card(fpath, rel, "typescript")
                 else:
                     card = _extract_js_vue_card(fpath, rel, "javascript")
-            except Exception:
+            except (OSError, SyntaxError, ValueError, RecursionError) as exc:
+                logger.debug("skip unparsable %s: %s", rel, exc)
                 continue
 
             fast_tests = [str(t["test"]) for t in oracle_map.get(rel, []) if isinstance(t, dict) and t.get("test")][:3]

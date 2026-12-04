@@ -21,6 +21,7 @@ from __future__ import annotations
 # Stdlib names that used to be module attributes (kept so legacy attribute access / patching still resolves).
 import ast  # noqa: F401
 import hashlib  # noqa: F401
+import importlib
 import json  # noqa: F401
 import math  # noqa: F401
 import os  # noqa: F401
@@ -32,12 +33,18 @@ import xml.etree.ElementTree as ET  # noqa: F401
 from collections import Counter, defaultdict  # noqa: F401
 from itertools import combinations  # noqa: F401
 from pathlib import Path  # noqa: F401
-from typing import Any  # noqa: F401
+from typing import Any
 
-try:
-    import tomllib  # Python 3.11+
-except ImportError:  # pragma: no cover
-    tomllib = None  # type: ignore[assignment]
+
+def _load_tomllib() -> Any:
+    """Return the stdlib ``tomllib`` module (Python 3.11+) or None on older interpreters."""
+    try:
+        return importlib.import_module("tomllib")
+    except ImportError:  # pragma: no cover
+        return None
+
+
+tomllib: Any = _load_tomllib()
 
 from knowledge_portal.generators.audit._common import (  # noqa: F401
     _IGNORE_DIRS,

@@ -16,6 +16,9 @@ import re
 from collections import Counter
 from pathlib import Path
 from typing import Any
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 _IGNORE_DIRS = frozenset(
     {
@@ -129,8 +132,8 @@ def _scan_bundle_stats(project_dir: Path) -> dict[str, Any]:
                             }
                         )
                 dist_rel = str(sc.relative_to(project_dir)).replace("\\", "/")
-            except Exception:
-                pass
+            except (OSError, ValueError, TypeError, AttributeError) as exc:
+                logger.debug("skip bundle stats %s: %s", sc, exc)
 
     if not chunks:
         return {

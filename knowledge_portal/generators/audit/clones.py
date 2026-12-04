@@ -11,6 +11,9 @@ from pathlib import Path
 from typing import Any
 
 from knowledge_portal.generators.audit._common import _IGNORE_DIRS, _is_ignored_path
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 
 class _AstNormalizer(ast.NodeTransformer):
@@ -107,7 +110,8 @@ def analyze_semantic_clones(
                 with warnings.catch_warnings():
                     warnings.simplefilter("ignore", SyntaxWarning)
                     tree = ast.parse(src)
-            except Exception:
+            except (OSError, SyntaxError, ValueError, RecursionError) as exc:
+                logger.debug("skip unparsable %s: %s", fpath, exc)
                 continue
             scanned += 1
 
@@ -126,7 +130,8 @@ def analyze_semantic_clones(
                     norm = _AstNormalizer().visit(cloned)
                     dumped = ast.dump(norm, annotate_fields=False, include_attributes=False)
                     fp = hashlib.sha256(dumped.encode("utf-8")).hexdigest()[:16]
-                except Exception:
+                except (ValueError, RecursionError, TypeError) as exc:
+                    logger.debug("skip clone fingerprint in %s: %s", fpath, exc)
                     continue
                 buckets[fp].append(
                     {

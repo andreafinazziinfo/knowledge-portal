@@ -26,6 +26,9 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 _IGNORE_DIRS = frozenset(
     {
@@ -231,7 +234,8 @@ def _format_sig(node: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
     if node.returns is not None and hasattr(ast, "unparse"):
         try:
             ret = f" -> {ast.unparse(node.returns)[:40]}"
-        except Exception:
+        except (ValueError, RecursionError) as exc:
+            logger.debug("ast.unparse failed for return annotation: %s", exc)
             ret = ""
     prefix = "async def " if isinstance(node, ast.AsyncFunctionDef) else "def "
     return f"{prefix}{node.name}({', '.join(args)}){ret}"
@@ -599,7 +603,8 @@ def _parse_python_source(fpath: Path) -> ast.Module | None:
         if fpath.stat().st_size > 400_000:
             return None
         return ast.parse(fpath.read_text(encoding="utf-8", errors="replace"))
-    except Exception:
+    except (OSError, SyntaxError, ValueError, RecursionError) as exc:
+        logger.debug("skip unparsable %s: %s", fpath, exc)
         return None
 
 

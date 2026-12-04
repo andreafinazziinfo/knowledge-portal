@@ -12,6 +12,9 @@ from pathlib import Path
 from typing import Any
 
 from knowledge_portal.generators.audit._common import _is_ignored_path
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 
 def _is_src_test_pair(path_a: str, path_b: str) -> bool:
@@ -126,7 +129,8 @@ def analyze_git_crime_scene(
         )
         if proc.returncode != 0:
             return empty_res
-    except Exception:
+    except (OSError, subprocess.SubprocessError) as exc:
+        logger.debug("git log unavailable: %s", exc)
         return empty_res
 
     file_commits: Counter[str] = Counter()

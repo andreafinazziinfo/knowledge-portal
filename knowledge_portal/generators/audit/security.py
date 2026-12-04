@@ -13,6 +13,9 @@ from pathlib import Path
 from typing import Any
 
 from knowledge_portal.generators.audit._common import _IGNORE_DIRS, _is_generated_asset, _is_ignored_path
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 
 _PY_EVAL_EXEC_FALLBACK_RE = re.compile(r"(?<![.\w])(?:(?:builtins|__builtins__)\.)?(?:eval|exec)\s*\(")
@@ -240,7 +243,8 @@ def analyze_extended_health_checks(project_dir: Path, max_files: int = 2000) -> 
                 if fpath.stat().st_size > 400_000:
                     continue
                 src = fpath.read_text(encoding="utf-8", errors="replace")
-            except Exception:
+            except OSError as exc:
+                logger.debug("skip unreadable %s: %s", fpath, exc)
                 continue
 
             # 1. Security quick-scan (production code only)
@@ -287,8 +291,8 @@ def analyze_extended_health_checks(project_dir: Path, max_files: int = 2000) -> 
                             unpinned.append(
                                 {"file": str(pkg_file.relative_to(project_dir)).replace("\\", "/"), "dep": f"{k}:{v}"}
                             )
-            except Exception:
-                pass
+            except (OSError, ValueError, TypeError, AttributeError) as exc:
+                logger.debug("skip unparsable %s: %s", pkg_file, exc)
 
     # 4. Test-to-code ratio
     total_prod = sum(prod_by_domain.values())

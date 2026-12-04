@@ -2,15 +2,25 @@
 
 from __future__ import annotations
 
+import importlib
 import re
 import subprocess
 from pathlib import Path
 from typing import Any
 
-try:
-    import tomllib  # Python 3.11+
-except ImportError:  # pragma: no cover
-    tomllib = None  # type: ignore[assignment]
+
+def _load_tomllib() -> Any:
+    """Return the stdlib ``tomllib`` module (Python 3.11+) or None on older interpreters."""
+    try:
+        return importlib.import_module("tomllib")
+    except ImportError:  # pragma: no cover
+        return None
+
+
+tomllib: Any = _load_tomllib()
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 
 _LOCKFILE_NAMES = (
@@ -42,8 +52,8 @@ def _check_pyproject_and_lockfiles(project_dir: Path) -> dict[str, Any]:
                 for grp_deps in (proj.get("optional-dependencies") or {}).values():
                     if isinstance(grp_deps, list):
                         raw_deps.extend(d for d in grp_deps if isinstance(d, str))
-            except Exception:
-                pass
+            except (OSError, ValueError, TypeError, AttributeError) as exc:
+                logger.debug("skip unparsable %s: %s", cand, exc)
         else:
             text = cand.read_text(encoding="utf-8", errors="ignore")
             for m_blk in re.finditer(r"(?m)^\s*dependencies\s*=\s*\[(.*?)\]", text, re.DOTALL):
@@ -99,7 +109,8 @@ def _check_llms_txt_drift(project_dir: Path, data_dir: Path | None) -> dict[str,
             )
             if proc.returncode == 0 and proc.stdout.strip().isdigit():
                 latest_commit_ts = float(proc.stdout.strip())
-        except Exception:
+        except (OSError, subprocess.SubprocessError, ValueError) as exc:
+            logger.debug("git log unavailable: %s", exc)
             latest_commit_ts = None
 
     if latest_commit_ts is None:

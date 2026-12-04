@@ -16,6 +16,9 @@ from pathlib import Path
 from typing import Any
 
 from knowledge_portal.core.gitsafe import safe_git_ref
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 _IGNORE_DIRS = frozenset({".git", "node_modules", "dist", "build", ".venv", "venv", "__pycache__", "frozen"})
 
@@ -39,7 +42,8 @@ def _git_changed_files(project_dir: Path, base: str = "main") -> list[str]:
                     for ln in proc.stdout.splitlines()
                     if ln.strip() and "frozen/" not in ln.lower()
                 ]
-        except Exception:
+        except (OSError, subprocess.SubprocessError) as exc:
+            logger.debug("git ls-files unavailable: %s", exc)
             continue
     return []
 

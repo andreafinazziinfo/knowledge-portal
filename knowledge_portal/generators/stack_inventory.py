@@ -14,6 +14,9 @@ import uuid
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 _PERMISSIVE_LICENSES = ("mit", "apache", "bsd", "isc", "unlicense", "cc0", "0bsd", "psf", "python")
 _WEAK_COPYLEFT = ("lgpl", "mpl", "epl", "cddl")
@@ -62,8 +65,8 @@ def _detect_project_license(root: Path) -> str:
             lic = json.loads(pj.read_text(encoding="utf-8", errors="ignore")).get("license")
             if isinstance(lic, str) and lic.strip():
                 return lic.strip()
-        except Exception:
-            pass
+        except (OSError, ValueError, TypeError, AttributeError) as exc:
+            logger.debug("ignore unreadable %s: %s", pj, exc)
     return "Unknown"
 
 
@@ -78,8 +81,8 @@ def _resolve_node_license(root: Path, pkg_name: str) -> str:
                     return lic.strip()
                 if isinstance(lic, dict) and lic.get("type"):
                     return str(lic["type"])
-            except Exception:
-                pass
+            except (OSError, ValueError, TypeError, AttributeError) as exc:
+                logger.debug("ignore unreadable %s: %s", p, exc)
     return "Unknown"
 
 

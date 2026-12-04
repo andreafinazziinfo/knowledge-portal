@@ -14,6 +14,9 @@ import time
 from collections import Counter
 from pathlib import Path
 from typing import Any
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 _SEV_ORDER = {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3, "INFO": 4}
 
@@ -96,7 +99,8 @@ def generate_sarif_findings(project_dir: Path, data_dir: Path) -> dict[str, Any]
     for cand in cands:
         try:
             raw = json.loads(cand.read_text(encoding="utf-8", errors="replace"))
-        except Exception:
+        except (OSError, ValueError) as exc:
+            logger.debug("skip unreadable %s: %s", cand, exc)
             continue
         if not isinstance(raw, dict) or not isinstance(raw.get("runs"), list):
             continue

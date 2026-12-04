@@ -34,6 +34,9 @@ from knowledge_portal.generators.audit.health_v4_sections import (
     _test_ratio_by_domain,
 )
 from knowledge_portal.generators.audit.reliability import _scan_python_ast_v4
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -98,7 +101,8 @@ def _load_schema_tables(data_dir: Path | None) -> list[str]:
     try:
         sc = json.loads(schema_file.read_text(encoding="utf-8"))
         return [str(t.get("name", "")) for t in (sc.get("tables") or []) if isinstance(t, dict) and t.get("name")]
-    except Exception:
+    except (OSError, ValueError, TypeError, AttributeError) as exc:
+        logger.debug("unreadable %s: %s", schema_file, exc)
         return []
 
 
@@ -183,7 +187,8 @@ def _analyze_file(acc: _Accumulators, fpath: Path, rel: str, ext: str, size_byte
 
     try:
         src = fpath.read_text(encoding="utf-8", errors="replace")
-    except Exception:
+    except OSError as exc:
+        logger.debug("skip unreadable %s: %s", fpath, exc)
         return
 
     loc = max(1, src.count("\n") + 1)

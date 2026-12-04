@@ -19,6 +19,9 @@ import time
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 _IGNORE_DIRS = frozenset(
     {
@@ -176,8 +179,8 @@ def _load_route_map(data_dir: Path) -> dict[str, str]:
             if rpath and rfile:
                 norm = re.sub(r"\{[^}]+\}", "{p}", rpath.rstrip("/")) or "/"
                 route_map[norm] = rfile
-    except Exception:
-        pass
+    except (OSError, ValueError, TypeError, AttributeError) as exc:
+        logger.debug("ignore unreadable %s: %s", cat_file, exc)
     return route_map
 
 
@@ -195,8 +198,8 @@ def _load_junit_timings(data_dir: Path) -> dict[str, int]:
                 f = str(tc["file"]).replace("\\", "/")
                 ms = int(float(tc.get("time_sec", 0.0) or 0.0) * 1000)
                 timings[f] = max(timings.get(f, 0), ms)
-    except Exception:
-        pass
+    except (OSError, ValueError, TypeError, AttributeError) as exc:
+        logger.debug("ignore unreadable %s: %s", qt_file, exc)
     return timings
 
 
@@ -386,7 +389,8 @@ def generate_test_oracle(project_dir: Path, data_dir: Path) -> dict[str, Any]:
                     if lang == "python"
                     else _analyze_js_test(fpath, rel, stem_to_file)
                 )
-            except Exception:
+            except (OSError, SyntaxError, ValueError, RecursionError) as exc:
+                logger.debug("skip unanalysable test %s: %s", rel, exc)
                 continue
 
             runtime_ms = junit_timings.get(
@@ -465,8 +469,8 @@ def generate_test_oracle(project_dir: Path, data_dir: Path) -> dict[str, Any]:
                     rf = str(ep.get("file") or "").replace("\\", "/").lstrip("./")
                     if rf:
                         mutating_files.add(rf)
-        except Exception:
-            pass
+        except (OSError, ValueError, TypeError, AttributeError) as exc:
+            logger.debug("ignore unreadable %s: %s", cat_file, exc)
 
     blind_spots: list[dict[str, Any]] = []
     for src in sorted(all_sources):

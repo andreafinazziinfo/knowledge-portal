@@ -20,6 +20,9 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 _IGNORE_DIRS = frozenset(
     {
@@ -217,7 +220,8 @@ def _extract_py_env_vars(src: str) -> tuple[list[tuple[str, int, str | None]], l
     flags: list[tuple[str, int]] = []
     try:
         tree = ast.parse(src)
-    except Exception:
+    except (SyntaxError, ValueError, RecursionError) as exc:
+        logger.debug("env-var scan: source not parsable: %s", exc)
         return found, flags
 
     for node in ast.walk(tree):

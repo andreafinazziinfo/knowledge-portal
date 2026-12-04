@@ -22,6 +22,9 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 _IGNORE_DIRS = frozenset(
     {
@@ -247,7 +250,8 @@ def _scan_alembic_migration(src: str, rel: str) -> list[dict[str, Any]]:
     lines = src.splitlines()
     try:
         tree = ast.parse(src)
-    except Exception:
+    except (SyntaxError, ValueError, RecursionError) as exc:
+        logger.debug("skip unparsable %s: %s", rel, exc)
         return findings
 
     has_alter_or_index = False
@@ -362,7 +366,8 @@ def _scan_sre_python_file(st: _SreState, src: str, rel: str) -> None:
 
     try:
         tree = ast.parse(src)
-    except Exception:
+    except (SyntaxError, ValueError, RecursionError) as exc:
+        logger.debug("skip unparsable %s: %s", rel, exc)
         return
     if _scan_tree_for_http_and_logs(st, tree, rel):
         st.http_llm_client_files.append(rel)

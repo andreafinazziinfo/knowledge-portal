@@ -20,6 +20,9 @@ import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 _IGNORE_PARTS = frozenset(
     {
@@ -85,8 +88,8 @@ def _parse_coverage_by_domain(project_dir: Path) -> dict[str, Any]:
                         matched += 1
                 if matched > 0:
                     sources.append(str(cand.relative_to(project_dir)).replace("\\", "/"))
-            except Exception:
-                pass
+            except (OSError, ET.ParseError, ValueError) as exc:
+                logger.debug("skip coverage xml %s: %s", cand, exc)
 
     lcov_cands = [
         project_dir / "coverage" / "lcov.info",
@@ -115,8 +118,8 @@ def _parse_coverage_by_domain(project_dir: Path) -> dict[str, Any]:
                         matched += 1
                 if matched > 0:
                     sources.append(str(cand.relative_to(project_dir)).replace("\\", "/"))
-            except Exception:
-                pass
+            except (OSError, ValueError) as exc:
+                logger.debug("skip lcov file %s: %s", cand, exc)
 
     if not files_cov:
         return {
@@ -190,7 +193,8 @@ def _parse_junit_reports(project_dir: Path) -> dict[str, Any]:
         try:
             tree = ET.parse(cand)  # nosec B314
             root = tree.getroot()
-        except Exception:
+        except (OSError, ET.ParseError) as exc:
+            logger.debug("skip junit xml %s: %s", cand, exc)
             continue
         testcases = root.findall(".//testcase")
         if not testcases and root.tag not in ("testsuite", "testsuites"):
@@ -289,7 +293,8 @@ def _parse_ruff_reports(project_dir: Path) -> dict[str, Any]:
     for cand in cands:
         try:
             raw = json.loads(cand.read_text(encoding="utf-8", errors="replace"))
-        except Exception:
+        except (OSError, ValueError) as exc:
+            logger.debug("skip unreadable %s: %s", cand, exc)
             continue
         if not isinstance(raw, list):
             continue
@@ -341,7 +346,8 @@ def _parse_mypy_reports(project_dir: Path) -> dict[str, Any]:
     for cand in cands:
         try:
             text = cand.read_text(encoding="utf-8", errors="replace")
-        except Exception:
+        except OSError as exc:
+            logger.debug("skip unreadable %s: %s", cand, exc)
             continue
         rel = str(cand.relative_to(project_dir)).replace("\\", "/")
         parsed_any = False
@@ -351,7 +357,8 @@ def _parse_mypy_reports(project_dir: Path) -> dict[str, Any]:
                 loaded = json.loads(text)
                 if isinstance(loaded, list):
                     items = [x for x in loaded if isinstance(x, dict)]
-            except Exception:
+            except ValueError as exc:
+                logger.debug("%s is not a JSON array, trying JSON lines: %s", rel, exc)
                 for ln in text.splitlines():
                     ln = ln.strip()
                     if ln.startswith("{"):
@@ -359,8 +366,8 @@ def _parse_mypy_reports(project_dir: Path) -> dict[str, Any]:
                             obj = json.loads(ln)
                             if isinstance(obj, dict):
                                 items.append(obj)
-                        except Exception:
-                            pass
+                        except ValueError as exc:
+                            logger.debug("skip invalid JSON line in %s: %s", rel, exc)
             for item in items:
                 sev = str(item.get("severity", "error")).lower()
                 if sev != "error":
@@ -432,7 +439,8 @@ def _parse_tsc_reports(project_dir: Path) -> dict[str, Any]:
     for cand in cands:
         try:
             text = cand.read_text(encoding="utf-8", errors="replace")
-        except Exception:
+        except OSError as exc:
+            logger.debug("skip unreadable %s: %s", cand, exc)
             continue
         rel = str(cand.relative_to(project_dir)).replace("\\", "/")
         sources.append(rel)
@@ -482,7 +490,8 @@ def _parse_eslint(project_dir: Path) -> dict[str, Any]:
     for cand in cands:
         try:
             raw = json.loads(cand.read_text(encoding="utf-8", errors="replace"))
-        except Exception:
+        except (OSError, ValueError) as exc:
+            logger.debug("skip unreadable %s: %s", cand, exc)
             continue
         if not isinstance(raw, list):
             continue
@@ -545,7 +554,8 @@ def _parse_knip(project_dir: Path) -> dict[str, Any]:
     for cand in cands:
         try:
             raw = json.loads(cand.read_text(encoding="utf-8", errors="replace"))
-        except Exception:
+        except (OSError, ValueError) as exc:
+            logger.debug("skip unreadable %s: %s", cand, exc)
             continue
         if not isinstance(raw, dict):
             continue
@@ -593,7 +603,8 @@ def _parse_vulture(project_dir: Path) -> dict[str, Any]:
     for cand in cands:
         try:
             raw = json.loads(cand.read_text(encoding="utf-8", errors="replace"))
-        except Exception:
+        except (OSError, ValueError) as exc:
+            logger.debug("skip unreadable %s: %s", cand, exc)
             continue
         if not isinstance(raw, list):
             continue
@@ -629,7 +640,8 @@ def _parse_deptry(project_dir: Path) -> dict[str, Any]:
     for cand in cands:
         try:
             raw = json.loads(cand.read_text(encoding="utf-8", errors="replace"))
-        except Exception:
+        except (OSError, ValueError) as exc:
+            logger.debug("skip unreadable %s: %s", cand, exc)
             continue
         if not isinstance(raw, list):
             continue

@@ -6,6 +6,9 @@ import json
 import time
 from pathlib import Path
 from typing import Any
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 
 def record_health_history(data_dir: Path, summary: dict[str, Any]) -> list[dict[str, Any]]:
@@ -17,7 +20,8 @@ def record_health_history(data_dir: Path, summary: dict[str, Any]) -> list[dict[
             loaded = json.loads(hist_path.read_text(encoding="utf-8"))
             if isinstance(loaded, list):
                 history = loaded
-        except Exception:
+        except (OSError, ValueError) as exc:
+            logger.debug("ignore unreadable %s: %s", hist_path, exc)
             history = []
 
     snap = {
@@ -33,8 +37,8 @@ def record_health_history(data_dir: Path, summary: dict[str, Any]) -> list[dict[
     try:
         hist_path.parent.mkdir(parents=True, exist_ok=True)
         hist_path.write_text(json.dumps(history, indent=2), encoding="utf-8")
-    except Exception:
-        pass
+    except OSError as exc:
+        logger.debug("cannot write %s: %s", hist_path, exc)
     return history
 
 

@@ -9,6 +9,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import Any
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 
 def _load_json_safe(path: Path) -> Any:
@@ -16,7 +19,8 @@ def _load_json_safe(path: Path) -> Any:
         return None
     try:
         return json.loads(path.read_text(encoding="utf-8"))
-    except Exception:
+    except (OSError, ValueError) as exc:
+        logger.debug("ignore unreadable %s: %s", path, exc)
         return None
 
 

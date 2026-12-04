@@ -6,6 +6,9 @@ import ast
 import os
 import re
 from pathlib import Path
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 SKIP_DIRS = {
     ".git",
@@ -86,7 +89,8 @@ def _safe_unparse(node: ast.AST | None) -> str:
         return "Any"
     try:
         return ast.unparse(node)
-    except Exception:
+    except (ValueError, RecursionError) as exc:
+        logger.debug("ast.unparse failed: %s", exc)
         return "Any"
 
 

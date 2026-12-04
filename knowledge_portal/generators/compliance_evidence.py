@@ -22,6 +22,9 @@ import json
 import time
 from pathlib import Path
 from typing import Any
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 
 def _load_json(path: Path) -> dict[str, Any]:
@@ -30,8 +33,8 @@ def _load_json(path: Path) -> dict[str, Any]:
             loaded = json.loads(path.read_text(encoding="utf-8"))
             if isinstance(loaded, dict):
                 return loaded
-        except Exception:
-            pass
+        except (OSError, ValueError) as exc:
+            logger.debug("ignore unreadable %s: %s", path, exc)
     return {}
 
 

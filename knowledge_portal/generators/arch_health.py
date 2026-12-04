@@ -18,6 +18,9 @@ from pathlib import Path
 from typing import Any
 
 from .arch_health_scc import _tarjan_scc
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 _ENTRY_HINTS = (
     "main",
@@ -559,16 +562,13 @@ def generate_arch_health(
     data_dir: Path, project_dir: Path | None = None, rules_file: Path | None = None
 ) -> dict[str, Any]:
     """Read graph.json from data_dir, run 8-pillar audit analyzers, and write arch-health.json."""
-    from knowledge_portal.generators.audit_analyzers import (
-        analyze_code_complexity_and_ai_readiness,
-        analyze_coverage_reports,
-        analyze_db_health,
-        analyze_extended_health_checks,
-        analyze_git_crime_scene,
-        analyze_health_v4,
-        build_actionable_fix_queue,
-        record_health_history,
-    )
+    from knowledge_portal.generators.audit.coverage import analyze_coverage_reports
+    from knowledge_portal.generators.audit.database import analyze_db_health
+    from knowledge_portal.generators.audit.git_risk import analyze_git_crime_scene
+    from knowledge_portal.generators.audit.health_v4 import analyze_health_v4
+    from knowledge_portal.generators.audit.metrics import analyze_code_complexity_and_ai_readiness
+    from knowledge_portal.generators.audit.reporting import build_actionable_fix_queue, record_health_history
+    from knowledge_portal.generators.audit.security import analyze_extended_health_checks
 
     data_dir = Path(data_dir)
     graph_file = data_dir / "graph.json"
@@ -576,7 +576,8 @@ def generate_arch_health(
     if graph_file.exists():
         try:
             graph_data = json.loads(graph_file.read_text(encoding="utf-8"))
-        except Exception:
+        except (OSError, ValueError) as exc:
+            logger.debug("ignore unreadable %s: %s", graph_file, exc)
             graph_data = {}
 
     report = compute_arch_health(graph_data)
@@ -605,7 +606,8 @@ def generate_arch_health(
         if dead_code_file.exists():
             try:
                 dead_code_data = json.loads(dead_code_file.read_text(encoding="utf-8"))
-            except Exception:
+            except (OSError, ValueError) as exc:
+                logger.debug("dead-code.json unreadable, regenerating: %s", exc)
                 dead_code_data = generate_call_graph(pdir, data_dir).get("dead_code") or {}
         else:
             dead_code_data = generate_call_graph(pdir, data_dir).get("dead_code") or {}
@@ -863,8 +865,8 @@ def _load_current_graph(curr_path: Path) -> tuple[set[str], set[tuple[str, str]]
                     t = str(e.get("target", "")).replace("\\", "/")
                     if s and t and s != t and not _is_denied(s) and not _is_denied(t):
                         curr_edges.add((s, t))
-        except Exception:
-            pass
+        except (OSError, ValueError, TypeError, AttributeError) as exc:
+            logger.debug("ignore malformed current graph: %s", exc)
     return curr_mods, curr_edges
 
 
@@ -882,7 +884,8 @@ def _load_previous_snapshot(prev_path: Path) -> tuple[bool, set[str], set[tuple[
                     t = str(e.get("target", "")).replace("\\", "/")
                     if s and t and s != t:
                         prev_edges.add((s, t))
-        except Exception:
+        except (OSError, ValueError, TypeError, AttributeError) as exc:
+            logger.debug("ignore malformed previous graph: %s", exc)
             has_prev = False
     return has_prev, prev_mods, prev_edges
 
@@ -894,8 +897,8 @@ def _load_history(hist_path: Path) -> list[dict[str, Any]]:
             loaded = json.loads(hist_path.read_text(encoding="utf-8"))
             if isinstance(loaded, list):
                 history = loaded
-        except Exception:
-            pass
+        except (OSError, ValueError) as exc:
+            logger.debug("ignore unreadable health history %s: %s", hist_path, exc)
     return history
 
 

@@ -8,6 +8,9 @@ import json
 import re
 from pathlib import Path
 from typing import Any
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 
 DEFAULT_COLOR = "#38bdf8"
@@ -37,15 +40,17 @@ def parse_yaml_zero_dep(text: str) -> dict[str, Any]:
     Falls back gracefully if PyYAML is not present.
     """
     try:
-        import yaml  # type: ignore
-
-        res = yaml.safe_load(text)
-        if isinstance(res, dict):
-            return res
+        import yaml  # type: ignore[import-untyped,unused-ignore]  # optional dependency, may lack stubs
     except ImportError:
-        pass
-    except Exception:
-        pass
+        logger.debug("PyYAML not installed; using the built-in parser")
+    else:
+        try:
+            res = yaml.safe_load(text)
+        except (yaml.YAMLError, ValueError, RecursionError) as exc:
+            logger.debug("PyYAML could not parse the descriptor, using the built-in parser: %s", exc)
+        else:
+            if isinstance(res, dict):
+                return res
 
     result: dict[str, Any] = {"layers": [], "connections": []}
     lines = text.splitlines()
@@ -500,7 +505,8 @@ def generate_floorplan_from_yaml(yaml_path: Path, output_html_path: Path) -> Pat
         if yaml_path.suffix.lower() == ".json":
             try:
                 arch = json.loads(content)
-            except Exception:
+            except ValueError as exc:
+                logger.debug("invalid JSON architecture file, using default: %s", exc)
                 arch = get_default_architecture()
         else:
             arch = parse_yaml_zero_dep(content)

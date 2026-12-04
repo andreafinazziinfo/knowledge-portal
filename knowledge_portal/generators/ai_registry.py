@@ -20,6 +20,9 @@ import time
 from collections import Counter
 from pathlib import Path
 from typing import Any
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 _IGNORE_DIRS = frozenset(
     {
@@ -155,7 +158,8 @@ def generate_ai_registry(project_dir: Path, data_dir: Path, max_files: int = 250
             if ext == ".py":
                 try:
                     tree = ast.parse(src)
-                except Exception:
+                except (SyntaxError, ValueError, RecursionError) as exc:
+                    logger.debug("skip unparsable %s: %s", rel, exc)
                     continue
                 for node in ast.walk(tree):
                     if isinstance(node, ast.Assign):

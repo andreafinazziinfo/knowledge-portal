@@ -17,6 +17,9 @@ import time
 from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 _DENY = frozenset({"frozen", ".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build"})
 
@@ -107,7 +110,8 @@ def generate_ownership_map(project_dir: Path, data_dir: Path, days: int = 180) -
                         dom = _domain_of(rel)
                         domain_authors[dom][cur_author] += 1
                         domain_files[dom].add(rel)
-        except Exception:
+        except (OSError, subprocess.SubprocessError) as exc:
+            logger.debug("git log unavailable: %s", exc)
             git_available = False
 
     domains: list[dict[str, Any]] = []

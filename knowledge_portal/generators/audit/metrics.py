@@ -10,6 +10,9 @@ from pathlib import Path
 from typing import Any
 
 from knowledge_portal.generators.audit._common import _IGNORE_DIRS, _is_generated_asset, _is_ignored_path
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 
 _SELECT_STAR_RE = re.compile(r"\bSELECT\s+\*\s+FROM\b", re.IGNORECASE)
@@ -22,7 +25,8 @@ def _python_complexity(source: str) -> dict[str, Any]:
     """Compute McCabe cyclomatic, cognitive complexity, docstring % and type-hint % via stdlib ast."""
     try:
         tree = ast.parse(source)
-    except Exception:
+    except (SyntaxError, ValueError, RecursionError) as exc:
+        logger.debug("complexity: source not parsable: %s", exc)
         return {"mccabe": 1, "cognitive": 0, "funcs": 0, "doc_funcs": 0, "typed_funcs": 0, "max_fn": None}
 
     branch_types = (ast.If, ast.For, ast.AsyncFor, ast.While, ast.ExceptHandler, ast.With, ast.AsyncWith, ast.IfExp)
@@ -112,7 +116,8 @@ def analyze_code_complexity_and_ai_readiness(project_dir: Path, max_files: int =
             scanned += 1
             try:
                 src = fpath.read_text(encoding="utf-8", errors="replace")
-            except Exception:
+            except OSError as exc:
+                logger.debug("skip unreadable %s: %s", fpath, exc)
                 continue
 
             loc = max(1, src.count("\n") + 1)

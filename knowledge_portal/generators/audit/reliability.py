@@ -7,6 +7,9 @@ import math
 import re
 from collections import Counter
 from typing import Any
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 
 _SECRET_PLACEHOLDER_HINTS = (
@@ -137,7 +140,8 @@ def _scan_python_ast_v4(
     """Single-pass Python AST scanner for all ADR-075 + ADR-080 P0.1/P0.2 checks."""
     try:
         tree = ast.parse(src)
-    except Exception:
+    except (SyntaxError, ValueError, RecursionError) as exc:
+        logger.debug("skip unparsable %s: %s", rel, exc)
         return
 
     lines = src.splitlines()
