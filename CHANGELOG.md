@@ -16,11 +16,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Supply chain: GitHub Actions pinned to commit SHAs, least-privilege workflow permissions, blocking `pip-audit`, a vendored-asset manifest with hash verification (`scripts/vendor_manifest.py --check`), and Dependabot coverage for Docker.
 - The sanitization gate's keyword list was removed from the repository; it is now supplied through `SANITIZE_KEYWORDS` / `SANITIZE_KEYWORDS_FILE` and a committed file of SHA-256 hashes.
 - Added `SECURITY.md` with private vulnerability reporting and hardening notes.
+- Frontend 2.0: the dashboard and all 40 views have no inline scripts and no `on*=` handlers (code moved to `template/dashboard/*.js` and `template/views/js/*.js`, shared `portal-core.js`), so the default CSP no longer allows `'unsafe-inline'` scripts. Fixed XSS sinks in force-graph tooltips, CI trigger lists, community colours in style attributes, `jumpToView`, and the floorplan generator (YAML values are now escaped and colours validated).
 
 ### Fixed
 - `/api/stats` and `/api/telemetry` now return real data.
+- Dashboard: the Rebuild button now uses POST (it called a POST-only endpoint with GET and always failed), the API token is sent and asked for once on 401, backlinks and the Mermaid lightbox work again, and the broken in-browser editor (it saved to a non-existent endpoint) was removed.
+- `safe_git_ref` rejected refs only up to a trailing newline (`'main\n'` was accepted).
 
 ### Changed
+- UI: English throughout, landmarks, headings, labelled controls, keyboard-operable tabs and controls; axe-core reports 0 critical and 0 serious issues on the dashboard and every view.
 - `serve --host` now defaults to `127.0.0.1` (previously all interfaces). Pass `--host 0.0.0.0` explicitly, and set `PORTAL_API_TOKEN`, to expose the portal.
 - The package version is defined once in `knowledge_portal.__version__` and read by `pyproject.toml`.
 - Docker image tags are produced with `docker/metadata-action` (semver tags on releases, `latest` only from `main`, plus the commit SHA). The image sets `PORTAL_ALLOWED_HOSTS=localhost,127.0.0.1`; extend it when exposing the container.
