@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import pytest
 
 from knowledge_portal.generators.quality_telemetry import analyze_quality_telemetry
 
