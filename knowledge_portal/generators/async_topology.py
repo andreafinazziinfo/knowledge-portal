@@ -22,6 +22,7 @@ import ast
 import json
 import os
 import re
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -305,18 +306,30 @@ def _normalize_ws_or_sse_path(raw: str) -> str:
     return path.split("?", 1)[0]
 
 
-def generate_async_topology(project_dir: Path, data_dir: Path) -> dict[str, Any]:
-    """Scan Python & Frontend sources for async/event-driven topology and write JSON + JS."""
-    project_dir = Path(project_dir).resolve()
-    data_dir = Path(data_dir).resolve()
-    data_dir.mkdir(parents=True, exist_ok=True)
+@dataclass
+class _Extraction:
+    """Mutable accumulators for the AST extraction pass."""
 
-    py_files = _walk_source_files(project_dir, {".py"})
+    celery_tasks: list[dict[str, Any]] = field(default_factory=list)
+    task_by_fn: dict[str, dict[str, Any]] = field(default_factory=dict)
+    task_by_name: dict[str, dict[str, Any]] = field(default_factory=dict)
+    beat_schedules: list[dict[str, Any]] = field(default_factory=list)
+    raw_producers: list[dict[str, Any]] = field(default_factory=list)
+    redis_keys_map: dict[str, dict[str, Any]] = field(default_factory=dict)
+    pubsub_map: dict[str, dict[str, Any]] = field(default_factory=dict)
+    ws_streams: list[dict[str, Any]] = field(default_factory=list)
+    sse_streams: list[dict[str, Any]] = field(default_factory=list)
 
-    # Pass 1: collect global string constants (e.g. *_CHANNEL, *_KEY, *_LOCK, *_PREFIX)
+
+_CONST_NAME_HINTS = ("CHANNEL", "TOPIC", "LOCK", "KEY", "PREFIX", "QUEUE", "STREAM")
+
+
+def _collect_constants(
+    py_files: list[Path], project_dir: Path
+) -> tuple[dict[str, str], list[tuple[str, ast.Module, dict[str, str]]]]:
+    """Pass 1: parse files and collect string constants (e.g. *_CHANNEL, *_KEY, *_LOCK, *_PREFIX)."""
     global_consts: dict[str, str] = {}
     parsed_trees: list[tuple[str, ast.Module, dict[str, str]]] = []
-
     for fpath in py_files:
         rel = fpath.relative_to(project_dir).as_posix()
         try:
@@ -331,9 +344,7 @@ def generate_async_topology(project_dir: Path, data_dir: Path) -> dict[str, Any]
                 for tgt in stmt.targets:
                     if isinstance(tgt, ast.Name):
                         local_consts[tgt.id] = stmt.value.value
-                        if tgt.id.isupper() or any(
-                            k in tgt.id.upper() for k in ("CHANNEL", "TOPIC", "LOCK", "KEY", "PREFIX", "QUEUE", "STREAM")
-                        ):
+                        if tgt.id.isupper() or any(k in tgt.id.upper() for k in _CONST_NAME_HINTS):
                             global_consts[tgt.id] = stmt.value.value
             elif isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
                 if isinstance(stmt.value, ast.Constant) and isinstance(stmt.value.value, str):
@@ -341,321 +352,331 @@ def generate_async_topology(project_dir: Path, data_dir: Path) -> dict[str, Any]
                     if stmt.target.id.isupper():
                         global_consts[stmt.target.id] = stmt.value.value
         parsed_trees.append((rel, tree, local_consts))
+    return global_consts, parsed_trees
 
-    # Pass 2: extract Celery tasks, Beat schedules, producers, Redis keys/locks, Pub/Sub, WS/SSE
-    celery_tasks: list[dict[str, Any]] = []
-    task_by_fn: dict[str, dict[str, Any]] = {}
-    task_by_name: dict[str, dict[str, Any]] = {}
-    beat_schedules: list[dict[str, Any]] = []
-    raw_producers: list[dict[str, Any]] = []
 
-    redis_keys_map: dict[str, dict[str, Any]] = {}
-    pubsub_map: dict[str, dict[str, Any]] = {}
-    ws_streams: list[dict[str, Any]] = []
-    sse_streams: list[dict[str, Any]] = []
+def _register_celery_tasks(ex: _Extraction, tree: ast.Module, rel: str) -> list[tuple[int, int, str]]:
+    """Register Celery task decorators; returns function spans for caller attribution."""
+    func_spans: list[tuple[int, int, str]] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        end_line = getattr(node, "end_lineno", node.lineno) or node.lineno
+        func_spans.append((node.lineno, end_line, node.name))
 
+        for dec in node.decorator_list:
+            is_task, meta = _is_celery_task_decorator(dec)
+            if is_task:
+                t_name = str(meta.get("name") or node.name)
+                t_entry: dict[str, Any] = {
+                    "name": t_name,
+                    "function": node.name,
+                    "file": rel,
+                    "line": node.lineno,
+                    "queue": str(meta.get("queue") or "default"),
+                    "rate_limit": meta.get("rate_limit"),
+                    "soft_time_limit": meta.get("soft_time_limit"),
+                    "time_limit": meta.get("time_limit"),
+                    "max_retries": meta.get("max_retries"),
+                    "autoretry_for": meta.get("autoretry_for"),
+                    "bind": bool(meta.get("bind", False)),
+                    "producers": [],
+                }
+                ex.celery_tasks.append(t_entry)
+                ex.task_by_fn[node.name] = t_entry
+                ex.task_by_name[t_name] = t_entry
+                break
+    return func_spans
+
+
+def _enclosing_function(func_spans: list[tuple[int, int, str]], lineno: int) -> str:
+    best = "<module>"
+    best_span = 10**9
+    for start, end, fname in func_spans:
+        if start <= lineno <= end and (end - start) < best_span:
+            best = fname
+            best_span = end - start
+    return best
+
+
+def _record_producer(ex: _Extraction, node: ast.Call, attr: str, rel: str, caller_fn: str, consts: tuple[dict[str, str], dict[str, str]]) -> bool:
+    """A. Celery task producers (.delay, .apply_async, .send_task). Returns True if the call was handled."""
+    if attr in ("delay", "apply_async"):
+        target_fn = ast.unparse(node.func.value).split(".")[-1]  # type: ignore[attr-defined]
+        if target_fn not in ("workflow", "chain", "group", "chord", "sig", "signature"):
+            ex.raw_producers.append({"target": target_fn, "call": attr, "file": rel, "line": node.lineno, "function": caller_fn})
+        return True
+    if attr == "send_task" and node.args:
+        tname = _eval_str_expr(node.args[0], consts[0], consts[1])
+        if tname:
+            ex.raw_producers.append({"target": tname, "call": "send_task", "file": rel, "line": node.lineno, "function": caller_fn})
+        return True
+    return False
+
+
+def _record_pubsub(ex: _Extraction, node: ast.Call, attr: str, rel: str, caller_fn: str, consts: tuple[dict[str, str], dict[str, str]]) -> None:
+    """B. Redis Pub/Sub (.publish, .subscribe, .psubscribe)."""
+    ch = _eval_str_expr(node.args[0], consts[0], consts[1])
+    if not ch:
+        # Fallback to variable name if descriptive
+        arg0 = node.args[0]
+        if isinstance(arg0, ast.Name) and any(k in arg0.id.lower() for k in ("chan", "topic", "stream", "pattern")):
+            ch = f"<{arg0.id}>"
+    if not ch:
+        return
+    rec = ex.pubsub_map.setdefault(
+        ch,
+        {"channel": ch, "pattern": attr == "psubscribe" or "*" in ch, "publishers": [], "subscribers": []},
+    )
+    ref = {"file": rel, "line": node.lineno, "function": caller_fn}
+    if attr == "publish":
+        if ref not in rec["publishers"]:
+            rec["publishers"].append(ref)
+    else:
+        if attr == "psubscribe":
+            rec["pattern"] = True
+        if ref not in rec["subscribers"]:
+            rec["subscribers"].append(ref)
+
+
+def _redis_ttl_and_lock(node: ast.Call, attr: str, key_pat: str) -> tuple[Any, bool]:
+    ttl: Any = None
+    is_lock = attr in _REDIS_LOCK_METHODS or "lock" in key_pat.lower()
+    if attr in ("setex", "expire") and len(node.args) >= 2:
+        ttl = _eval_scalar(node.args[1])
+    for kw in node.keywords:
+        if kw.arg in ("ex", "px", "timeout"):
+            ttl = _eval_scalar(kw.value)
+        if kw.arg == "nx" and isinstance(kw.value, ast.Constant) and kw.value.value is True:
+            is_lock = True
+    return ttl, is_lock
+
+
+def _record_redis_key(ex: _Extraction, node: ast.Call, attr: str, rel: str, caller_fn: str, consts: tuple[dict[str, str], dict[str, str]]) -> None:
+    """C. Redis Keys & Distributed Locks."""
+    key_pat = _eval_str_expr(node.args[0], consts[0], consts[1])
+    if not key_pat or len(key_pat) < 2 or len(key_pat) > 120:
+        return
+    if " " in key_pat or key_pat.startswith("http"):
+        return
+
+    ttl, is_lock = _redis_ttl_and_lock(node, attr, key_pat)
+    rec = ex.redis_keys_map.setdefault(
+        key_pat,
+        {
+            "key_pattern": key_pat,
+            "kind": "lock" if is_lock else "key",
+            "ttl": ttl,
+            "operations": [],
+            "producers": [],
+            "consumers": [],
+        },
+    )
+    if is_lock:
+        rec["kind"] = "lock"
+    if ttl is not None and rec["ttl"] is None:
+        rec["ttl"] = ttl
+    if attr not in rec["operations"]:
+        rec["operations"].append(attr)
+
+    ref = {"file": rel, "line": node.lineno, "function": caller_fn, "op": attr}
+    bucket = rec["consumers"] if attr in _REDIS_READ_METHODS else rec["producers"]
+    if ref not in bucket:
+        bucket.append(ref)
+
+
+_REDIS_ALL_METHODS = _REDIS_WRITE_METHODS | _REDIS_READ_METHODS | _REDIS_LOCK_METHODS
+
+
+def _scan_calls(
+    ex: _Extraction,
+    tree: ast.Module,
+    rel: str,
+    func_spans: list[tuple[int, int, str]],
+    consts: tuple[dict[str, str], dict[str, str]],
+) -> None:
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+            continue
+        attr = node.func.attr
+        caller_fn = _enclosing_function(func_spans, node.lineno)
+        if _record_producer(ex, node, attr, rel, caller_fn, consts):
+            continue
+        if attr in ("publish", "subscribe", "psubscribe") and node.args:
+            _record_pubsub(ex, node, attr, rel, caller_fn, consts)
+        elif attr in _REDIS_ALL_METHODS and node.args and _is_redis_receiver(node.func.value):
+            _record_redis_key(ex, node, attr, rel, caller_fn, consts)
+
+
+def _extract_python_topology(parsed_trees: list[tuple[str, ast.Module, dict[str, str]]], global_consts: dict[str, str]) -> _Extraction:
+    """Pass 2: Celery tasks, Beat schedules, producers, Redis keys/locks, Pub/Sub, WS/SSE."""
+    ex = _Extraction()
     for rel, tree, local_consts in parsed_trees:
-        beat_schedules.extend(_extract_beat_schedules(tree, rel))
+        ex.beat_schedules.extend(_extract_beat_schedules(tree, rel))
         file_ws, file_sse = _extract_ws_and_sse_python(tree, rel)
-        ws_streams.extend(file_ws)
-        sse_streams.extend(file_sse)
+        ex.ws_streams.extend(file_ws)
+        ex.sse_streams.extend(file_sse)
+        func_spans = _register_celery_tasks(ex, tree, rel)
+        _scan_calls(ex, tree, rel, func_spans, (local_consts, global_consts))
+    return ex
 
-        # Build parent function context map for accurate attribution
-        func_spans: list[tuple[int, int, str]] = []
-        for node in ast.walk(tree):
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                end_line = getattr(node, "end_lineno", node.lineno) or node.lineno
-                func_spans.append((node.lineno, end_line, node.name))
 
-                # Check Celery task decorators
-                for dec in node.decorator_list:
-                    is_task, meta = _is_celery_task_decorator(dec)
-                    if is_task:
-                        t_name = str(meta.get("name") or node.name)
-                        t_entry: dict[str, Any] = {
-                            "name": t_name,
-                            "function": node.name,
-                            "file": rel,
-                            "line": node.lineno,
-                            "queue": str(meta.get("queue") or "default"),
-                            "rate_limit": meta.get("rate_limit"),
-                            "soft_time_limit": meta.get("soft_time_limit"),
-                            "time_limit": meta.get("time_limit"),
-                            "max_retries": meta.get("max_retries"),
-                            "autoretry_for": meta.get("autoretry_for"),
-                            "bind": bool(meta.get("bind", False)),
-                            "producers": [],
-                        }
-                        celery_tasks.append(t_entry)
-                        task_by_fn[node.name] = t_entry
-                        task_by_name[t_name] = t_entry
-                        break
-
-        def _enclosing_fn(lineno: int) -> str:
-            best = "<module>"
-            best_span = 10**9
-            for start, end, fname in func_spans:
-                if start <= lineno <= end and (end - start) < best_span:
-                    best = fname
-                    best_span = end - start
-            return best
-
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
-                continue
-            attr = node.func.attr
-            lineno = node.lineno
-            caller_fn = _enclosing_fn(lineno)
-
-            # A. Celery task producers (.delay, .apply_async, .send_task)
-            if attr in ("delay", "apply_async"):
-                target_expr = ast.unparse(node.func.value)
-                target_fn = target_expr.split(".")[-1]
-                if target_fn not in ("workflow", "chain", "group", "chord", "sig", "signature"):
-                    raw_producers.append(
-                        {
-                            "target": target_fn,
-                            "call": attr,
-                            "file": rel,
-                            "line": lineno,
-                            "function": caller_fn,
-                        }
-                    )
-            elif attr == "send_task" and node.args:
-                tname = _eval_str_expr(node.args[0], local_consts, global_consts)
-                if tname:
-                    raw_producers.append(
-                        {
-                            "target": tname,
-                            "call": "send_task",
-                            "file": rel,
-                            "line": lineno,
-                            "function": caller_fn,
-                        }
-                    )
-
-            # B. Redis Pub/Sub (.publish, .subscribe, .psubscribe)
-            elif attr in ("publish", "subscribe", "psubscribe") and node.args:
-                ch = _eval_str_expr(node.args[0], local_consts, global_consts)
-                if not ch:
-                    # Fallback to variable name if descriptive
-                    arg0 = node.args[0]
-                    if isinstance(arg0, ast.Name) and any(
-                        k in arg0.id.lower() for k in ("chan", "topic", "stream", "pattern")
-                    ):
-                        ch = f"<{arg0.id}>"
-                if ch:
-                    rec = pubsub_map.setdefault(
-                        ch,
-                        {
-                            "channel": ch,
-                            "pattern": attr == "psubscribe" or "*" in ch,
-                            "publishers": [],
-                            "subscribers": [],
-                        },
-                    )
-                    ref = {"file": rel, "line": lineno, "function": caller_fn}
-                    if attr == "publish":
-                        if ref not in rec["publishers"]:
-                            rec["publishers"].append(ref)
-                    else:
-                        if attr == "psubscribe":
-                            rec["pattern"] = True
-                        if ref not in rec["subscribers"]:
-                            rec["subscribers"].append(ref)
-
-            # C. Redis Keys & Distributed Locks
-            elif (
-                attr in (_REDIS_WRITE_METHODS | _REDIS_READ_METHODS | _REDIS_LOCK_METHODS)
-                and node.args
-                and _is_redis_receiver(node.func.value)
-            ):
-                key_pat = _eval_str_expr(node.args[0], local_consts, global_consts)
-                if not key_pat or len(key_pat) < 2 or len(key_pat) > 120:
-                    continue
-                if " " in key_pat or key_pat.startswith("http"):
-                    continue
-
-                # Determine TTL and lock semantics
-                ttl: Any = None
-                is_lock = attr in _REDIS_LOCK_METHODS or "lock" in key_pat.lower()
-                if attr == "setex" and len(node.args) >= 2:
-                    ttl = _eval_scalar(node.args[1])
-                elif attr == "expire" and len(node.args) >= 2:
-                    ttl = _eval_scalar(node.args[1])
-                for kw in node.keywords:
-                    if kw.arg in ("ex", "px", "timeout"):
-                        ttl = _eval_scalar(kw.value)
-                    if kw.arg == "nx" and isinstance(kw.value, ast.Constant) and kw.value.value is True:
-                        is_lock = True
-
-                rec = redis_keys_map.setdefault(
-                    key_pat,
-                    {
-                        "key_pattern": key_pat,
-                        "kind": "lock" if is_lock else "key",
-                        "ttl": ttl,
-                        "operations": [],
-                        "producers": [],
-                        "consumers": [],
-                    },
-                )
-                if is_lock:
-                    rec["kind"] = "lock"
-                if ttl is not None and rec["ttl"] is None:
-                    rec["ttl"] = ttl
-                if attr not in rec["operations"]:
-                    rec["operations"].append(attr)
-
-                ref = {"file": rel, "line": lineno, "function": caller_fn, "op": attr}
-                if attr in _REDIS_READ_METHODS:
-                    if ref not in rec["consumers"]:
-                        rec["consumers"].append(ref)
-                else:
-                    if ref not in rec["producers"]:
-                        rec["producers"].append(ref)
-
-    # Link producers to Celery tasks
-    for prod in raw_producers:
+def _link_producers(ex: _Extraction) -> None:
+    """Link producers to Celery tasks."""
+    for prod in ex.raw_producers:
         tgt = prod["target"]
-        task = task_by_name.get(tgt) or task_by_fn.get(tgt)
+        task = ex.task_by_name.get(tgt) or ex.task_by_fn.get(tgt)
         if task is not None:
             ref = {"file": prod["file"], "line": prod["line"], "function": prod["function"], "call": prod["call"]}
             if ref not in task["producers"]:
                 task["producers"].append(ref)
 
-    # Pass 3: Scan Frontend for WebSocket / EventSource consumers
-    fe_files = _walk_source_files(project_dir, FE_EXTENSIONS)
+
+def _scan_frontend_consumers(project_dir: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Pass 3: scan Frontend for WebSocket / EventSource consumers."""
     fe_ws_consumers: list[dict[str, Any]] = []
     fe_sse_consumers: list[dict[str, Any]] = []
-
-    for fpath in fe_files:
+    for fpath in _walk_source_files(project_dir, FE_EXTENSIONS):
         rel = fpath.relative_to(project_dir).as_posix()
         try:
             content = fpath.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
-        for m in _FE_WS_RE.finditer(content):
-            line = content.count("\n", 0, m.start()) + 1
-            norm_p = _normalize_ws_or_sse_path(m.group(1))
-            fe_ws_consumers.append({"file": rel, "line": line, "url": norm_p})
-        for m in _FE_SSE_RE.finditer(content):
-            line = content.count("\n", 0, m.start()) + 1
-            norm_p = _normalize_ws_or_sse_path(m.group(1))
-            fe_sse_consumers.append({"file": rel, "line": line, "url": norm_p})
+        for pattern, bucket in ((_FE_WS_RE, fe_ws_consumers), (_FE_SSE_RE, fe_sse_consumers)):
+            for m in pattern.finditer(content):
+                line = content.count("\n", 0, m.start()) + 1
+                bucket.append({"file": rel, "line": line, "url": _normalize_ws_or_sse_path(m.group(1))})
+    return fe_ws_consumers, fe_sse_consumers
 
-    for ws in ws_streams:
-        ws_norm = _normalize_ws_or_sse_path(ws["path"])
-        ws_seg = ws_norm.strip("/").split("/")[-1] if ws_norm else ""
-        for c in fe_ws_consumers:
-            if ws_norm and (ws_norm in c["url"] or (ws_seg and ws_seg != "{param}" and ws_seg in c["url"])):
-                ws["consumers"].append(c)
 
-    for sse in sse_streams:
-        sse_norm = _normalize_ws_or_sse_path(sse["path"])
-        sse_seg = sse_norm.strip("/").split("/")[-1] if sse_norm else ""
-        for c in fe_sse_consumers:
-            if sse_norm and (sse_norm in c["url"] or (sse_seg and sse_seg != "{param}" and sse_seg in c["url"])):
-                sse["consumers"].append(c)
+def _attach_stream_consumers(streams: list[dict[str, Any]], consumers: list[dict[str, Any]]) -> None:
+    for st in streams:
+        norm = _normalize_ws_or_sse_path(st["path"])
+        seg = norm.strip("/").split("/")[-1] if norm else ""
+        for c in consumers:
+            if norm and (norm in c["url"] or (seg and seg != "{param}" and seg in c["url"])):
+                st["consumers"].append(c)
 
-    # Build topology graph (nodes & edges) for interactive SVG rendering
-    nodes: list[dict[str, Any]] = []
-    edges: list[dict[str, Any]] = []
-    seen_nodes: set[str] = set()
 
-    def _add_node(nid: str, label: str, kind: str, meta: dict[str, Any] | None = None) -> None:
-        if nid not in seen_nodes:
-            seen_nodes.add(nid)
-            nodes.append({"id": nid, "label": label, "kind": kind, "meta": meta or {}})
+class _GraphBuilder:
+    """Topology graph (nodes & edges) for interactive SVG rendering."""
 
-    for task in celery_tasks:
+    def __init__(self) -> None:
+        self.nodes: list[dict[str, Any]] = []
+        self.edges: list[dict[str, Any]] = []
+        self._seen: set[str] = set()
+
+    def add_node(self, nid: str, label: str, kind: str, meta: dict[str, Any] | None = None) -> None:
+        if nid not in self._seen:
+            self._seen.add(nid)
+            self.nodes.append({"id": nid, "label": label, "kind": kind, "meta": meta or {}})
+
+    def link_file(self, prefix: str, kind: str, ref: dict[str, Any], other: str, etype: str, outgoing: bool = False) -> None:
+        """Add a file-level node (producer/subscriber/frontend consumer) and its edge to/from `other`."""
+        fid = f"{prefix}:{ref['file']}"
+        self.add_node(fid, Path(ref["file"]).name, kind, {"file": ref["file"]})
+        src, tgt = (other, fid) if outgoing else (fid, other)
+        self.edges.append({"source": src, "target": tgt, "type": etype})
+
+
+def _build_topology_graph(
+    ex: _Extraction,
+    redis_keys_list: list[dict[str, Any]],
+    pubsub_list: list[dict[str, Any]],
+) -> _GraphBuilder:
+    g = _GraphBuilder()
+    for task in ex.celery_tasks:
         tid = f"task:{task['name']}"
-        _add_node(tid, task["function"], "celery_task", {"queue": task["queue"], "file": task["file"]})
+        g.add_node(tid, task["function"], "celery_task", {"queue": task["queue"], "file": task["file"]})
         for p in task["producers"][:8]:
-            pid = f"prod:{p['file']}"
-            _add_node(pid, Path(p["file"]).name, "producer", {"file": p["file"]})
-            edges.append({"source": pid, "target": tid, "type": p["call"]})
+            g.link_file("prod", "producer", p, tid, p["call"])
 
-    for b in beat_schedules:
+    for b in ex.beat_schedules:
         bid = f"beat:{b['name']}"
-        _add_node(bid, b["name"], "beat_schedule", {"schedule": b["schedule"], "queue": b["queue"]})
+        g.add_node(bid, b["name"], "beat_schedule", {"schedule": b["schedule"], "queue": b["queue"]})
         # Link to matching celery task if known
-        matched = task_by_name.get(b["task"]) or task_by_fn.get(b["task"].split(".")[-1])
+        matched = ex.task_by_name.get(b["task"]) or ex.task_by_fn.get(b["task"].split(".")[-1])
         if matched:
-            edges.append({"source": bid, "target": f"task:{matched['name']}", "type": "schedules"})
+            g.edges.append({"source": bid, "target": f"task:{matched['name']}", "type": "schedules"})
 
-    redis_keys_list = sorted(redis_keys_map.values(), key=lambda x: (x["kind"] != "lock", x["key_pattern"]))
     for rk in redis_keys_list:
         rid = f"redis:{rk['key_pattern']}"
-        _add_node(rid, rk["key_pattern"], "redis_lock" if rk["kind"] == "lock" else "redis_key", {"ttl": rk["ttl"]})
+        g.add_node(rid, rk["key_pattern"], "redis_lock" if rk["kind"] == "lock" else "redis_key", {"ttl": rk["ttl"]})
         for p in rk["producers"][:4]:
-            pid = f"prod:{p['file']}"
-            _add_node(pid, Path(p["file"]).name, "producer", {"file": p["file"]})
-            edges.append({"source": pid, "target": rid, "type": p["op"]})
+            g.link_file("prod", "producer", p, rid, p["op"])
 
-    pubsub_list = sorted(pubsub_map.values(), key=lambda x: x["channel"])
     for ps in pubsub_list:
         cid = f"pubsub:{ps['channel']}"
-        _add_node(cid, ps["channel"], "pubsub", {"pattern": ps["pattern"]})
+        g.add_node(cid, ps["channel"], "pubsub", {"pattern": ps["pattern"]})
         for pub in ps["publishers"][:6]:
-            pid = f"prod:{pub['file']}"
-            _add_node(pid, Path(pub["file"]).name, "producer", {"file": pub["file"]})
-            edges.append({"source": pid, "target": cid, "type": "publish"})
+            g.link_file("prod", "producer", pub, cid, "publish")
         for sub in ps["subscribers"][:6]:
-            sid = f"sub:{sub['file']}"
-            _add_node(sid, Path(sub["file"]).name, "subscriber", {"file": sub["file"]})
-            edges.append({"source": cid, "target": sid, "type": "subscribe"})
+            g.link_file("sub", "subscriber", sub, cid, "subscribe", outgoing=True)
 
-    for ws in ws_streams:
-        wid = f"ws:{ws['path']}"
-        _add_node(wid, ws["path"], "websocket", {"file": ws["file"], "handler": ws["handler"]})
-        for c in ws["consumers"][:6]:
-            fid = f"fe:{c['file']}"
-            _add_node(fid, Path(c["file"]).name, "frontend_consumer", {"file": c["file"]})
-            edges.append({"source": wid, "target": fid, "type": "ws_stream"})
+    for prefix, kind, etype, streams in (
+        ("ws", "websocket", "ws_stream", ex.ws_streams),
+        ("sse", "sse", "sse_stream", ex.sse_streams),
+    ):
+        for st in streams:
+            sid = f"{prefix}:{st['path']}"
+            g.add_node(sid, st["path"], kind, {"file": st["file"], "handler": st["handler"]})
+            for c in st["consumers"][:6]:
+                g.link_file("fe", "frontend_consumer", c, sid, etype, outgoing=True)
+    return g
 
-    for sse in sse_streams:
-        sid = f"sse:{sse['path']}"
-        _add_node(sid, sse["path"], "sse", {"file": sse["file"], "handler": sse["handler"]})
-        for c in sse["consumers"][:6]:
-            fid = f"fe:{c['file']}"
-            _add_node(fid, Path(c["file"]).name, "frontend_consumer", {"file": c["file"]})
-            edges.append({"source": sid, "target": fid, "type": "sse_stream"})
 
-    queues = sorted({t["queue"] for t in celery_tasks} | {b["queue"] for b in beat_schedules})
+def generate_async_topology(project_dir: Path, data_dir: Path) -> dict[str, Any]:
+    """Scan Python & Frontend sources for async/event-driven topology and write JSON + JS."""
+    project_dir = Path(project_dir).resolve()
+    data_dir = Path(data_dir).resolve()
+    data_dir.mkdir(parents=True, exist_ok=True)
+
+    global_consts, parsed_trees = _collect_constants(_walk_source_files(project_dir, {".py"}), project_dir)
+    ex = _extract_python_topology(parsed_trees, global_consts)
+    _link_producers(ex)
+
+    fe_ws_consumers, fe_sse_consumers = _scan_frontend_consumers(project_dir)
+    _attach_stream_consumers(ex.ws_streams, fe_ws_consumers)
+    _attach_stream_consumers(ex.sse_streams, fe_sse_consumers)
+
+    redis_keys_list = sorted(ex.redis_keys_map.values(), key=lambda x: (x["kind"] != "lock", x["key_pattern"]))
+    pubsub_list = sorted(ex.pubsub_map.values(), key=lambda x: x["channel"])
+    graph = _build_topology_graph(ex, redis_keys_list, pubsub_list)
+
+    queues = sorted({t["queue"] for t in ex.celery_tasks} | {b["queue"] for b in ex.beat_schedules})
     locks_count = sum(1 for rk in redis_keys_list if rk["kind"] == "lock")
 
     payload: dict[str, Any] = {
         "schema_version": "1.0",
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "summary": {
-            "celery_tasks_count": len(celery_tasks),
-            "beat_schedules_count": len(beat_schedules),
+            "celery_tasks_count": len(ex.celery_tasks),
+            "beat_schedules_count": len(ex.beat_schedules),
             "redis_keys_count": len(redis_keys_list),
             "redis_locks_count": locks_count,
             "pubsub_channels_count": len(pubsub_list),
-            "ws_streams_count": len(ws_streams),
-            "sse_streams_count": len(sse_streams),
+            "ws_streams_count": len(ex.ws_streams),
+            "sse_streams_count": len(ex.sse_streams),
             "frontend_ws_consumers_count": len(fe_ws_consumers),
             "frontend_sse_consumers_count": len(fe_sse_consumers),
-            "producers_count": len(raw_producers),
+            "producers_count": len(ex.raw_producers),
             "queues": queues,
-            "graph_nodes_count": len(nodes),
-            "graph_edges_count": len(edges),
+            "graph_nodes_count": len(graph.nodes),
+            "graph_edges_count": len(graph.edges),
         },
-        "celery_tasks": celery_tasks,
-        "beat_schedules": beat_schedules,
+        "celery_tasks": ex.celery_tasks,
+        "beat_schedules": ex.beat_schedules,
         "redis_keys": redis_keys_list,
         "pubsub_channels": pubsub_list,
-        "ws_streams": ws_streams,
-        "sse_streams": sse_streams,
+        "ws_streams": ex.ws_streams,
+        "sse_streams": ex.sse_streams,
         "frontend_consumers": {
             "websocket": fe_ws_consumers,
             "sse": fe_sse_consumers,
         },
         "graph": {
-            "nodes": nodes,
-            "edges": edges,
+            "nodes": graph.nodes,
+            "edges": graph.edges,
         },
     }
 

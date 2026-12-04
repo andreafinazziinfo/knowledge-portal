@@ -1,0 +1,167 @@
+{
+ "_meta": "<meta>",
+ "chains": [
+  {
+   "db_tables": [],
+   "entry_id": "app/services/order_service.py::OrderService.create_order",
+   "file": "app/services/order_service.py",
+   "label": "OrderService.create_order",
+   "line": 10,
+   "steps": [
+    {
+     "db_tables": [],
+     "depth": 0,
+     "file": "app/services/order_service.py",
+     "id": "app/services/order_service.py::OrderService.create_order",
+     "line": 10,
+     "qname": "OrderService.create_order",
+     "signature": "def create_order(self, order_id, user_id, amount) -> Order"
+    },
+    {
+     "db_tables": [],
+     "depth": 1,
+     "file": "app/services/user_service.py",
+     "id": "app/services/user_service.py::UserService.get_user",
+     "line": 13,
+     "qname": "UserService.get_user",
+     "signature": "def get_user(self, user_id) -> User"
+    }
+   ]
+  }
+ ],
+ "dead_code": {
+  "generated_at": "<volatile>",
+  "js_unused_exports": [],
+  "python_dead_symbols": [
+   {
+    "detail": "Python method `Order.mark_completed` has 0 callers and 0 cross-file references",
+    "file": "app/models/order.py",
+    "kind": "method",
+    "language": "python",
+    "line": 9,
+    "remediation": "Verify if invoked dynamically; otherwise remove dead code to reduce maintenance surface.",
+    "rule": "DEAD_PYTHON_SYMBOL",
+    "severity": "LOW",
+    "signature": "def mark_completed(self)",
+    "symbol": "Order.mark_completed"
+   },
+   {
+    "detail": "Python method `OrderService.create_order` has 0 callers and 0 cross-file references",
+    "file": "app/services/order_service.py",
+    "kind": "method",
+    "language": "python",
+    "line": 10,
+    "remediation": "Verify if invoked dynamically; otherwise remove dead code to reduce maintenance surface.",
+    "rule": "DEAD_PYTHON_SYMBOL",
+    "severity": "LOW",
+    "signature": "def create_order(self, order_id, user_id, amount) -> Order",
+    "symbol": "OrderService.create_order"
+   },
+   {
+    "detail": "Python method `UserService.register_user` has 0 callers and 0 cross-file references",
+    "file": "app/services/user_service.py",
+    "kind": "method",
+    "language": "python",
+    "line": 8,
+    "remediation": "Verify if invoked dynamically; otherwise remove dead code to reduce maintenance surface.",
+    "rule": "DEAD_PYTHON_SYMBOL",
+    "severity": "LOW",
+    "signature": "def register_user(self, user_id, email, name) -> User",
+    "symbol": "UserService.register_user"
+   }
+  ],
+  "summary": {
+   "js_count": 0,
+   "js_export_count": 0,
+   "python_count": 3,
+   "total": 3,
+   "vue_component_count": 0
+  },
+  "vue_unused_components": []
+ },
+ "generated_at": "<volatile>",
+ "summary": {
+  "dead_code_total": 3,
+  "dead_js_exports": 0,
+  "dead_python_symbols": 3,
+  "dead_vue_components": 0,
+  "files_scanned": "<volatile>",
+  "route_entries": 0,
+  "sequence_chains": 1,
+  "total_call_edges": 1,
+  "total_symbols": 5
+ },
+ "symbols": {
+  "app/models/order.py::Order.mark_completed": {
+   "callees": [],
+   "callers": [],
+   "db_tables": [],
+   "file": "app/models/order.py",
+   "id": "app/models/order.py::Order.mark_completed",
+   "line": 9,
+   "name": "mark_completed",
+   "qname": "Order.mark_completed",
+   "raises": [],
+   "route": null,
+   "signature": "def mark_completed(self)"
+  },
+  "app/models/user.py::User.to_dict": {
+   "callees": [],
+   "callers": [],
+   "db_tables": [],
+   "file": "app/models/user.py",
+   "id": "app/models/user.py::User.to_dict",
+   "line": 8,
+   "name": "to_dict",
+   "qname": "User.to_dict",
+   "raises": [],
+   "route": null,
+   "signature": "def to_dict(self)"
+  },
+  "app/services/order_service.py::OrderService.create_order": {
+   "callees": [
+    "app/services/user_service.py::UserService.get_user"
+   ],
+   "callers": [],
+   "db_tables": [],
+   "file": "app/services/order_service.py",
+   "id": "app/services/order_service.py::OrderService.create_order",
+   "line": 10,
+   "name": "create_order",
+   "qname": "OrderService.create_order",
+   "raises": [
+    "ValueError"
+   ],
+   "route": null,
+   "signature": "def create_order(self, order_id, user_id, amount) -> Order"
+  },
+  "app/services/user_service.py::UserService.get_user": {
+   "callees": [],
+   "callers": [
+    "app/services/order_service.py::OrderService.create_order"
+   ],
+   "db_tables": [],
+   "file": "app/services/user_service.py",
+   "id": "app/services/user_service.py::UserService.get_user",
+   "line": 13,
+   "name": "get_user",
+   "qname": "UserService.get_user",
+   "raises": [],
+   "route": null,
+   "signature": "def get_user(self, user_id) -> User"
+  },
+  "app/services/user_service.py::UserService.register_user": {
+   "callees": [],
+   "callers": [],
+   "db_tables": [],
+   "file": "app/services/user_service.py",
+   "id": "app/services/user_service.py::UserService.register_user",
+   "line": 8,
+   "name": "register_user",
+   "qname": "UserService.register_user",
+   "raises": [],
+   "route": null,
+   "signature": "def register_user(self, user_id, email, name) -> User"
+  }
+ }
+}

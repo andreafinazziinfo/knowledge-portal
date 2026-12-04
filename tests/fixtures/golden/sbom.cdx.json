@@ -1,0 +1,15 @@
+{
+ "bomFormat": "CycloneDX",
+ "components": [],
+ "metadata": {
+  "component": {
+   "licenses": [],
+   "name": "sample_project",
+   "type": "application"
+  },
+  "timestamp": "<volatile>"
+ },
+ "serialNumber": "urn:uuid:7e81ab2d-3233-528a-bee1-c48b24867543",
+ "specVersion": "1.5",
+ "version": 1
+}

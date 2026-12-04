@@ -23,7 +23,10 @@ test = [
     "ruff>=0.4.0",
     "mypy>=1.0.0",
     "bandit>=1.7.0",
-    "pip-audit>=2.7.0"
+    "pip-audit>=2.7.0",
+    "hypothesis>=6.100",
+    "pytest-xdist>=3.5",
+    "mutmut>=3.2; sys_platform != 'win32'"
 ]
 treesitter = [
     "tree-sitter>=0.21.0",
@@ -51,3 +54,42 @@ knowledge_portal = ["data/*.txt"]
 [tool.setuptools.exclude-package-data]
 # Generated per project into <project>/.portal/ -- never shipped.
 "knowledge_portal._ui" = ["data/*", "views/data/*", "llms.txt", "llms-full.txt"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]
+filterwarnings = [
+    "ignore::SyntaxWarning",
+    "ignore::hypothesis.errors.HypothesisWarning",
+]
+
+[tool.coverage.run]
+source = ["knowledge_portal"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+exclude_also = [
+    "if __name__ == .__main__.:",
+    "if TYPE_CHECKING:",
+]
+
+[tool.mutmut]
+# Security-critical modules. Run a focused subset, e.g.:
+#   mutmut run 'knowledge_portal.core.gitsafe.*'
+#   mutmut run 'knowledge_portal.server.x_safe_resolve*' 'knowledge_portal.server.x_is_text_file_allowed*'
+#   mutmut run 'knowledge_portal.codemode_sandbox.x__*' 'knowledge_portal.codemode_sandbox.x_execute*'
+source_paths = [
+    "knowledge_portal/core/gitsafe.py",
+    "knowledge_portal/server.py",
+    "knowledge_portal/codemode_sandbox.py",
+]
+also_copy = ["knowledge_portal/", "tests/", "sample_project/", "template/"]
+pytest_add_cli_args_test_selection = [
+    "tests/unit/property/",
+    "tests/unit/codemode/",
+    "tests/unit/server/test_server_security.py",
+    "tests/security/",
+]
+pytest_add_cli_args = ["-p", "no:cacheprovider", "-x", "-q"]
