@@ -147,7 +147,7 @@ def _prefix_from_model_config(item: ast.Assign, env_prefix: str) -> str:
                     ):
                         env_prefix = kw.value.value.strip().upper()
             elif isinstance(item.value, ast.Dict):
-                for dk, dv in zip(item.value.keys, item.value.values):
+                for dk, dv in zip(item.value.keys, item.value.values, strict=False):
                     if (
                         isinstance(dk, ast.Constant)
                         and dk.value == "env_prefix"

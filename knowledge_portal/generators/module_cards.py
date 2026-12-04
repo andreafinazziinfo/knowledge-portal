@@ -99,9 +99,7 @@ def _is_test_or_generated(rel: str) -> bool:
         return True
     if "/tests/" in f"/{low}" or low.startswith("tests/"):
         return True
-    if ("/data/" in f"/{low}" or low.startswith("template/data/")) and name.endswith(".js"):
-        return True
-    return False
+    return bool(("/data/" in f"/{low}" or low.startswith("template/data/")) and name.endswith(".js"))
 
 
 def _infer_role(rel: str, lang: str, text: str, routes: list[str]) -> str:
@@ -124,7 +122,7 @@ def _infer_role(rel: str, lang: str, text: str, routes: list[str]) -> str:
         return "worker"
     if "/generators/" in low:
         return "generator"
-    if "/repo" in low or "/db/" in low or "BaseModel" in text and "/models" in low:
+    if "/repo" in low or "/db/" in low or ("BaseModel" in text and "/models" in low):
         return "repository" if ("/repo" in low or "/db/" in low) else "model"
     if "/services/" in low:
         return "service"
@@ -147,11 +145,8 @@ def _extract_tables(text: str) -> list[str]:
             found.append(t)
     for m in _SQL_TABLE_RE.finditer(text):
         t = m.group(1).lower()
-        if (
-            t not in _SQL_NOISE
-            and t not in seen
-            and "_" in t
-            or (t not in _SQL_NOISE and t not in seen and len(t) >= 4)
+        if (t not in _SQL_NOISE and t not in seen and "_" in t) or (
+            t not in _SQL_NOISE and t not in seen and len(t) >= 4
         ):
             # Only capture when near SQL keyword context
             start = max(0, m.start() - 40)

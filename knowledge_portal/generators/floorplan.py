@@ -7,7 +7,7 @@ import html as _html
 import json
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 
 DEFAULT_COLOR = "#38bdf8"
@@ -25,13 +25,13 @@ def _safe_color(value: Any) -> str:
     return text if _COLOR_RE.match(text) else DEFAULT_COLOR
 
 
-def _dicts(items: Any) -> List[Dict[str, Any]]:
+def _dicts(items: Any) -> list[dict[str, Any]]:
     if not isinstance(items, list):
         return []
     return [x for x in items if isinstance(x, dict)]
 
 
-def parse_yaml_zero_dep(text: str) -> Dict[str, Any]:
+def parse_yaml_zero_dep(text: str) -> dict[str, Any]:
     """
     Zero-dependency YAML parser for architecture descriptor files.
     Falls back gracefully if PyYAML is not present.
@@ -47,11 +47,11 @@ def parse_yaml_zero_dep(text: str) -> Dict[str, Any]:
     except Exception:
         pass
 
-    result: Dict[str, Any] = {"layers": [], "connections": []}
+    result: dict[str, Any] = {"layers": [], "connections": []}
     lines = text.splitlines()
 
-    current_layer: Optional[Dict[str, Any]] = None
-    current_service: Optional[Dict[str, Any]] = None
+    current_layer: dict[str, Any] | None = None
+    current_service: dict[str, Any] | None = None
     in_connections = False
 
     for line in lines:
@@ -112,7 +112,7 @@ def parse_yaml_zero_dep(text: str) -> Dict[str, Any]:
     return result
 
 
-def get_default_architecture() -> Dict[str, Any]:
+def get_default_architecture() -> dict[str, Any]:
     """Fallback architecture when input is empty or invalid."""
     return {
         "title": "System Architecture Overview",
@@ -205,7 +205,7 @@ STATUS_COLORS = {
 }
 
 
-def compile_floorplan_svg(arch: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
+def compile_floorplan_svg(arch: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     """
     Renders vector SVG graphic string and coordinates registry from architecture dict.
     """
@@ -225,10 +225,10 @@ def compile_floorplan_svg(arch: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
 
     total_height = margin_top + len(layers) * (layer_height + layer_gap) + 80
 
-    layer_coords: Dict[str, Tuple[float, float, float, float]] = {}
-    service_coords: Dict[str, Tuple[float, float, float, float]] = {}
+    layer_coords: dict[str, tuple[float, float, float, float]] = {}
+    service_coords: dict[str, tuple[float, float, float, float]] = {}
 
-    svg_parts: List[str] = [
+    svg_parts: list[str] = [
         f'<svg viewBox="0 0 {svg_width} {total_height}" width="100%" height="100%" '
         'xmlns="http://www.w3.org/2000/svg" id="arch-svg">'
     ]
@@ -350,7 +350,7 @@ def compile_floorplan_svg(arch: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
     return "\n".join(svg_parts), arch
 
 
-def generate_floorplan_html(arch: Dict[str, Any]) -> str:
+def generate_floorplan_html(arch: dict[str, Any]) -> str:
     """Compiles architecture into a complete interactive HTML page (CSP-safe).
 
     No inline scripts or on*= attributes: behaviour lives in js/floorplan.js and

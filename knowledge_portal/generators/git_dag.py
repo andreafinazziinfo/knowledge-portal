@@ -24,6 +24,7 @@ from collections import defaultdict, deque
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+import contextlib
 
 STALE_DAYS_THRESHOLD = 14
 
@@ -150,10 +151,8 @@ def _inspect_worktrees(git_bin: str, project_dir: Path, max_inspect: int = 120) 
             status = "clean"
 
         is_primary = False
-        try:
+        with contextlib.suppress(OSError):
             is_primary = wt_path.resolve() == project_dir.resolve()
-        except OSError:
-            pass
 
         worktrees.append(
             {

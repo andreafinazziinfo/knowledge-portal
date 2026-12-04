@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .arch_health_scc import _tarjan_scc  # noqa: F401  (re-export)
+from .arch_health_scc import _tarjan_scc
 
 _ENTRY_HINTS = (
     "main",

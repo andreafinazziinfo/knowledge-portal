@@ -163,9 +163,9 @@ def _is_celery_task_decorator(dec: ast.AST) -> tuple[bool, dict[str, Any]]:
     """Return (is_task, kwargs) for @celery_app.task(...), @shared_task(...), etc."""
     func_node = dec.func if isinstance(dec, ast.Call) else dec
     is_task = False
-    if isinstance(func_node, ast.Name) and func_node.id in ("shared_task", "task"):
-        is_task = True
-    elif isinstance(func_node, ast.Attribute) and func_node.attr in ("task", "shared_task"):
+    if (isinstance(func_node, ast.Name) and func_node.id in ("shared_task", "task")) or (
+        isinstance(func_node, ast.Attribute) and func_node.attr in ("task", "shared_task")
+    ):
         is_task = True
     if not is_task:
         return False, {}
@@ -186,9 +186,7 @@ def _is_redis_receiver(node: ast.AST) -> bool:
         return False
     if src in ("r", "rc", "redis", "redis_client", "cache", "pubsub"):
         return True
-    if any(h in src for h in _REDIS_RECEIVER_HINTS):
-        return True
-    return False
+    return bool(any(h in src for h in _REDIS_RECEIVER_HINTS))
 
 
 def _format_beat_schedule(node: ast.AST) -> str:
@@ -206,7 +204,7 @@ def _extract_beat_schedules(tree: ast.AST, rel_path: str) -> list[dict[str, Any]
     schedules: list[dict[str, Any]] = []
 
     def _parse_dict(dnode: ast.Dict, line: int) -> None:
-        for k_node, v_node in zip(dnode.keys, dnode.values):
+        for k_node, v_node in zip(dnode.keys, dnode.values, strict=False):
             if not isinstance(k_node, ast.Constant) or not isinstance(k_node.value, str):
                 continue
             if not isinstance(v_node, ast.Dict):
@@ -219,7 +217,7 @@ def _extract_beat_schedules(tree: ast.AST, rel_path: str) -> list[dict[str, Any]
                 "file": rel_path,
                 "line": getattr(k_node, "lineno", line),
             }
-            for ek, ev in zip(v_node.keys, v_node.values):
+            for ek, ev in zip(v_node.keys, v_node.values, strict=False):
                 if not isinstance(ek, ast.Constant) or not isinstance(ek.value, str):
                     continue
                 if ek.value == "task":
@@ -228,7 +226,7 @@ def _extract_beat_schedules(tree: ast.AST, rel_path: str) -> list[dict[str, Any]
                 elif ek.value == "schedule":
                     entry["schedule"] = _format_beat_schedule(ev)
                 elif ek.value == "options" and isinstance(ev, ast.Dict):
-                    for ok, ov in zip(ev.keys, ev.values):
+                    for ok, ov in zip(ev.keys, ev.values, strict=False):
                         if isinstance(ok, ast.Constant) and ok.value == "queue":
                             q = _eval_scalar(ov)
                             if q:

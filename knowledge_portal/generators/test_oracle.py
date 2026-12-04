@@ -138,7 +138,7 @@ def _build_source_index(project_dir: Path) -> tuple[dict[str, str], dict[str, st
             is_test, _ = _is_test_file(rel)
             if is_test or fname == "conftest.py":
                 continue
-            if rel.startswith("template/data/") or "/data/" in rel and ext == ".js":
+            if rel.startswith("template/data/") or ("/data/" in rel and ext == ".js"):
                 continue
             all_sources.add(rel)
             no_ext = rel.rsplit(".", 1)[0]
@@ -283,7 +283,7 @@ def _analyze_python_test(
             segs = clean_r.split("/")
             for rpat, rfile in route_map.items():
                 psegs = rpat.split("/")
-                if len(segs) == len(psegs) and all(ps == "{p}" or ps == s for ps, s in zip(psegs, segs)):
+                if len(segs) == len(psegs) and all(ps == "{p}" or ps == s for ps, s in zip(psegs, segs, strict=False)):
                     matched_file = rfile
                     break
         if matched_file:

@@ -18,6 +18,7 @@ import json
 import time
 from pathlib import Path
 from typing import Any
+import contextlib
 
 _SEVERITY_NORM = {
     "CRITICAL": "CRITICAL",
@@ -244,10 +245,8 @@ def _enrich_sbom(data_dir: Path, vulns: list[dict[str, Any]]) -> int:
 
     if cdx_vulns:
         sbom["vulnerabilities"] = cdx_vulns[:200]
-        try:
+        with contextlib.suppress(OSError):
             sbom_path.write_text(json.dumps(sbom, indent=2), encoding="utf-8")
-        except OSError:
-            pass
     return correlated
 
 

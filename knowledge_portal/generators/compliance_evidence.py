@@ -47,7 +47,7 @@ def _nginx_security_headers(iac: dict[str, Any]) -> list[str]:
                 hdr
                 for nx in (iac.get("nginx_proxies") or [])
                 if isinstance(nx, dict)
-                for hdr in (nx.get("security_headers") or {}).keys()
+                for hdr in (nx.get("security_headers") or {})
             }
         )
     return headers

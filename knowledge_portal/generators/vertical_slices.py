@@ -153,9 +153,7 @@ def _should_skip_file(rel: str) -> bool:
     ):
         return True
     parts = set(Path(rel).parts)
-    if parts & SKIP_DIRS:
-        return True
-    return False
+    return bool(parts & SKIP_DIRS)
 
 
 def _walk_files(project_dir: Path, extensions: set[str]) -> list[Path]:

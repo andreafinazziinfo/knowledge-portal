@@ -735,7 +735,7 @@ def generate_iac_topology(project_dir: Path, data_dir: Path) -> dict[str, Any]:
     shell_scripts = scan_shell_scripts(project_dir)
     role_counts, top_infra_cmds = _shell_summary(shell_scripts)
     nginx_proxies = st.nginx_proxies
-    all_nginx_sec_headers = sorted({hdr for nx in nginx_proxies for hdr in (nx.get("security_headers") or {}).keys()})
+    all_nginx_sec_headers = sorted({hdr for nx in nginx_proxies for hdr in (nx.get("security_headers") or {})})
     nginx_locations_total = sum(len(nx.get("locations") or []) for nx in nginx_proxies)
     misconfigs = st.misconfigs
     by_sev = _sort_and_count_misconfigs(misconfigs)

@@ -114,9 +114,7 @@ def _is_dynamic_sql_arg(arg: ast.AST) -> bool:
         return True
     if isinstance(arg, ast.BinOp) and isinstance(arg.op, (ast.Add, ast.Mod)):
         return True
-    if isinstance(arg, ast.Call) and isinstance(arg.func, ast.Attribute) and arg.func.attr == "format":
-        return True
-    return False
+    return bool(isinstance(arg, ast.Call) and isinstance(arg.func, ast.Attribute) and arg.func.attr == "format")
 
 
 def _scan_python_ast_v4(
@@ -218,9 +216,7 @@ def _scan_python_ast_v4(
     def _is_mutable_default(d: ast.AST) -> bool:
         if isinstance(d, (ast.List, ast.Dict, ast.Set)):
             return True
-        if isinstance(d, ast.Call) and isinstance(d.func, ast.Name) and d.func.id in ("list", "dict", "set"):
-            return True
-        return False
+        return bool(isinstance(d, ast.Call) and isinstance(d.func, ast.Name) and d.func.id in ("list", "dict", "set"))
 
     def _extract_target_names(target: ast.AST) -> set[str]:
         names: set[str] = set()

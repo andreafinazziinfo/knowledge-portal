@@ -35,7 +35,7 @@ from pathlib import Path  # noqa: F401
 from typing import Any  # noqa: F401
 
 try:
-    import tomllib  # Python 3.11+  # noqa: F401
+    import tomllib  # Python 3.11+
 except ImportError:  # pragma: no cover
     tomllib = None  # type: ignore[assignment]
 

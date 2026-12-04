@@ -41,8 +41,8 @@ from knowledge_portal.generators.data_contracts_common import (  # noqa: F401
     _iter_source_files,
     _safe_unparse,
 )
-from knowledge_portal.generators.data_contracts_proto_parse import *  # noqa: F401,F403
-from knowledge_portal.generators.data_contracts_proto_parse import parse_proto_text  # noqa: F401
+from knowledge_portal.generators.data_contracts_proto_parse import *  # noqa: F403
+from knowledge_portal.generators.data_contracts_proto_parse import parse_proto_text
 from knowledge_portal.generators.data_contracts_python import (  # noqa: F401
     _HTTP_STATUS_NAME_MAP,
     _resolve_status_code,
@@ -137,9 +137,7 @@ def _canonical_ts_type(ts_type: str) -> str:
 def _types_compatible(py_type: str, ts_type: str) -> bool:
     cp = _canonical_py_type(py_type)
     ct = _canonical_ts_type(ts_type)
-    if cp == ct or cp == "any" or ct == "any" or cp == "custom" or ct == "custom":
-        return True
-    return False
+    return bool(cp == ct or cp == "any" or ct == "any" or cp == "custom" or ct == "custom")
 
 
 def _parse_ts_fields(body: str) -> list[dict[str, Any]]:
