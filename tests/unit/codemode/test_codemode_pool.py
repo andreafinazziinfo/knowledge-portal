@@ -145,3 +145,17 @@ def test_non_rebuildable_engine_falls_back_to_forked_process(monkeypatch):
             return {"count": 0}
 
     assert execute_codemode(Custom(), "result = 1")["isolation"] == "process"
+
+
+@pytest.mark.parametrize("bad", [5, None, b"result = 1", ["result = 1"], "", "   "])
+def test_non_string_or_empty_code_is_rejected_in_every_mode(monkeypatch, bad):
+    """Regression: the worker pool used to coerce non-string code instead of rejecting it."""
+    from knowledge_portal.codemode_sandbox import CodeModeSecurityError, execute_codemode
+
+    for mode in ("", "inline"):
+        if mode:
+            monkeypatch.setenv("PORTAL_CODEMODE_ISOLATION", mode)
+        else:
+            monkeypatch.delenv("PORTAL_CODEMODE_ISOLATION", raising=False)
+        with pytest.raises(CodeModeSecurityError):
+            execute_codemode(object(), bad)

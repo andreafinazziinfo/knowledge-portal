@@ -61,7 +61,9 @@ _PARAMS = [pytest.param(c, marks=READ_DOC_BUG) if c.startswith("portal.read_doc"
 @pytest.mark.parametrize("call", _PARAMS)
 def test_each_sdk_method_returns_json(engine, iso, call):
     out = execute_codemode(engine, f"result = {call}")
-    assert out["ok"] is True and out["isolation"] == iso and out["steps"] >= 1
+    # A real PortalMcpEngine runs on the worker pool when process isolation is available.
+    expected = {"pool", "process"} if iso == "process" else {iso}
+    assert out["ok"] is True and out["isolation"] in expected and out["steps"] >= 1
     assert "result" in out or out["truncated"] is True
 
 

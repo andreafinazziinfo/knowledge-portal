@@ -1169,6 +1169,9 @@ def execute_codemode(engine: Any, code: str, max_steps: int = MAX_STEPS) -> dict
     per-call child for engines a worker cannot rebuild (`"process"`), then inline with
     in-interpreter limits only (`"inline"`; also forced by PORTAL_CODEMODE_ISOLATION=inline).
     """
+    # Validate before choosing an isolation mode: every path must reject the same inputs.
+    if not isinstance(code, str) or not code.strip():
+        raise CodeModeSecurityError("Empty code snippet")
     if not _inline_forced():
         if _engine_is_rebuildable(engine):
             out = _run_in_pool(engine, code, max_steps)
