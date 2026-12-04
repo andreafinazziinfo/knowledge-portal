@@ -326,6 +326,63 @@ def _kebab_to_pascal(name: str) -> str:
     return "".join(p.capitalize() for p in name.split("-") if p)
 
 
+def _named_import_tokens(group: str) -> list[str]:
+    """Imported/re-exported symbol names of an ``{ a, b as c, type D }`` clause."""
+    tokens: list[str] = []
+    for part in group.split(","):
+        tok = part.strip().split(" as ")[0].strip()
+        tok = re.sub(r"^type\s+", "", tok)
+        if tok:
+            tokens.append(tok)
+    return tokens
+
+
+def _collect_js_imports(
+    src: str,
+    rel: str,
+    ext: str,
+    names_by_other: dict[str, set[str]],
+    paths_by_other: dict[str, set[str]],
+) -> None:
+    """Record imported symbol names / module stems / Vue template tags referenced by one file."""
+
+    def add_path(spec: str) -> None:
+        imp_stem = Path(spec).stem
+        if imp_stem:
+            paths_by_other[imp_stem.lower()].add(rel)
+
+    for regex in (_JS_NAMED_IMPORT_RE, _JS_REEXPORT_RE):
+        for m in regex.finditer(src):
+            for tok in _named_import_tokens(m.group(1)):
+                names_by_other[tok].add(rel)
+            add_path(m.group(2))
+    for m in _JS_DEFAULT_IMPORT_RE.finditer(src):
+        names_by_other[m.group(1)].add(rel)
+        add_path(m.group(2))
+    for m in _JS_NS_IMPORT_RE.finditer(src):
+        add_path(m.group(2))
+    for m in _JS_DYNAMIC_IMPORT_RE.finditer(src):
+        add_path(m.group(1))
+
+    if ext == ".vue":
+        for tm in _JS_VUE_TAG_RE.finditer(src):
+            tag = tm.group(1)
+            if "-" in tag:
+                paths_by_other[_kebab_to_pascal(tag).lower()].add(rel)
+            paths_by_other[tag.lower()].add(rel)
+
+
+def _is_js_entry_or_test(fname: str, low_rel: str) -> bool:
+    """Entrypoints, routers/views and tests are never reported as dead candidates."""
+    is_test = any(h in f"/{low_rel}" for h in ("/tests/", "/test/", "/__tests__/", ".spec.", ".test."))
+    return (
+        is_test
+        or fname.lower() in ("main.ts", "main.js", "index.ts", "index.js", "app.vue")
+        or ".config." in fname.lower()
+        or any(h in f"/{low_rel}" for h in ("/router/", "/views/", "/pages/", "/layouts/", "/public/"))
+    )
+
+
 def _scan_js_ts_vue_dead_code(
     project_dir: Path, max_files: int = 2000
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -357,63 +414,12 @@ def _scan_js_ts_vue_dead_code(
             except OSError:
                 continue
             scanned += 1
-            low_rel = rel.lower()
 
             # Collect imports from ALL files (including tests, views, router, main.ts)
-            for m in _JS_NAMED_IMPORT_RE.finditer(src):
-                for part in m.group(1).split(","):
-                    tok = part.strip().split(" as ")[0].strip()
-                    tok = re.sub(r"^type\s+", "", tok)
-                    if tok:
-                        imported_names_by_other[tok].add(rel)
-                imp_stem = Path(m.group(2)).stem
-                if imp_stem:
-                    imported_paths_by_other[imp_stem.lower()].add(rel)
-
-            for m in _JS_REEXPORT_RE.finditer(src):
-                for part in m.group(1).split(","):
-                    tok = part.strip().split(" as ")[0].strip()
-                    tok = re.sub(r"^type\s+", "", tok)
-                    if tok:
-                        imported_names_by_other[tok].add(rel)
-                imp_stem = Path(m.group(2)).stem
-                if imp_stem:
-                    imported_paths_by_other[imp_stem.lower()].add(rel)
-
-            for m in _JS_DEFAULT_IMPORT_RE.finditer(src):
-                imported_names_by_other[m.group(1)].add(rel)
-                imp_stem = Path(m.group(2)).stem
-                if imp_stem:
-                    imported_paths_by_other[imp_stem.lower()].add(rel)
-
-            for m in _JS_NS_IMPORT_RE.finditer(src):
-                imp_stem = Path(m.group(2)).stem
-                if imp_stem:
-                    imported_paths_by_other[imp_stem.lower()].add(rel)
-
-            for m in _JS_DYNAMIC_IMPORT_RE.finditer(src):
-                imp_stem = Path(m.group(1)).stem
-                if imp_stem:
-                    imported_paths_by_other[imp_stem.lower()].add(rel)
-
-            if ext == ".vue":
-                for tm in _JS_VUE_TAG_RE.finditer(src):
-                    tag = tm.group(1)
-                    if "-" in tag:
-                        imported_paths_by_other[_kebab_to_pascal(tag).lower()].add(rel)
-                        imported_paths_by_other[tag.lower()].add(rel)
-                    else:
-                        imported_paths_by_other[tag.lower()].add(rel)
+            _collect_js_imports(src, rel, ext, imported_names_by_other, imported_paths_by_other)
 
             # Skip entrypoints & tests when registering candidate dead exports/components
-            is_test = any(h in f"/{low_rel}" for h in ("/tests/", "/test/", "/__tests__/", ".spec.", ".test."))
-            is_entry = (
-                is_test
-                or fname.lower() in ("main.ts", "main.js", "index.ts", "index.js", "app.vue")
-                or ".config." in fname.lower()
-                or any(h in f"/{low_rel}" for h in ("/router/", "/views/", "/pages/", "/layouts/", "/public/"))
-            )
-            if is_entry:
+            if _is_js_entry_or_test(fname, rel.lower()):
                 continue
 
             if ext == ".vue":
@@ -430,11 +436,10 @@ def _scan_js_ts_vue_dead_code(
                 )
             elif ext in (".ts", ".tsx", ".js", ".jsx"):
                 for m in _JS_EXPORT_DECL_RE.finditer(src):
-                    sym = m.group(1)
                     lineno = src.count("\n", 0, m.start()) + 1
                     exported_symbols.append(
                         {
-                            "symbol": sym,
+                            "symbol": m.group(1),
                             "kind": "js_export",
                             "language": "typescript" if ext in (".ts", ".tsx") else "javascript",
                             "file": rel,

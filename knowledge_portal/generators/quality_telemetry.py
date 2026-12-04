@@ -18,6 +18,7 @@ import re
 import time
 import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 from knowledge_portal.core.log import get_logger
@@ -335,13 +336,80 @@ def _parse_ruff_reports(project_dir: Path) -> dict[str, Any]:
     }
 
 
+@dataclass
+class _MypyAcc:
+    """Accumulates mypy errors across report files."""
+
+    total: int = 0
+    by_domain: Counter[str] = field(default_factory=Counter)
+    by_code: Counter[str] = field(default_factory=Counter)
+    findings: list[dict[str, Any]] = field(default_factory=list)
+
+    def add(self, path: str, line: int, code: str, message: str) -> None:
+        """Count one error and keep the first 50 as findings."""
+        self.total += 1
+        self.by_domain[_domain_bucket(path)] += 1
+        self.by_code[code] += 1
+        if len(self.findings) < 50:
+            self.findings.append({"path": path, "line": line, "code": code, "message": message[:180]})
+
+
+def _mypy_json_items(text: str, rel: str) -> list[dict[str, Any]]:
+    """Objects of a mypy JSON report (array) or JSON-lines output."""
+    try:
+        loaded = json.loads(text)
+    except ValueError as exc:
+        logger.debug("%s is not a JSON array, trying JSON lines: %s", rel, exc)
+    else:
+        return [x for x in loaded if isinstance(x, dict)] if isinstance(loaded, list) else []
+    items: list[dict[str, Any]] = []
+    for ln in text.splitlines():
+        ln = ln.strip()
+        if ln.startswith("{"):
+            try:
+                obj = json.loads(ln)
+            except ValueError as line_exc:
+                logger.debug("skip invalid JSON line in %s: %s", rel, line_exc)
+                continue
+            if isinstance(obj, dict):
+                items.append(obj)
+    return items
+
+
+def _parse_mypy_json(text: str, rel: str, acc: _MypyAcc) -> bool:
+    """Feed a JSON mypy report into ``acc``; True when the file is a recognizable report."""
+    items = _mypy_json_items(text, rel)
+    for item in items:
+        if str(item.get("severity", "error")).lower() != "error":
+            continue
+        acc.add(
+            str(item.get("file", "")).replace("\\", "/"),
+            int(item.get("line", 1) or 1),
+            str(item.get("code") or "mypy"),
+            str(item.get("message", "")),
+        )
+    return bool(items) or text.strip() in ("[]", "")
+
+
+def _parse_mypy_text(text: str, acc: _MypyAcc) -> bool:
+    """Feed plain-text mypy output into ``acc``; True when it contains errors or the success line."""
+    parsed_any = False
+    for ln in text.splitlines():
+        m = _MYPY_LINE_RE.match(ln.strip())
+        if not m:
+            continue
+        fp, line_s, _col, sev, msg, code = m.groups()
+        if sev != "error":
+            continue
+        parsed_any = True
+        acc.add(fp.replace("\\", "/"), int(line_s), code or "mypy", msg.strip())
+    return parsed_any or "Success: no issues found" in text
+
+
 def _parse_mypy_reports(project_dir: Path) -> dict[str, Any]:
     cands = _find_candidate_files(project_dir, ("mypy-report.json", "mypy.json", "mypy-report.txt", "mypy.txt"))
     sources: list[str] = []
-    by_domain: Counter[str] = Counter()
-    by_code: Counter[str] = Counter()
-    findings: list[dict[str, Any]] = []
-    total = 0
+    acc = _MypyAcc()
 
     for cand in cands:
         try:
@@ -350,69 +418,7 @@ def _parse_mypy_reports(project_dir: Path) -> dict[str, Any]:
             logger.debug("skip unreadable %s: %s", cand, exc)
             continue
         rel = str(cand.relative_to(project_dir)).replace("\\", "/")
-        parsed_any = False
-        if cand.suffix == ".json":
-            items: list[dict[str, Any]] = []
-            try:
-                loaded = json.loads(text)
-                if isinstance(loaded, list):
-                    items = [x for x in loaded if isinstance(x, dict)]
-            except ValueError as exc:
-                logger.debug("%s is not a JSON array, trying JSON lines: %s", rel, exc)
-                for ln in text.splitlines():
-                    ln = ln.strip()
-                    if ln.startswith("{"):
-                        try:
-                            obj = json.loads(ln)
-                            if isinstance(obj, dict):
-                                items.append(obj)
-                        except ValueError as exc:
-                            logger.debug("skip invalid JSON line in %s: %s", rel, exc)
-            for item in items:
-                sev = str(item.get("severity", "error")).lower()
-                if sev != "error":
-                    continue
-                parsed_any = True
-                total += 1
-                fp = str(item.get("file", "")).replace("\\", "/")
-                code = str(item.get("code") or "mypy")
-                by_domain[_domain_bucket(fp)] += 1
-                by_code[code] += 1
-                if len(findings) < 50:
-                    findings.append(
-                        {
-                            "path": fp,
-                            "line": int(item.get("line", 1) or 1),
-                            "code": code,
-                            "message": str(item.get("message", ""))[:180],
-                        }
-                    )
-            if items or text.strip() in ("[]", ""):
-                parsed_any = True
-        else:
-            for ln in text.splitlines():
-                m = _MYPY_LINE_RE.match(ln.strip())
-                if not m:
-                    continue
-                fp, line_s, _col, sev, msg, code = m.groups()
-                if sev != "error":
-                    continue
-                parsed_any = True
-                total += 1
-                fp_norm = fp.replace("\\", "/")
-                by_domain[_domain_bucket(fp_norm)] += 1
-                by_code[code or "mypy"] += 1
-                if len(findings) < 50:
-                    findings.append(
-                        {
-                            "path": fp_norm,
-                            "line": int(line_s),
-                            "code": code or "mypy",
-                            "message": msg.strip()[:180],
-                        }
-                    )
-            if "Success: no issues found" in text:
-                parsed_any = True
+        parsed_any = _parse_mypy_json(text, rel, acc) if cand.suffix == ".json" else _parse_mypy_text(text, acc)
         if parsed_any:
             sources.append(rel)
 
@@ -421,10 +427,10 @@ def _parse_mypy_reports(project_dir: Path) -> dict[str, Any]:
     return {
         "available": True,
         "sources": sources,
-        "total": total,
-        "by_domain": dict(by_domain.most_common(15)),
-        "by_code": dict(by_code.most_common(15)),
-        "findings": findings,
+        "total": acc.total,
+        "by_domain": dict(acc.by_domain.most_common(15)),
+        "by_code": dict(acc.by_code.most_common(15)),
+        "findings": acc.findings,
     }
 
 

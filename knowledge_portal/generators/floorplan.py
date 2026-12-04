@@ -52,67 +52,83 @@ def parse_yaml_zero_dep(text: str) -> dict[str, Any]:
             if isinstance(res, dict):
                 return res
 
-    result: dict[str, Any] = {"layers": [], "connections": []}
-    lines = text.splitlines()
+    return _parse_yaml_fallback(text)
 
+
+def _yaml_value(stripped: str) -> str:
+    """Value part of a ``key: value`` line with surrounding quotes removed."""
+    return stripped.split(":", 1)[1].strip().strip("\"'")
+
+
+def _parse_connection_line(stripped: str, connections: list[dict[str, Any]]) -> None:
+    """Handle one line inside the ``connections:`` block."""
+    if stripped.startswith("- from:"):
+        connections.append({"from": _yaml_value(stripped), "to": ""})
+    elif stripped.startswith("to:") and connections:
+        connections[-1]["to"] = _yaml_value(stripped)
+
+
+def _parse_service_attr(service: dict[str, Any], stripped: str, indent: int) -> None:
+    """Handle ``name:`` / ``desc:`` / ``status:`` of the current service."""
+    if indent < 8:
+        return
+    for key in ("name", "desc", "status"):
+        if stripped.startswith(f"{key}:"):
+            service[key] = _yaml_value(stripped)
+            return
+
+
+def _parse_layer_line(
+    result: dict[str, Any], layer: dict[str, Any] | None, service: dict[str, Any] | None, stripped: str, indent: int
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    """Handle one line inside ``layers:``; returns the updated (current_layer, current_service)."""
+    if indent == 2 and stripped.startswith("- id:"):
+        l_id = _yaml_value(stripped)
+        layer = {"id": l_id, "name": l_id, "color": "#38bdf8", "services": []}
+        result["layers"].append(layer)
+        return layer, None
+    if layer is None:
+        return layer, service
+    if indent == 4 and stripped.startswith("name:"):
+        layer["name"] = _yaml_value(stripped)
+    elif indent == 4 and stripped.startswith("color:"):
+        layer["color"] = _yaml_value(stripped)
+    elif indent == 6 and stripped.startswith("- id:"):
+        s_id = _yaml_value(stripped)
+        service = {"id": s_id, "name": s_id, "desc": "", "status": "active"}
+        layer["services"].append(service)
+    elif service is not None:
+        _parse_service_attr(service, stripped, indent)
+    return layer, service
+
+
+def _parse_yaml_fallback(text: str) -> dict[str, Any]:
+    """Line-based parser for the small YAML subset used by architecture descriptors."""
+    result: dict[str, Any] = {"layers": [], "connections": []}
     current_layer: dict[str, Any] | None = None
     current_service: dict[str, Any] | None = None
     in_connections = False
 
-    for line in lines:
+    for line in text.splitlines():
         stripped = line.strip()
         if not stripped or stripped.startswith("#"):
             continue
-
         indent = len(line) - len(line.lstrip(" "))
 
         if stripped.startswith("title:"):
-            result["title"] = stripped.split(":", 1)[1].strip().strip("\"'")
-            continue
-        if stripped.startswith("description:"):
-            result["description"] = stripped.split(":", 1)[1].strip().strip("\"'")
-            continue
-
-        if stripped == "connections:":
+            result["title"] = _yaml_value(stripped)
+        elif stripped.startswith("description:"):
+            result["description"] = _yaml_value(stripped)
+        elif stripped == "connections:":
             in_connections = True
             current_layer = None
             current_service = None
-            continue
-
-        if stripped == "layers:":
+        elif stripped == "layers:":
             in_connections = False
-            continue
-
-        if in_connections:
-            if stripped.startswith("- from:"):
-                from_id = stripped.split(":", 1)[1].strip().strip("\"'")
-                result["connections"].append({"from": from_id, "to": ""})
-            elif stripped.startswith("to:") and result["connections"]:
-                result["connections"][-1]["to"] = stripped.split(":", 1)[1].strip().strip("\"'")
-            continue
-
-        # Inside layers
-        if indent == 2 and stripped.startswith("- id:"):
-            l_id = stripped.split(":", 1)[1].strip().strip("\"'")
-            current_layer = {"id": l_id, "name": l_id, "color": "#38bdf8", "services": []}
-            result["layers"].append(current_layer)
-            current_service = None
-        elif current_layer is not None:
-            if indent == 4 and stripped.startswith("name:"):
-                current_layer["name"] = stripped.split(":", 1)[1].strip().strip("\"'")
-            elif indent == 4 and stripped.startswith("color:"):
-                current_layer["color"] = stripped.split(":", 1)[1].strip().strip("\"'")
-            elif indent == 6 and stripped.startswith("- id:"):
-                s_id = stripped.split(":", 1)[1].strip().strip("\"'")
-                current_service = {"id": s_id, "name": s_id, "desc": "", "status": "active"}
-                current_layer["services"].append(current_service)
-            elif current_service is not None:
-                if indent >= 8 and stripped.startswith("name:"):
-                    current_service["name"] = stripped.split(":", 1)[1].strip().strip("\"'")
-                elif indent >= 8 and stripped.startswith("desc:"):
-                    current_service["desc"] = stripped.split(":", 1)[1].strip().strip("\"'")
-                elif indent >= 8 and stripped.startswith("status:"):
-                    current_service["status"] = stripped.split(":", 1)[1].strip().strip("\"'")
+        elif in_connections:
+            _parse_connection_line(stripped, result["connections"])
+        else:
+            current_layer, current_service = _parse_layer_line(result, current_layer, current_service, stripped, indent)
 
     return result
 
