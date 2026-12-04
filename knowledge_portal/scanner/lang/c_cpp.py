@@ -10,7 +10,8 @@ from knowledge_portal.scanner.lang.base import ParserBase, sanitize_id
 class CppParser(ParserBase):
     """C / C++ parser."""
 
-    def parse_cpp_c(self, content: str, rel_path: str):
+    def parse_cpp_c(self, content: str, rel_path: str) -> None:
+        """Extract classes, structs, functions and ``#include`` edges from C/C++ source."""
         lines = content.splitlines()
         cls_pattern = re.compile(r"^\s*(?:class|struct)\s+([A-Za-z0-9_]+)\s*(?::\s*[^{]*)?\{?")
         fn_pattern = re.compile(

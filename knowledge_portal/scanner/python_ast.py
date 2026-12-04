@@ -4,12 +4,18 @@ Scans Python source trees, extracts classes, functions, calls, and imports,
 and generates standard graph visualization structures (graph.json and graph_viz.js).
 """
 
+from __future__ import annotations
+
 import ast
-import os
 import json
+import os
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
+
+from knowledge_portal.core.log import get_logger
 from knowledge_portal.core.paths import resolve_ui_dir
+
+logger = get_logger(__name__)
 
 COMMUNITY_COLORS = [
     "#38bdf8",
@@ -24,16 +30,21 @@ COMMUNITY_COLORS = [
     "#e879f9",
 ]
 
+_SKIPPED_PATH_PARTS = [".git", "venv", ".venv", "__pycache__", "node_modules", "dist", "build"]
+
 
 class CodeVisitor(ast.NodeVisitor):
-    def __init__(self, file_path: str, rel_path: str):
+    """Collect class and function nodes (and ``method_of`` edges) from one module."""
+
+    def __init__(self, file_path: str, rel_path: str) -> None:
         self.file_path = file_path
         self.rel_path = rel_path
-        self.nodes: List[Dict[str, Any]] = []
-        self.edges: List[Dict[str, Any]] = []
-        self.current_class = None
+        self.nodes: list[dict[str, Any]] = []
+        self.edges: list[dict[str, Any]] = []
+        self.current_class: str | None = None
 
-    def visit_ClassDef(self, node):
+    def visit_ClassDef(self, node: ast.ClassDef) -> None:
+        """Record a class and visit its body with the class as the current owner."""
         class_id = f"class_{self.rel_path}_{node.name}".replace("/", "_").replace(".", "_")
         self.nodes.append(
             {
@@ -50,7 +61,8 @@ class CodeVisitor(ast.NodeVisitor):
         self.generic_visit(node)
         self.current_class = prev_class
 
-    def visit_FunctionDef(self, node):
+    def visit_FunctionDef(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
+        """Record a function (linked to the enclosing class, if any)."""
         func_id = f"func_{self.rel_path}_{node.name}".replace("/", "_").replace(".", "_")
         self.nodes.append(
             {
@@ -66,37 +78,70 @@ class CodeVisitor(ast.NodeVisitor):
             self.edges.append({"source": self.current_class, "target": func_id, "type": "method_of"})
         self.generic_visit(node)
 
-    def visit_AsyncFunctionDef(self, node):
+    def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
+        """Treat ``async def`` like ``def``."""
         self.visit_FunctionDef(node)
 
 
-def scan_codebase(target_dir: Path, output_dir: Path) -> Dict[str, Any]:
-    all_nodes = []
-    all_edges = []
+def _collect(target_dir: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int, int]:
+    """Parse every ``.py`` file; return ``(nodes, edges, file_count, word_count)``."""
+    all_nodes: list[dict[str, Any]] = []
+    all_edges: list[dict[str, Any]] = []
     file_count = 0
     word_count = 0
-
-    target_dir = target_dir.resolve()
-    output_dir.mkdir(parents=True, exist_ok=True)
-
     for root, _, files in os.walk(target_dir):
-        if any(p in root for p in [".git", "venv", ".venv", "__pycache__", "node_modules", "dist", "build"]):
+        if any(p in root for p in _SKIPPED_PATH_PARTS):
             continue
         for file in files:
-            if file.endswith(".py"):
-                fpath = Path(root) / file
-                rel = str(fpath.relative_to(target_dir)).replace("\\", "/")
-                file_count += 1
-                try:
-                    content = fpath.read_text(encoding="utf-8", errors="replace")
-                    word_count += len(content.split())
-                    tree = ast.parse(content, filename=str(fpath))
-                    visitor = CodeVisitor(str(fpath), rel)
-                    visitor.visit(tree)
-                    all_nodes.extend(visitor.nodes)
-                    all_edges.extend(visitor.edges)
-                except Exception as e:
-                    print(f"[AST Scanner] Warning: could not parse {rel}: {e}")
+            if not file.endswith(".py"):
+                continue
+            fpath = Path(root) / file
+            rel = str(fpath.relative_to(target_dir)).replace("\\", "/")
+            file_count += 1
+            try:
+                content = fpath.read_text(encoding="utf-8", errors="replace")
+                word_count += len(content.split())
+                tree = ast.parse(content, filename=str(fpath))
+                visitor = CodeVisitor(str(fpath), rel)
+                visitor.visit(tree)
+                all_nodes.extend(visitor.nodes)
+                all_edges.extend(visitor.edges)
+            except (OSError, SyntaxError, ValueError, RecursionError, MemoryError) as e:
+                logger.warning("[AST Scanner] could not parse %s: %s", rel, e)
+    return all_nodes, all_edges, file_count, word_count
+
+
+def _write_js(path: Path, variable: str, data: Any) -> None:
+    """Write ``window.<variable> = <json>;`` for offline (file://) consumption."""
+    path.write_text(f"window.{variable} = " + json.dumps(data) + ";\n", encoding="utf-8")
+
+
+def _write_json(path: Path, data: Any) -> None:
+    """Write indented JSON."""
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
+
+
+def _available_views(output_dir: Path, has_nodes: bool) -> list[str]:
+    """Detect which dashboard views can be offered for this output directory."""
+    views_dir = output_dir.parent / "views" if output_dir.name == "data" else output_dir / "views"
+    pkg_views_dir = resolve_ui_dir() / "views"
+
+    def has_view(view_name: str) -> bool:
+        return (views_dir / f"{view_name}.html").exists() or (pkg_views_dir / f"{view_name}.html").exists()
+
+    available_views = ["home", "reader"]
+    if has_nodes:
+        available_views.extend(["graph", "canvas", "tree", "graph_3d"])
+    available_views.extend(v for v in ("db-lineage", "floorplan", "api-catalog") if has_view(v))
+    return available_views
+
+
+def scan_codebase(target_dir: Path, output_dir: Path) -> dict[str, Any]:
+    """Classic Python-only scan: write graph/db-schema/views artifacts into ``output_dir`` and return stats."""
+    target_dir = target_dir.resolve()
+    output_dir.mkdir(parents=True, exist_ok=True)
+    all_nodes, all_edges, file_count, word_count = _collect(target_dir)
 
     # Assign layout coordinates and communities
     viz_nodes = []
@@ -117,54 +162,23 @@ def scan_codebase(target_dir: Path, output_dir: Path) -> Dict[str, Any]:
         )
 
     graph_data = {"nodes": viz_nodes, "edges": all_edges, "labels": {}}
-
-    # Write data files
-    graph_json_path = output_dir / "graph.json"
-    graph_viz_js = output_dir / "graph_viz.js"
-    config_js = output_dir / "config.js"
-
-    with open(graph_json_path, "w", encoding="utf-8") as f:
-        json.dump(graph_data, f, indent=2)
-
-    with open(graph_viz_js, "w", encoding="utf-8") as f:
-        f.write("window.GRAPH_VIZ = " + json.dumps(graph_data) + ";\n")
-
-    with open(config_js, "w", encoding="utf-8") as f:
-        f.write("window.GRAPH_CONFIG = { title: 'Knowledge Portal', node_limit: 5000 };\n")
+    _write_json(output_dir / "graph.json", graph_data)
+    _write_js(output_dir / "graph_viz.js", "GRAPH_VIZ", graph_data)
+    (output_dir / "config.js").write_text(
+        "window.GRAPH_CONFIG = { title: 'Knowledge Portal', node_limit: 5000 };\n", encoding="utf-8"
+    )
 
     # Write default db-schema files
     db_schema_data = {"schema_version": "1.0.0", "summary": {"total_tables": 0, "relationships_count": 0}, "tables": []}
-    with open(output_dir / "db-schema.json", "w", encoding="utf-8") as f:
-        json.dump(db_schema_data, f, indent=2)
-    with open(output_dir / "db_schema.js", "w", encoding="utf-8") as f:
-        f.write("window.DB_SCHEMA = " + json.dumps(db_schema_data) + ";\n")
+    _write_json(output_dir / "db-schema.json", db_schema_data)
+    _write_js(output_dir / "db_schema.js", "DB_SCHEMA", db_schema_data)
 
-    # Detect active views
-    views_dir = output_dir.parent / "views" if output_dir.name == "data" else output_dir / "views"
-    pkg_views_dir = resolve_ui_dir() / "views"
+    views_manifest = {"version": "1.0.0", "available_views": _available_views(output_dir, bool(all_nodes))}
+    _write_json(output_dir / "views-manifest.json", views_manifest)
+    _write_js(output_dir / "views_manifest.js", "VIEWS_MANIFEST", views_manifest)
 
-    def has_view(view_name: str) -> bool:
-        return (views_dir / f"{view_name}.html").exists() or (pkg_views_dir / f"{view_name}.html").exists()
-
-    available_views = ["home", "reader"]
-    if len(all_nodes) > 0:
-        available_views.extend(["graph", "canvas", "tree", "graph_3d"])
-    if has_view("db-lineage"):
-        available_views.append("db-lineage")
-    if has_view("floorplan"):
-        available_views.append("floorplan")
-    if has_view("api-catalog"):
-        available_views.append("api-catalog")
-
-    views_manifest = {"version": "1.0.0", "available_views": available_views}
-    with open(output_dir / "views-manifest.json", "w", encoding="utf-8") as f:
-        json.dump(views_manifest, f, indent=2)
-    with open(output_dir / "views_manifest.js", "w", encoding="utf-8") as f:
-        f.write("window.VIEWS_MANIFEST = " + json.dumps(views_manifest) + ";\n")
-
-    report_md = output_dir / "GRAPH_REPORT.md"
     report_content = f"# Codebase Architecture Report\n\n- Scanned Root: `{target_dir.name}`\n- Total Files: {file_count}\n- Total AST Nodes: {len(all_nodes)}\n- Total Edges: {len(all_edges)}\n"
-    report_md.write_text(report_content, encoding="utf-8")
+    (output_dir / "GRAPH_REPORT.md").write_text(report_content, encoding="utf-8")
 
     return {
         "total_files": file_count,

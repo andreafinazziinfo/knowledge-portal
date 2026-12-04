@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import ast
-from pathlib import Path
 import re
+from pathlib import Path
 
+from knowledge_portal.core.log import get_logger
 from knowledge_portal.scanner.lang.base import ParserBase, sanitize_id
+
+logger = get_logger(__name__)
 
 
 class PythonParser(ParserBase):
@@ -14,6 +17,7 @@ class PythonParser(ParserBase):
 
     @staticmethod
     def _first_str_arg(dec: ast.Call) -> str | None:
+        """Return the first positional string argument of a decorator call, if any."""
         if dec.args and isinstance(dec.args[0], ast.Constant) and isinstance(dec.args[0].value, str):
             return dec.args[0].value
         return None
@@ -64,18 +68,20 @@ class PythonParser(ParserBase):
                     for t in tbl_matches:
                         if t not in ["where", "set", "select", "values"]:
                             tables_accessed.add(t)
-                    for tbl in self.db_tables.keys():
+                    for tbl in self.db_tables:
                         if re.search(rf"\b{re.escape(tbl)}\b", val_lower):
                             tables_accessed.add(tbl)
         return called_funcs, tables_accessed
 
     @staticmethod
     def _is_cli_entrypoint(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+        """Return True for conventional CLI entrypoint names or ``command`` decorators."""
         return node.name in ["main", "cli", "run", "serve", "scan", "export"] or any(
             "command" in getattr(d, "id", getattr(d, "attr", "")).lower() for d in getattr(node, "decorator_list", [])
         )
 
     def _python_function(self, node: ast.FunctionDef | ast.AsyncFunctionDef, rel_path: str) -> None:
+        """Record a function node and, for routes / CLI entrypoints, its process flow."""
         f_id = f"py_fn_{sanitize_id(rel_path)}_{node.name}"
         doc = ast.get_docstring(node) or ""
         lineno = getattr(node, "lineno", 1)
@@ -131,6 +137,7 @@ class PythonParser(ParserBase):
 
     @staticmethod
     def _import_from_target(node: ast.ImportFrom, rel_dir: str) -> str:
+        """Resolve a ``from x import y`` statement to a slash-separated module path."""
         base_mod = (node.module or "").replace(".", "/")
         if node.level and node.level > 0:
             parts = [p for p in rel_dir.split("/") if p]
@@ -139,10 +146,12 @@ class PythonParser(ParserBase):
             return f"{prefix}/{base_mod}".strip("/") if base_mod else prefix
         return base_mod
 
-    def parse_python(self, content: str, rel_path: str):
+    def parse_python(self, content: str, rel_path: str) -> None:
+        """Extract classes, functions, import edges and process flows from Python source."""
         try:
             tree = ast.parse(content)
-        except Exception:
+        except (SyntaxError, ValueError, RecursionError, MemoryError):
+            logger.debug("skipping unparsable Python file %s", rel_path, exc_info=True)
             return
 
         rel_dir = str(Path(rel_path).parent).replace("\\", "/")

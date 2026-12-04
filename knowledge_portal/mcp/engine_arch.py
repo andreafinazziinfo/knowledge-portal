@@ -93,6 +93,7 @@ class ArchQueries(GraphQueries):
         }
 
     def api_catalog(self, query: str = "") -> dict[str, Any]:
+        """List discovered HTTP/WS endpoints (filtered by ``query``), capped at 50."""
         from knowledge_portal.generators.api_catalog import generate_api_catalog
 
         ep_file = self.data_dir / "api-catalog.json"
@@ -116,6 +117,7 @@ class ArchQueries(GraphQueries):
         }
 
     def arch_diff(self) -> dict[str, Any]:
+        """Return the architecture snapshot delta (cached arch-diff.json or freshly generated)."""
         from knowledge_portal.generators.arch_health import generate_arch_diff
 
         diff_file = self.data_dir / "arch-diff.json"
@@ -124,6 +126,7 @@ class ArchQueries(GraphQueries):
         return generate_arch_diff(self.data_dir)
 
     def call_graph(self, symbol: str = "", max_depth: int = 3) -> dict[str, Any]:
+        """Return call-graph chains, or the symbols matching ``symbol``."""
         from knowledge_portal.generators.call_graph import generate_call_graph
 
         cg_file = self.data_dir / "call-graph.json"
@@ -144,6 +147,7 @@ class ArchQueries(GraphQueries):
         return {"query": symbol, "count": len(matches), "matches": matches}
 
     def ownership(self) -> dict[str, Any]:
+        """Return the CODEOWNERS / contributor ownership map."""
         from knowledge_portal.generators.ownership import generate_ownership_map
 
         ow_file = self.data_dir / "ownership.json"
@@ -152,6 +156,7 @@ class ArchQueries(GraphQueries):
         return generate_ownership_map(self.project_dir, self.data_dir)
 
     def invariants(self) -> dict[str, Any]:
+        """Return the built-in architectural invariants plus any custom portal-rules.yaml."""
         rules_file = self.project_dir / "portal-rules.yaml"
         custom_raw = rules_file.read_text(encoding="utf-8", errors="ignore")[:4000] if rules_file.is_file() else None
         return {
@@ -183,6 +188,7 @@ class ArchQueries(GraphQueries):
         }
 
     def validate_change(self, paths: list[str]) -> dict[str, Any]:
+        """Check a set of changed paths against the invariants and report impact and violations."""
         violations: list[dict[str, str]] = []
         warnings: list[dict[str, Any]] = []
         for raw_p in paths:
@@ -209,6 +215,7 @@ class ArchQueries(GraphQueries):
         return {"allowed": len(violations) == 0, "violations": violations, "warnings": warnings}
 
     def mission_pack(self, task: str, max_tokens: int = 6000) -> dict[str, Any]:
+        """Build a token-budgeted briefing for a task from search, impact, flows and health."""
         q = (task or "").strip()
         budget_tokens = max(600, min(int(max_tokens or 6000), 16000))
         budget_chars = budget_tokens * 4
@@ -263,6 +270,7 @@ class ArchQueries(GraphQueries):
         }
 
     def pr_context(self, base: str = "main") -> dict[str, Any]:
+        """Summarise the files changed against ``base`` with their blast radius."""
         from knowledge_portal.generators.doc_drift import detect_doc_drift, render_pr_comment_markdown
 
         try:

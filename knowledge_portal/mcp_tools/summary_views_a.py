@@ -8,6 +8,7 @@ from typing import Any
 
 
 def _health_audit(data: dict[str, Any]) -> dict[str, Any]:
+    """Build the summary view for the health audit payload."""
     hv4 = data.get("health_v4") or {}
     fix_q = data.get("fix_queue") or []
     return {
@@ -31,6 +32,7 @@ def _health_audit(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _git_dag(data: dict[str, Any]) -> dict[str, Any]:
+    """Build the summary view for the git dag payload."""
     wts = data.get("worktrees") or []
     anoms = [w for w in wts if isinstance(w, dict) and w.get("status") not in ("clean", "main")]
     return {
@@ -46,6 +48,7 @@ def _git_dag(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _dead_code(data: dict[str, Any]) -> dict[str, Any]:
+    """Build the summary view for the dead code payload."""
     return {
         "_detail": "summary",
         "summary": data.get("summary") or {},
@@ -69,6 +72,7 @@ def _dead_code(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _adr_graph(data: dict[str, Any]) -> dict[str, Any]:
+    """Build the summary view for the adr graph payload."""
     nodes = data.get("nodes") or []
     by_status: Counter[str] = Counter()
     by_domain: Counter[str] = Counter()
@@ -97,6 +101,7 @@ def _adr_graph(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _config_matrix(data: dict[str, Any]) -> dict[str, Any]:
+    """Build the summary view for the config matrix payload."""
     vars_list = data.get("variables") or []
     drifts = [v for v in vars_list if isinstance(v, dict) and v.get("status") != "OK"]
     return {
@@ -116,6 +121,7 @@ def _config_matrix(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _api_catalog(data: dict[str, Any]) -> dict[str, Any]:
+    """Build the summary view for the api catalog payload."""
     eps = data.get("endpoints") or []
     return {
         "_detail": "summary",
@@ -136,6 +142,7 @@ def _api_catalog(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _db_schema(data: dict[str, Any]) -> dict[str, Any]:
+    """Build the summary view for the db schema payload."""
     tables = data.get("tables") or []
     return {
         "_detail": "summary",
@@ -156,6 +163,7 @@ def _db_schema(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _stack(data: dict[str, Any]) -> dict[str, Any]:
+    """Build the summary view for the stack payload."""
     items = data.get("items") or []
     return {
         "_detail": "summary",
@@ -172,6 +180,7 @@ def _stack(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _iac_topology(data: dict[str, Any]) -> dict[str, Any]:
+    """Build the summary view for the iac topology payload."""
     misconfigs = data.get("misconfigurations") or data.get("findings") or []
     return {
         "_detail": "summary",
@@ -191,6 +200,7 @@ def _iac_topology(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _ai_registry(data: dict[str, Any]) -> dict[str, Any]:
+    """Build the summary view for the ai registry payload."""
     findings = data.get("guardrail_findings") or data.get("findings") or []
     return {
         "_detail": "summary",
@@ -206,6 +216,7 @@ def _ai_registry(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _call_chain(data: dict[str, Any]) -> dict[str, Any]:
+    """Build the summary view for the call chain payload."""
     if "matches" in data:
         return {
             "_detail": "summary",
@@ -242,6 +253,7 @@ def _call_chain(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _deep_audit(data: dict[str, Any]) -> dict[str, Any]:
+    """Build the summary view for the deep audit payload."""
     dc = data.get("dead_code_symbols") or {}
     qt = data.get("quality_telemetry") or {}
     ms = data.get("migration_sre") or {}
@@ -263,6 +275,7 @@ def _deep_audit(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _mission_control(data: dict[str, Any]) -> dict[str, Any]:
+    """Build the summary view for the mission control payload."""
     return {
         "_detail": "summary",
         "kpis": data.get("kpis") or {},
@@ -281,6 +294,7 @@ def _mission_control(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _sarif_findings(data: dict[str, Any]) -> dict[str, Any]:
+    """Build the summary view for the sarif findings payload."""
     findings = data.get("findings") or []
     return {
         "_detail": "summary",
@@ -301,6 +315,7 @@ def _sarif_findings(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _agent_instructions_audit(data: dict[str, Any]) -> dict[str, Any]:
+    """Build the summary view for the agent instructions audit payload."""
     return {
         "_detail": "summary",
         "summary": data.get("summary") or {},

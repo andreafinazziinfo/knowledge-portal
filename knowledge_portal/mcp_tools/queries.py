@@ -264,21 +264,25 @@ _Matcher = Callable[[Any], bool]
 
 
 def _filter(items: Any, matches: _Matcher) -> list[Any]:
+    """Keep the items accepted by ``matches`` (None-safe)."""
     return [x for x in (items or []) if matches(x)]
 
 
 def _contract_schemas(data: dict[str, Any], scoped: dict[str, Any], matches: _Matcher, q: str) -> None:
+    """Scope the Pydantic / TypeScript schema lists."""
     scoped["pydantic_models"] = _filter(data.get("pydantic_models"), matches)
     scoped["ts_types"] = _filter(data.get("ts_types"), matches)
     scoped["matched_schemas"] = _filter(data.get("matched_schemas"), matches)
 
 
 def _contract_drift(data: dict[str, Any], scoped: dict[str, Any], matches: _Matcher, q: str) -> None:
+    """Scope schema drift and untyped routes."""
     scoped["schema_drift"] = _filter(data.get("schema_drift"), matches)
     scoped["untyped_routes"] = _filter(data.get("untyped_routes"), matches)
 
 
 def _contract_errors(data: dict[str, Any], scoped: dict[str, Any], matches: _Matcher, q: str) -> None:
+    """Scope the error taxonomy."""
     err = data.get("error_taxonomy") or {}
     scoped["error_taxonomy"] = {
         "by_status_code": err.get("by_status_code") or {},
@@ -289,10 +293,12 @@ def _contract_errors(data: dict[str, Any], scoped: dict[str, Any], matches: _Mat
 
 
 def _contract_db_rw(data: dict[str, Any], scoped: dict[str, Any], matches: _Matcher, q: str) -> None:
+    """Scope the DB reader/writer matrix."""
     scoped["db_rw_matrix"] = _filter(data.get("db_rw_matrix"), matches)
 
 
 def _proto_header(p: dict[str, Any]) -> dict[str, Any]:
+    """Reduce a proto contract to its header counts."""
     return {
         "file": p.get("file"),
         "syntax": p.get("syntax"),
@@ -304,6 +310,7 @@ def _proto_header(p: dict[str, Any]) -> dict[str, Any]:
 
 
 def _contract_proto(data: dict[str, Any], scoped: dict[str, Any], matches: _Matcher, q: str) -> None:
+    """Scope the Protobuf contracts (headers only when no query is given)."""
     filtered_protos: list[dict[str, Any]] = []
     for p in data.get("proto_contracts") or []:
         if not isinstance(p, dict):
@@ -338,10 +345,12 @@ _CONTRACT_KIND_HANDLERS: dict[str, Callable[[dict[str, Any], dict[str, Any], _Ma
 
 
 def _as_dict(data: Any) -> dict[str, Any]:
+    """Return ``value`` when it is a dict, else an empty dict."""
     return data if isinstance(data, dict) else {}
 
 
 def _scoped_runtime_modes(engine: Any, runtime_modes_gen: Any, k: str, query: str, matches: _Matcher) -> dict[str, Any]:
+    """Build the scoped payload for ``kind='runtime_modes'``."""
     data = _as_dict(
         _load_or_generate(engine, "runtime-modes.json", runtime_modes_gen)
         if runtime_modes_gen
@@ -361,6 +370,7 @@ def _scoped_runtime_modes(engine: Any, runtime_modes_gen: Any, k: str, query: st
 def _scoped_data_contracts(
     engine: Any, data_contracts_gen: Any, k: str, query: str, q: str, matches: _Matcher
 ) -> dict[str, Any]:
+    """Build the scoped payload for the data-contract ``kind`` values."""
     data = _as_dict(
         _load_or_generate(engine, "data-contracts.json", data_contracts_gen)
         if data_contracts_gen

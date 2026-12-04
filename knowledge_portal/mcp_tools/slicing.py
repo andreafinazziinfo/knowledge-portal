@@ -73,6 +73,7 @@ def compute_pagerank(adj: dict[str, set[str]], iterations: int = 12, damping: fl
 
 
 def _tokenize(text: str) -> list[str]:
+    """Split text into lower-case identifier tokens (underscore parts and whole words, stopwords removed)."""
     raw = re.findall(r"[a-zA-Z0-9_]{2,}", (text or "").lower())
     tokens: list[str] = []
     for tok in raw:
@@ -84,6 +85,7 @@ def _tokenize(text: str) -> list[str]:
 
 
 def _add_edges(edges: Any, adj: dict[str, set[str]], rev_adj: dict[str, set[str]]) -> None:
+    """Add valid ``source -> target`` edges to the forward and reverse adjacency maps."""
     for e in edges:
         if isinstance(e, dict) and e.get("source") and e.get("target"):
             s = str(e["source"]).replace("\\", "/")
@@ -103,6 +105,7 @@ def _build_adjacency(graph: Any, vs_data: Any) -> tuple[dict[str, set[str]], dic
 
 
 def _card_blob(path: str, card: dict[str, Any]) -> str:
+    """Concatenate a module card's searchable fields into one lower-case string."""
     return " ".join(
         [
             path,
@@ -202,6 +205,7 @@ def _active_adrs(adr_raw: Any, q_tokens: list[str]) -> list[dict[str, str]]:
 
 
 def _matched_slices(vs_data: Any, q_tokens: list[str], focus: list[str]) -> list[dict[str, Any]]:
+    """Return the vertical-slice entries that mention any query token."""
     matched: list[dict[str, Any]] = []
     for sl in (vs_data.get("slices") or []) if isinstance(vs_data, dict) else []:
         if not isinstance(sl, dict):
@@ -225,6 +229,7 @@ def _matched_slices(vs_data: Any, q_tokens: list[str], focus: list[str]) -> list
 
 
 def _matched_async(async_data: Any, q_tokens: list[str]) -> list[dict[str, Any]]:
+    """Return the async-topology entries that mention any query token."""
     matched: list[dict[str, Any]] = []
     if not isinstance(async_data, dict):
         return matched
@@ -297,6 +302,7 @@ def _matched_contracts(dc_data: Any, q_tokens: list[str], focus: list[str]) -> l
 
 
 def _collect_fast_tests(s2t: Any, path: str, fast_tests: list[str]) -> None:
+    """Append up to five tests mapped to ``path`` to ``fast_tests`` (no duplicates)."""
     for t_item in (s2t.get(path) or []) if isinstance(s2t, dict) else []:
         t_path = str(t_item.get("test", "")) if isinstance(t_item, dict) else ""
         if t_path and t_path not in fast_tests and len(fast_tests) < 5:
@@ -304,6 +310,7 @@ def _collect_fast_tests(s2t: Any, path: str, fast_tests: list[str]) -> None:
 
 
 def _collect_risk_flags(path: str, card: dict[str, Any], risk_flags: list[str]) -> None:
+    """Append up to six ``file:flag`` tags from the card to ``risk_flags`` (no duplicates)."""
     for rf in card.get("risk_flags") or []:
         tag = f"{Path(path).name}:{rf}"
         if tag not in risk_flags and len(risk_flags) < 6:

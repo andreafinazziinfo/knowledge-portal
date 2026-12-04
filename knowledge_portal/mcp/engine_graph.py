@@ -20,6 +20,7 @@ class GraphQueries(EngineBase):
     """Graph, search, schema and blast-radius queries."""
 
     def search(self, query: str, limit: int = 15) -> dict[str, Any]:
+        """Full-text search over the federated index (empty query lists the first indexed items)."""
         q = (query or "").strip()
         lim = max(1, min(int(limit or 15), 50))
         if q:
@@ -47,6 +48,7 @@ class GraphQueries(EngineBase):
 
     @staticmethod
     def _expand_neighbors(edges: list[Any], matched_ids: list[str], hops: int) -> tuple[set[str], list[dict[str, Any]]]:
+        """Expand ``matched_ids`` by ``hops`` along ``edges``; return the visited ids and the traversed edges."""
         frontier = set(matched_ids)
         visited = set(matched_ids)
         rel_edges: list[dict[str, Any]] = []
@@ -69,6 +71,7 @@ class GraphQueries(EngineBase):
         return visited, rel_edges
 
     def graph_neighbors(self, node_id: str, depth: int = 1) -> dict[str, Any]:
+        """Return the 1- or 2-hop neighbourhood and edges of a graph node."""
         target_q = (node_id or "").strip().lower()
         hops = max(1, min(int(depth or 1), 2))
         graph = self._load_json("graph.json")
@@ -94,6 +97,7 @@ class GraphQueries(EngineBase):
         }
 
     def process_flow(self, query: str = "", limit: int = 10) -> dict[str, Any]:
+        """Return end-to-end execution traces matching ``query``."""
         q = (query or "").strip().lower()
         lim = max(1, min(int(limit or 10), 30))
         raw = self._load_json("process-flows.json")
@@ -113,6 +117,7 @@ class GraphQueries(EngineBase):
         return {"query": query, "count": len(matched), "flows": matched}
 
     def db_schema(self, table: str = "") -> dict[str, Any]:
+        """Return database tables (optionally filtered by ``table``)."""
         q = (table or "").strip().lower()
         raw = self._load_json("db-schema.json")
         tables = raw.get("tables", raw) if isinstance(raw, dict) else raw
@@ -128,6 +133,7 @@ class GraphQueries(EngineBase):
         return {"filter": table, "count": len(table_list), "tables": table_list[:30]}
 
     def stack(self, query: str = "") -> dict[str, Any]:
+        """Return project dependencies and tooling (optionally filtered by ``query``)."""
         q = (query or "").strip().lower()
         raw = self._load_json("stack-ecosystem.json")
         if not isinstance(raw, dict):
@@ -145,6 +151,7 @@ class GraphQueries(EngineBase):
         }
 
     def telemetry(self, url: str = "") -> dict[str, Any]:
+        """Fetch live /api/telemetry from the portal, or fall back to a static snapshot summary."""
         target = (url or self.portal_url).rstrip("/")
         if target:
             try:
@@ -240,6 +247,7 @@ class GraphQueries(EngineBase):
 
     @staticmethod
     def _reverse_adjacency(edges: list[Any], resolve: Callable[[str], str | None]) -> dict[str, set[str]]:
+        """Build the reverse adjacency (target -> sources) over resolved module ids."""
         rev_adj: dict[str, set[str]] = {}
         for e in edges:
             if not isinstance(e, dict):
@@ -257,6 +265,7 @@ class GraphQueries(EngineBase):
         matched_ids: list[str],
         hops: int,
     ) -> dict[str, list[dict[str, Any]]]:
+        """Group transitive callers of the matched modules by BFS depth."""
         visited = set(matched_ids)
         frontier = set(matched_ids)
         by_depth: dict[str, list[dict[str, Any]]] = {}
@@ -283,6 +292,7 @@ class GraphQueries(EngineBase):
 
     @staticmethod
     def _impact_risk(matched_ids: list[str], d1: int, total: int) -> str:
+        """Classify blast radius as UNKNOWN / LOW / MEDIUM / HIGH from caller counts."""
         if not matched_ids:
             return "UNKNOWN"
         if d1 >= 10 or total >= 25:
