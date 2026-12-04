@@ -147,7 +147,7 @@
     },
     "/api/arch-diff": {
       "get": {
-        "summary": "Architecture diff against the previous snapshot.",
+        "summary": "GET /api/arch-diff: the stored architecture diff, generated on demand.",
         "operationId": "get_api_arch_diff",
         "tags": [
           "api"
@@ -246,7 +246,7 @@
     },
     "/api/audit-report": {
       "get": {
-        "summary": "Executive audit report.",
+        "summary": "GET /api/audit-report: the health audit as Markdown (default) or SARIF.",
         "operationId": "get_api_audit_report",
         "tags": [
           "api"
@@ -292,7 +292,7 @@
     },
     "/api/backlinks": {
       "get": {
-        "summary": "Files and symbols that reference the given path.",
+        "summary": "GET /api/backlinks: files whose graph edges point at ``path``.",
         "operationId": "get_api_backlinks",
         "tags": [
           "api"
@@ -450,7 +450,7 @@
     },
     "/api/codemode": {
       "post": {
-        "summary": "Run sandboxed Code Mode code. Disabled unless `PORTAL_ENABLE_CODEMODE=1`.",
+        "summary": "POST /api/codemode: run sandboxed Code Mode (opt-in via PORTAL_ENABLE_CODEMODE=1).",
         "operationId": "post_api_codemode",
         "tags": [
           "api"
@@ -690,7 +690,7 @@
     },
     "/api/data-contracts": {
       "get": {
-        "summary": "Data contracts (schemas, protobuf, models).",
+        "summary": "GET /api/data-contracts: all contracts, or one kind filtered by query.",
         "operationId": "get_api_data_contracts",
         "tags": [
           "api"
@@ -788,7 +788,7 @@
     },
     "/api/endpoints": {
       "get": {
-        "summary": "HTTP/WebSocket endpoints discovered in the scanned project.",
+        "summary": "GET /api/endpoints: the discovered API catalog, generated on demand.",
         "operationId": "get_api_endpoints",
         "tags": [
           "api"
@@ -822,7 +822,7 @@
     },
     "/api/file": {
       "get": {
-        "summary": "Read a text file of the scanned project (path-safe, size-limited).",
+        "summary": "GET /api/file: a text file from the project (allowlisted, size-capped, traversal-safe).",
         "operationId": "get_api_file",
         "tags": [
           "api"
@@ -1142,7 +1142,7 @@
     },
     "/api/live-events": {
       "get": {
-        "summary": "Server-sent events stream used for live reload.",
+        "summary": "GET /api/live-events: keep-alive SSE stream (capped at MAX_SSE_CLIENTS connections).",
         "operationId": "get_api_live_events",
         "tags": [
           "api"
@@ -1176,7 +1176,7 @@
     },
     "/api/live-status": {
       "get": {
-        "summary": "Live status summary for the dashboard.",
+        "summary": "GET /api/live-status: git head/branch plus per-domain data freshness.",
         "operationId": "get_api_live_status",
         "tags": [
           "api"
@@ -1210,7 +1210,7 @@
     },
     "/api/meta/head": {
       "get": {
-        "summary": "Metadata of the generated data (version, generation time).",
+        "summary": "GET /api/meta/head: git head/branch and server time only.",
         "operationId": "get_api_meta_head",
         "tags": [
           "api"
@@ -1290,7 +1290,7 @@
     },
     "/api/mission-pack": {
       "get": {
-        "summary": "Token-budgeted context pack for a task.",
+        "summary": "GET /api/mission-pack: a token-budgeted context pack for a task.",
         "operationId": "get_api_mission_pack",
         "tags": [
           "api"
@@ -1418,7 +1418,7 @@
     },
     "/api/pr-context": {
       "get": {
-        "summary": "Pull-request context against a base git ref.",
+        "summary": "GET /api/pr-context: pull-request context against a validated git base ref.",
         "operationId": "get_api_pr_context",
         "tags": [
           "api"
@@ -1498,7 +1498,7 @@
     },
     "/api/rebuild": {
       "post": {
-        "summary": "Start a background rebuild of the generated data (409 when already running).",
+        "summary": "POST /api/rebuild and /api/sync: start a single-flight background rebuild.",
         "operationId": "post_api_rebuild",
         "tags": [
           "api"
@@ -1548,7 +1548,7 @@
     },
     "/api/rebuild/status": {
       "get": {
-        "summary": "State of the background rebuild.",
+        "summary": "GET /api/rebuild/status: the shared rebuild progress record.",
         "operationId": "get_api_rebuild_status",
         "tags": [
           "api"
@@ -1582,7 +1582,7 @@
     },
     "/api/runtime-modes": {
       "get": {
-        "summary": "Runtime modes and entrypoints detected in the project.",
+        "summary": "GET /api/runtime-modes: the runtime-modes contract, optionally filtered.",
         "operationId": "get_api_runtime_modes",
         "tags": [
           "api"
@@ -1701,7 +1701,7 @@
     },
     "/api/search": {
       "get": {
-        "summary": "Federated search over symbols, routes, ADRs and docs.",
+        "summary": "GET /api/search: full-text search over the generated index.",
         "operationId": "get_api_search",
         "tags": [
           "api"
@@ -1838,7 +1838,7 @@
     },
     "/api/stats": {
       "get": {
-        "summary": "Graph statistics (node/edge counts, orphans, most connected nodes).",
+        "summary": "GET /api/stats: graph totals, orphans and the most-connected nodes (zeros without data).",
         "operationId": "get_api_stats",
         "tags": [
           "api"
@@ -1872,7 +1872,7 @@
     },
     "/api/sync": {
       "post": {
-        "summary": "Alias of `/api/rebuild`.",
+        "summary": "POST /api/rebuild and /api/sync: start a single-flight background rebuild.",
         "operationId": "post_api_sync",
         "tags": [
           "api"
@@ -1922,7 +1922,7 @@
     },
     "/api/telemetry": {
       "get": {
-        "summary": "Process and host telemetry (CPU, memory, disk, watcher state).",
+        "summary": "GET /api/telemetry: host CPU/memory/disk/uptime plus rebuild status.",
         "operationId": "get_api_telemetry",
         "tags": [
           "api"
@@ -1956,7 +1956,7 @@
     },
     "/api/test-oracle": {
       "get": {
-        "summary": "Tests most likely affected by the given files or symbols.",
+        "summary": "GET /api/test-oracle: tests likely affected by the given files/symbols.",
         "operationId": "get_api_test_oracle",
         "tags": [
           "api"
@@ -2032,7 +2032,7 @@
     },
     "/api/tree": {
       "get": {
-        "summary": "Project file tree.",
+        "summary": "GET /api/tree: project directory tree filtered by scope (docs or code).",
         "operationId": "get_api_tree",
         "tags": [
           "api"
@@ -2143,7 +2143,7 @@
     },
     "/healthz": {
       "get": {
-        "summary": "Liveness probe.",
+        "summary": "Liveness: the process answers.",
         "operationId": "get_healthz",
         "tags": [
           "probe"
@@ -2168,7 +2168,7 @@
     },
     "/readyz": {
       "get": {
-        "summary": "Readiness probe: 503 with reasons when generated data is missing or unreadable.",
+        "summary": "Readiness: generated data present and loadable, no failed rebuild.",
         "operationId": "get_readyz",
         "tags": [
           "probe"

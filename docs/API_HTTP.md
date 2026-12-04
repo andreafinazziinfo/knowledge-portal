@@ -19,50 +19,50 @@ The portal server (`knowledge-portal serve`) exposes a JSON API next to the stat
 | GET | `/api/adr-graph` | no | Return the ADR decision graph, optionally filtered by domain and status. |
 | GET | `/api/agent-instructions-audit` | no | Return the CLAUDE.md / AGENTS.md hygiene audit at the requested detail level. |
 | GET | `/api/ai-registry` | no | Return the registry of AI/LLM usage found in the project. |
-| GET | `/api/arch-diff` | no | Architecture diff against the previous snapshot. |
+| GET | `/api/arch-diff` | no | GET /api/arch-diff: the stored architecture diff, generated on demand. |
 | GET | `/api/async-topology` | no | Inspect Celery / Redis / Pub-Sub / WebSocket topology. |
-| GET | `/api/audit-report` | no | Executive audit report. |
-| GET | `/api/backlinks` | no | Files and symbols that reference the given path. |
+| GET | `/api/audit-report` | no | GET /api/audit-report: the health audit as Markdown (default) or SARIF. |
+| GET | `/api/backlinks` | no | GET /api/backlinks: files whose graph edges point at ``path``. |
 | GET | `/api/call-graph` | no | Return call-graph chains, or the symbols matching ``symbol``. |
 | POST | `/api/check-diff` | yes | Check a set of changed files against architecture rules. |
-| POST | `/api/codemode` | yes | Run sandboxed Code Mode code. Disabled unless `PORTAL_ENABLE_CODEMODE=1`. |
+| POST | `/api/codemode` | yes | POST /api/codemode: run sandboxed Code Mode (opt-in via PORTAL_ENABLE_CODEMODE=1). |
 | GET | `/api/compliance` | no | Return compliance evidence, optionally for one framework. |
 | GET | `/api/config-matrix` | no | Return the configuration matrix; ``drift_only`` keeps only variables that are not OK. |
 | GET | `/api/context-pack` | yes | Single-call compressed Markdown briefing fusing search, impact, flows, schema, and health. |
 | GET | `/api/cve-report` | no | Return the CVE report correlated with the SBOM. |
-| GET | `/api/data-contracts` | no | Data contracts (schemas, protobuf, models). |
+| GET | `/api/data-contracts` | no | GET /api/data-contracts: all contracts, or one kind filtered by query. |
 | GET | `/api/dead-code` | no | Return the symbol-level dead code report. |
-| GET | `/api/endpoints` | no | HTTP/WebSocket endpoints discovered in the scanned project. |
-| GET | `/api/file` | no | Read a text file of the scanned project (path-safe, size-limited). |
+| GET | `/api/endpoints` | no | GET /api/endpoints: the discovered API catalog, generated on demand. |
+| GET | `/api/file` | no | GET /api/file: a text file from the project (allowlisted, size-capped, traversal-safe). |
 | GET | `/api/git-dag` | no | Return the git / stacked-PR DAG (``refresh`` regenerates it). |
 | POST | `/api/handoff-pack` | yes | Hand-off pack for continuing a task in a fresh agent session. |
 | GET | `/api/health-audit` | no | Return architectural health audit (cycles, orphans, god-files, layer violations). |
 | GET | `/api/iac-topology` | no | Return the infrastructure-as-code topology. |
 | GET | `/api/impact` | yes | Compute reverse-dependency blast radius (d=1, d=2, d=3) and affected process flows. |
 | GET | `/api/invariants` | no | Return the built-in architectural invariants plus any custom portal-rules.yaml. |
-| GET | `/api/live-events` | no | Server-sent events stream used for live reload. |
-| GET | `/api/live-status` | no | Live status summary for the dashboard. |
-| GET | `/api/meta/head` | no | Metadata of the generated data (version, generation time). |
+| GET | `/api/live-events` | no | GET /api/live-events: keep-alive SSE stream (capped at MAX_SSE_CLIENTS connections). |
+| GET | `/api/live-status` | no | GET /api/live-status: git head/branch plus per-domain data freshness. |
+| GET | `/api/meta/head` | no | GET /api/meta/head: git head/branch and server time only. |
 | GET | `/api/mission-control` | no | Return the executive mission-control dashboard (``refresh`` regenerates it). |
-| GET | `/api/mission-pack` | yes | Token-budgeted context pack for a task. |
+| GET | `/api/mission-pack` | yes | GET /api/mission-pack: a token-budgeted context pack for a task. |
 | GET | `/api/module-cards` | no | Return the compact per-file module cards (cached or generated). |
 | GET | `/api/ownership` | no | Return the CODEOWNERS / contributor ownership map. |
-| GET | `/api/pr-context` | no | Pull-request context against a base git ref. |
+| GET | `/api/pr-context` | no | GET /api/pr-context: pull-request context against a validated git base ref. |
 | GET | `/api/quality-telemetry` | no | Return unified coverage / lint / type-check telemetry. |
-| POST | `/api/rebuild` | yes | Start a background rebuild of the generated data (409 when already running). |
-| GET | `/api/rebuild/status` | no | State of the background rebuild. |
-| GET | `/api/runtime-modes` | no | Runtime modes and entrypoints detected in the project. |
+| POST | `/api/rebuild` | yes | POST /api/rebuild and /api/sync: start a single-flight background rebuild. |
+| GET | `/api/rebuild/status` | no | GET /api/rebuild/status: the shared rebuild progress record. |
+| GET | `/api/runtime-modes` | no | GET /api/runtime-modes: the runtime-modes contract, optionally filtered. |
 | GET | `/api/sarif-findings` | no | Return normalised SARIF findings filtered by tool and severity. |
-| GET | `/api/search` | yes | Federated search over symbols, routes, ADRs and docs. |
+| GET | `/api/search` | yes | GET /api/search: full-text search over the generated index. |
 | POST | `/api/slice-for-task` | yes | Minimal context slice for a task. |
-| GET | `/api/stats` | no | Graph statistics (node/edge counts, orphans, most connected nodes). |
-| POST | `/api/sync` | yes | Alias of `/api/rebuild`. |
-| GET | `/api/telemetry` | no | Process and host telemetry (CPU, memory, disk, watcher state). |
-| GET | `/api/test-oracle` | no | Tests most likely affected by the given files or symbols. |
-| GET | `/api/tree` | no | Project file tree. |
+| GET | `/api/stats` | no | GET /api/stats: graph totals, orphans and the most-connected nodes (zeros without data). |
+| POST | `/api/sync` | yes | POST /api/rebuild and /api/sync: start a single-flight background rebuild. |
+| GET | `/api/telemetry` | no | GET /api/telemetry: host CPU/memory/disk/uptime plus rebuild status. |
+| GET | `/api/test-oracle` | no | GET /api/test-oracle: tests likely affected by the given files/symbols. |
+| GET | `/api/tree` | no | GET /api/tree: project directory tree filtered by scope (docs or code). |
 | GET | `/api/vertical-slices` | no | Trace cross-stack vertical slices matching ``query``. |
-| GET | `/healthz` | no | Liveness probe. |
-| GET | `/readyz` | no | Readiness probe: 503 with reasons when generated data is missing or unreadable. |
+| GET | `/healthz` | no | Liveness: the process answers. |
+| GET | `/readyz` | no | Readiness: generated data present and loadable, no failed rebuild. |
 
 ## Routes
 
@@ -102,7 +102,7 @@ Return the registry of AI/LLM usage found in the project.
 
 ### GET `/api/arch-diff`
 
-Architecture diff against the previous snapshot.
+GET /api/arch-diff: the stored architecture diff, generated on demand.
 
 - Auth: none by default; token when `PORTAL_REQUIRE_AUTH=all`
 - Rate limited: no
@@ -124,7 +124,7 @@ Inspect Celery / Redis / Pub-Sub / WebSocket topology.
 
 ### GET `/api/audit-report`
 
-Executive audit report.
+GET /api/audit-report: the health audit as Markdown (default) or SARIF.
 
 - Auth: none by default; token when `PORTAL_REQUIRE_AUTH=all`
 - Rate limited: no
@@ -137,7 +137,7 @@ Executive audit report.
 
 ### GET `/api/backlinks`
 
-Files and symbols that reference the given path.
+GET /api/backlinks: files whose graph edges point at ``path``.
 
 - Auth: none by default; token when `PORTAL_REQUIRE_AUTH=all`
 - Rate limited: no
@@ -178,7 +178,7 @@ Check a set of changed files against architecture rules.
 
 ### POST `/api/codemode`
 
-Run sandboxed Code Mode code. Disabled unless `PORTAL_ENABLE_CODEMODE=1`.
+POST /api/codemode: run sandboxed Code Mode (opt-in via PORTAL_ENABLE_CODEMODE=1).
 
 - Auth: token when `PORTAL_API_TOKEN` is set; disabled by `PORTAL_READ_ONLY=1`
 - Rate limited: yes
@@ -238,7 +238,7 @@ Return the CVE report correlated with the SBOM.
 
 ### GET `/api/data-contracts`
 
-Data contracts (schemas, protobuf, models).
+GET /api/data-contracts: all contracts, or one kind filtered by query.
 
 - Auth: none by default; token when `PORTAL_REQUIRE_AUTH=all`
 - Rate limited: no
@@ -260,14 +260,14 @@ Return the symbol-level dead code report.
 
 ### GET `/api/endpoints`
 
-HTTP/WebSocket endpoints discovered in the scanned project.
+GET /api/endpoints: the discovered API catalog, generated on demand.
 
 - Auth: none by default; token when `PORTAL_REQUIRE_AUTH=all`
 - Rate limited: no
 
 ### GET `/api/file`
 
-Read a text file of the scanned project (path-safe, size-limited).
+GET /api/file: a text file from the project (allowlisted, size-capped, traversal-safe).
 
 - Auth: none by default; token when `PORTAL_REQUIRE_AUTH=all`
 - Rate limited: no
@@ -343,21 +343,21 @@ Return the built-in architectural invariants plus any custom portal-rules.yaml.
 
 ### GET `/api/live-events`
 
-Server-sent events stream used for live reload.
+GET /api/live-events: keep-alive SSE stream (capped at MAX_SSE_CLIENTS connections).
 
 - Auth: none by default; token when `PORTAL_REQUIRE_AUTH=all`
 - Rate limited: no
 
 ### GET `/api/live-status`
 
-Live status summary for the dashboard.
+GET /api/live-status: git head/branch plus per-domain data freshness.
 
 - Auth: none by default; token when `PORTAL_REQUIRE_AUTH=all`
 - Rate limited: no
 
 ### GET `/api/meta/head`
 
-Metadata of the generated data (version, generation time).
+GET /api/meta/head: git head/branch and server time only.
 
 - Auth: none by default; token when `PORTAL_REQUIRE_AUTH=all`
 - Rate limited: no
@@ -377,7 +377,7 @@ Return the executive mission-control dashboard (``refresh`` regenerates it).
 
 ### GET `/api/mission-pack`
 
-Token-budgeted context pack for a task.
+GET /api/mission-pack: a token-budgeted context pack for a task.
 
 - Auth: none by default; token when `PORTAL_REQUIRE_AUTH=all`
 - Rate limited: yes
@@ -405,7 +405,7 @@ Return the CODEOWNERS / contributor ownership map.
 
 ### GET `/api/pr-context`
 
-Pull-request context against a base git ref.
+GET /api/pr-context: pull-request context against a validated git base ref.
 
 - Auth: none by default; token when `PORTAL_REQUIRE_AUTH=all`
 - Rate limited: no
@@ -425,21 +425,21 @@ Return unified coverage / lint / type-check telemetry.
 
 ### POST `/api/rebuild`
 
-Start a background rebuild of the generated data (409 when already running).
+POST /api/rebuild and /api/sync: start a single-flight background rebuild.
 
 - Auth: token when `PORTAL_API_TOKEN` is set; disabled by `PORTAL_READ_ONLY=1`
 - Rate limited: yes
 
 ### GET `/api/rebuild/status`
 
-State of the background rebuild.
+GET /api/rebuild/status: the shared rebuild progress record.
 
 - Auth: none by default; token when `PORTAL_REQUIRE_AUTH=all`
 - Rate limited: no
 
 ### GET `/api/runtime-modes`
 
-Runtime modes and entrypoints detected in the project.
+GET /api/runtime-modes: the runtime-modes contract, optionally filtered.
 
 - Auth: none by default; token when `PORTAL_REQUIRE_AUTH=all`
 - Rate limited: no
@@ -468,7 +468,7 @@ Return normalised SARIF findings filtered by tool and severity.
 
 ### GET `/api/search`
 
-Federated search over symbols, routes, ADRs and docs.
+GET /api/search: full-text search over the generated index.
 
 - Auth: none by default; token when `PORTAL_REQUIRE_AUTH=all`
 - Rate limited: yes
@@ -498,28 +498,28 @@ Minimal context slice for a task.
 
 ### GET `/api/stats`
 
-Graph statistics (node/edge counts, orphans, most connected nodes).
+GET /api/stats: graph totals, orphans and the most-connected nodes (zeros without data).
 
 - Auth: none by default; token when `PORTAL_REQUIRE_AUTH=all`
 - Rate limited: no
 
 ### POST `/api/sync`
 
-Alias of `/api/rebuild`.
+POST /api/rebuild and /api/sync: start a single-flight background rebuild.
 
 - Auth: token when `PORTAL_API_TOKEN` is set; disabled by `PORTAL_READ_ONLY=1`
 - Rate limited: yes
 
 ### GET `/api/telemetry`
 
-Process and host telemetry (CPU, memory, disk, watcher state).
+GET /api/telemetry: host CPU/memory/disk/uptime plus rebuild status.
 
 - Auth: none by default; token when `PORTAL_REQUIRE_AUTH=all`
 - Rate limited: no
 
 ### GET `/api/test-oracle`
 
-Tests most likely affected by the given files or symbols.
+GET /api/test-oracle: tests likely affected by the given files/symbols.
 
 - Auth: none by default; token when `PORTAL_REQUIRE_AUTH=all`
 - Rate limited: no
@@ -535,7 +535,7 @@ Tests most likely affected by the given files or symbols.
 
 ### GET `/api/tree`
 
-Project file tree.
+GET /api/tree: project directory tree filtered by scope (docs or code).
 
 - Auth: none by default; token when `PORTAL_REQUIRE_AUTH=all`
 - Rate limited: no
@@ -563,14 +563,14 @@ Trace cross-stack vertical slices matching ``query``.
 
 ### GET `/healthz`
 
-Liveness probe.
+Liveness: the process answers.
 
 - Auth: none (always public)
 - Rate limited: no
 
 ### GET `/readyz`
 
-Readiness probe: 503 with reasons when generated data is missing or unreadable.
+Readiness: generated data present and loadable, no failed rebuild.
 
 - Auth: none (always public)
 - Rate limited: no
