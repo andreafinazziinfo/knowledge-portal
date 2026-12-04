@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import pytest
 
 from knowledge_portal.generators.stack_inventory import generate_stack_inventory
 from unit._helpers import _git
