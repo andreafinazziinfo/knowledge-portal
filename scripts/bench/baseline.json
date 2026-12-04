@@ -1,0 +1,18 @@
+{
+  "comment": "Generous budgets in seconds (local measurement x budget_factor, floored at 1.0s for scans and 0.25s for API calls); see scripts/bench/bench_check.py",
+  "budget_factor": 3.0,
+  "measured_on": {
+    "python": "3.13.18",
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "cpus": 2
+  },
+  "budgets_s": {
+    "scan_cold_s": 1.0,
+    "scan_warm_s": 1.0,
+    "api_healthz_s": 0.25,
+    "api_stats_s": 0.25,
+    "api_search_s": 0.25,
+    "api_health_audit_s": 0.25,
+    "api_context_pack_s": 0.25
+  }
+}

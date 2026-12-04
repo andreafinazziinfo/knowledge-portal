@@ -22,32 +22,40 @@ import json
 import time
 from pathlib import Path
 from typing import Any
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 
 def _load_json(path: Path) -> dict[str, Any]:
+    """Load a JSON object from a file (empty dict when missing or invalid)."""
     if path.is_file():
         try:
             loaded = json.loads(path.read_text(encoding="utf-8"))
             if isinstance(loaded, dict):
                 return loaded
-        except Exception:
-            pass
+        except (OSError, ValueError) as exc:
+            logger.debug("ignore unreadable %s: %s", path, exc)
     return {}
 
 
 def _dir_has_any(base: Path, names: tuple[str, ...]) -> bool:
+    """True when any of the file names exists directly under ``base``."""
     return any((base / f).is_file() for f in names)
 
 
 def _nginx_security_headers(iac: dict[str, Any]) -> list[str]:
+    """Security headers configured by the nginx proxies found in the IaC topology."""
     headers = list(iac.get("nginx_security_headers") or [])
     if not headers:
-        headers = sorted({
-            hdr
-            for nx in (iac.get("nginx_proxies") or [])
-            if isinstance(nx, dict)
-            for hdr in (nx.get("security_headers") or {}).keys()
-        })
+        headers = sorted(
+            {
+                hdr
+                for nx in (iac.get("nginx_proxies") or [])
+                if isinstance(nx, dict)
+                for hdr in (nx.get("security_headers") or {})
+            }
+        )
     return headers
 
 
@@ -95,60 +103,108 @@ def _gather_facts(project_dir: Path, data_dir: Path) -> dict[str, Any]:
 
 
 def _ctrl(fw: str, cid: str, title: str, status: str, evidence: str) -> dict[str, str]:
+    """Build one compliance control row."""
     return {"framework": fw, "control_id": cid, "title": title, "status": status, "evidence": evidence}
 
 
 def _three_level(ok: bool, warn: bool) -> str:
+    """PASS when ``ok``, WARN when ``warn``, otherwise FAIL."""
     return "PASS" if ok else ("WARN" if warn else "FAIL")
 
 
 def _soc2_controls(f: dict[str, Any]) -> list[dict[str, str]]:
+    """SOC 2 controls evaluated from the collected facts."""
     unauth, ow_crit, cve_crit, sarif_crit = f["unauth_routes"], f["ow_crit"], f["cve_crit"], f["sarif_crit"]
     return [
-        _ctrl("SOC2", "CC6.1", "Logical Access & Auth on Mutating APIs",
-              _three_level(unauth == 0, unauth <= 2),
-              f"{unauth} unprotected mutating routes scanned (arch-health.json)"),
-        _ctrl("SOC2", "CC6.6", "Zero Critical OWASP / CVE / SARIF Vulnerabilities",
-              "PASS" if (ow_crit == 0 and cve_crit == 0 and sarif_crit == 0) else "FAIL",
-              f"{ow_crit} CRITICAL OWASP, {cve_crit} CRITICAL CVEs ({f['cve_total']} total), {sarif_crit} CRITICAL SARIF ({f['sarif_total']} total)"),
-        _ctrl("SOC2", "CC7.1", "System Monitoring & Health Probes",
-              _three_level(f["has_probes"] and f["rel_issues"] == 0, f["has_probes"] and f["rel_issues"] <= 25),
-              f"/health probe present={f['has_probes']}, Reliability AST issues={f['rel_issues']}"),
-        _ctrl("SOC2", "CC8.1", "Change Management (CI Gates & Ownership)",
-              _three_level(f["has_ci"] and f["has_codeowners"], f["has_ci"]),
-              f"CI workflows={f['has_ci']}, CODEOWNERS={f['has_codeowners']}, Cycles={f['cycles']}"),
+        _ctrl(
+            "SOC2",
+            "CC6.1",
+            "Logical Access & Auth on Mutating APIs",
+            _three_level(unauth == 0, unauth <= 2),
+            f"{unauth} unprotected mutating routes scanned (arch-health.json)",
+        ),
+        _ctrl(
+            "SOC2",
+            "CC6.6",
+            "Zero Critical OWASP / CVE / SARIF Vulnerabilities",
+            "PASS" if (ow_crit == 0 and cve_crit == 0 and sarif_crit == 0) else "FAIL",
+            f"{ow_crit} CRITICAL OWASP, {cve_crit} CRITICAL CVEs ({f['cve_total']} total), {sarif_crit} CRITICAL SARIF ({f['sarif_total']} total)",
+        ),
+        _ctrl(
+            "SOC2",
+            "CC7.1",
+            "System Monitoring & Health Probes",
+            _three_level(f["has_probes"] and f["rel_issues"] == 0, f["has_probes"] and f["rel_issues"] <= 25),
+            f"/health probe present={f['has_probes']}, Reliability AST issues={f['rel_issues']}",
+        ),
+        _ctrl(
+            "SOC2",
+            "CC8.1",
+            "Change Management (CI Gates & Ownership)",
+            _three_level(f["has_ci"] and f["has_codeowners"], f["has_ci"]),
+            f"CI workflows={f['has_ci']}, CODEOWNERS={f['has_codeowners']}, Cycles={f['cycles']}",
+        ),
     ]
 
 
 def _iso_controls(f: dict[str, Any]) -> list[dict[str, str]]:
+    """ISO 27001 controls evaluated from the collected facts."""
     cve_crit, cve_high = f["cve_crit"], f["cve_high"]
     misconf = f["iac_misconfigs"]
     hdrs = f["nginx_sec_headers"]
     return [
-        _ctrl("ISO27001", "A.8.8", "Software Supply Chain, SBOM & CVE Management",
-              "FAIL" if cve_crit > 0 else ("WARN" if (not f["cve_available"] or cve_high > 0 or not (f["has_sbom"] and f["has_lockfile"])) else "PASS"),
-              f"CycloneDX SBOM={f['has_sbom']} ({f['sbom_components']} components), lockfile={f['has_lockfile']}, cve_available={f['cve_available']}, CVEs={f['cve_total']} (CRITICAL={cve_crit}, HIGH={cve_high})"),
-        _ctrl("ISO27001", "A.8.9", "Infrastructure, Nginx & Container Hardening",
-              _three_level(misconf == 0, misconf <= 3),
-              f"{misconf} IaC/Docker/GHA/Nginx misconfigs; nginx_configs={f['nginx_configs']}, security_headers={len(hdrs)} ({', '.join(hdrs[:6]) or 'none'})"),
-        _ctrl("ISO27001", "A.8.25", "Secure Development Policy & Licensing",
-              "PASS" if (f["has_security_md"] and f["has_license"]) else "WARN",
-              f"SECURITY.md={f['has_security_md']}, LICENSE={f['has_license']}"),
+        _ctrl(
+            "ISO27001",
+            "A.8.8",
+            "Software Supply Chain, SBOM & CVE Management",
+            "FAIL"
+            if cve_crit > 0
+            else (
+                "WARN"
+                if (not f["cve_available"] or cve_high > 0 or not (f["has_sbom"] and f["has_lockfile"]))
+                else "PASS"
+            ),
+            f"CycloneDX SBOM={f['has_sbom']} ({f['sbom_components']} components), lockfile={f['has_lockfile']}, cve_available={f['cve_available']}, CVEs={f['cve_total']} (CRITICAL={cve_crit}, HIGH={cve_high})",
+        ),
+        _ctrl(
+            "ISO27001",
+            "A.8.9",
+            "Infrastructure, Nginx & Container Hardening",
+            _three_level(misconf == 0, misconf <= 3),
+            f"{misconf} IaC/Docker/GHA/Nginx misconfigs; nginx_configs={f['nginx_configs']}, security_headers={len(hdrs)} ({', '.join(hdrs[:6]) or 'none'})",
+        ),
+        _ctrl(
+            "ISO27001",
+            "A.8.25",
+            "Secure Development Policy & Licensing",
+            "PASS" if (f["has_security_md"] and f["has_license"]) else "WARN",
+            f"SECURITY.md={f['has_security_md']}, LICENSE={f['has_license']}",
+        ),
     ]
 
 
 def _ai_act_controls(f: dict[str, Any]) -> list[dict[str, str]]:
+    """EU AI Act controls evaluated from the collected facts."""
     return [
-        _ctrl("EU_AI_ACT", "ART.11", "Technical Documentation & AI Manifests",
-              "PASS" if f["has_llms"] else "WARN",
-              f"llms.txt present={f['has_llms']}, AI Models cataloged={f['ai_models']}"),
-        _ctrl("EU_AI_ACT", "ART.15", "AI Robustness & Prompt-Injection Guardrails",
-              "PASS" if f["ai_guardrails"] == 0 else "WARN",
-              f"{f['ai_guardrails']} LLM guardrail / prompt-injection findings (ai-registry.json)"),
+        _ctrl(
+            "EU_AI_ACT",
+            "ART.11",
+            "Technical Documentation & AI Manifests",
+            "PASS" if f["has_llms"] else "WARN",
+            f"llms.txt present={f['has_llms']}, AI Models cataloged={f['ai_models']}",
+        ),
+        _ctrl(
+            "EU_AI_ACT",
+            "ART.15",
+            "AI Robustness & Prompt-Injection Guardrails",
+            "PASS" if f["ai_guardrails"] == 0 else "WARN",
+            f"{f['ai_guardrails']} LLM guardrail / prompt-injection findings (ai-registry.json)",
+        ),
     ]
 
 
 def _framework_scores(controls: list[dict[str, str]]) -> dict[str, dict[str, Any]]:
+    """Pass/warn/fail counts and readiness percentage per framework."""
     by_fw: dict[str, dict[str, Any]] = {}
     for fw in ("SOC2", "ISO27001", "EU_AI_ACT"):
         f_ctrls = [c for c in controls if c["framework"] == fw]
@@ -188,5 +244,7 @@ def generate_compliance_evidence(project_dir: Path, data_dir: Path) -> dict[str,
 
     data_dir.mkdir(parents=True, exist_ok=True)
     (data_dir / "compliance-evidence.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
-    (data_dir / "compliance_evidence.js").write_text(f"window.COMPLIANCE_EVIDENCE = {json.dumps(payload)};\n", encoding="utf-8")
+    (data_dir / "compliance_evidence.js").write_text(
+        f"window.COMPLIANCE_EVIDENCE = {json.dumps(payload)};\n", encoding="utf-8"
+    )
     return payload

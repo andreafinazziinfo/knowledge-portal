@@ -17,9 +17,11 @@ class CodeModeQueries(ReportQueries):
     """Code-mode (sandboxed execution) tool entry points."""
 
     def codemode_discover(self, topic: str = "") -> dict[str, Any]:
+        """Return the Code Mode SDK reference, optionally filtered by ``topic``."""
         return get_codemode_sdk_reference(topic=topic)
 
     def codemode_execute(self, code: str) -> dict[str, Any]:
+        """Run a sandboxed Code Mode program; security and limit violations become error results."""
         try:
             return execute_codemode(self, code)
         except (CodeModeSecurityError, CodeModeLimitError) as exc:

@@ -38,8 +38,40 @@ line-length = 120
 target-version = "py310"
 
 [tool.ruff.lint]
-select = ["E", "F", "W"]
-ignore = ["E501"]
+# Quality gate (wave B of the audit plan). Complexity is capped at 20 per function.
+select = ["E", "F", "W", "B", "UP", "SIM", "S", "C90", "RUF", "BLE", "T20", "LOG", "G", "PERF", "PLE", "PLW"]
+ignore = [
+    "E501",     # line length is handled by the formatter width
+    "PLW2901",  # loop-variable reassignment is idiomatic in the parsers
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 20
+
+[tool.ruff.lint.per-file-ignores]
+"knowledge_portal/cli.py" = ["T201"]  # the CLI prints by design
+"tests/**" = ["S", "T20", "BLE", "C90", "PLW", "PERF", "SIM", "B", "RUF", "UP", "G", "LOG"]
+"scripts/**" = ["T20", "S"]
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+warn_unreachable = true
+files = ["knowledge_portal"]
+
+[[tool.mypy.overrides]]
+module = ["tree_sitter", "tree_sitter.*", "tree_sitter_languages", "tree_sitter_languages.*"]
+ignore_missing_imports = true
+
+[tool.interrogate]
+fail-under = 80
+ignore-init-method = true
+ignore-init-module = true
+ignore-magic = true
+ignore-private = true
+ignore-nested-functions = true
+ignore-module = false
+exclude = ["tests", "scripts", "template", "build"]
 
 [tool.setuptools.dynamic]
 version = {attr = "knowledge_portal.__version__"}
@@ -78,12 +110,17 @@ exclude_also = [
 [tool.mutmut]
 # Security-critical modules. Run a focused subset, e.g.:
 #   mutmut run 'knowledge_portal.core.gitsafe.*'
-#   mutmut run 'knowledge_portal.server.x_safe_resolve*' 'knowledge_portal.server.x_is_text_file_allowed*'
-#   mutmut run 'knowledge_portal.codemode_sandbox.x__*' 'knowledge_portal.codemode_sandbox.x_execute*'
+#   mutmut run 'knowledge_portal.http.security.x_safe_resolve*' 'knowledge_portal.http.security.x_is_text_file_allowed*'
+#   mutmut run 'knowledge_portal.codemode.limits.x__*' 'knowledge_portal.codemode.isolation.x_execute*' 'knowledge_portal.codemode.evaluator.x__SafeAstEvaluator__*'
 source_paths = [
     "knowledge_portal/core/gitsafe.py",
-    "knowledge_portal/server.py",
-    "knowledge_portal/codemode_sandbox.py",
+    "knowledge_portal/http/security.py",
+    "knowledge_portal/codemode/limits.py",
+    "knowledge_portal/codemode/safe_builtins.py",
+    "knowledge_portal/codemode/operators.py",
+    "knowledge_portal/codemode/evaluator.py",
+    "knowledge_portal/codemode/isolation.py",
+    "knowledge_portal/codemode/pool.py",
 ]
 also_copy = ["knowledge_portal/", "tests/", "sample_project/", "template/"]
 pytest_add_cli_args_test_selection = [

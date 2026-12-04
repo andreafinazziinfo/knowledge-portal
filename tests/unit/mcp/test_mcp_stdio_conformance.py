@@ -300,11 +300,6 @@ def test_oversized_arguments_are_rejected_cleanly(session):
     assert session.call("ping")["result"] == {}
 
 
-@pytest.mark.xfail(
-    strict=False,
-    reason="BUG (interpreter-dependent): json.loads raises RecursionError, not JSONDecodeError, on very deeply nested "
-    "input on Python < 3.12, and run_mcp_stdio does not catch it, so the server process exits.",
-)
 def test_deep_nesting_does_not_crash(mcp_dirs):
     project, data, root = mcp_dirs
     s = McpSession(project, data, cwd=root)
@@ -325,11 +320,11 @@ def test_non_string_and_unusual_ids_roundtrip(session):
 
 
 def test_unicode_payloads(session):
-    resp = session.tool("portal_search", {"query": "日本語 \U0001F680 ‮"})
+    resp = session.tool("portal_search", {"query": "日本語 \U0001F680 \U0000202e"})
     json.loads(_tool_text(resp))
 
 
-# ---- robustness bugs found by this suite (strict xfail: flips to failure once fixed) ---------------------------
+# ---- robustness regressions: every request must get a JSON-RPC response and the loop must survive ---------------------------
 _CRASH_CASES = {
     "non_object_array": "[1]",
     "non_object_number": "1",
@@ -344,12 +339,6 @@ _CRASH_CASES = {
 }
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="BUG: handle_jsonrpc_request / run_mcp_stdio crash (uncaught AttributeError/TypeError/sqlite3.OperationalError, "
-    "process exits) on non-object requests, non-object params, unhashable tool names, non-string 'query' and a 2 MB search "
-    "query; the stdio loop should catch per-request exceptions and reply -32600/-32602/-32603 (or a tool isError result).",
-)
 @pytest.mark.parametrize("payload", list(_CRASH_CASES.values()), ids=list(_CRASH_CASES))
 def test_malformed_requests_do_not_kill_the_server(mcp_dirs, payload):
     project, data, root = mcp_dirs
@@ -403,14 +392,10 @@ def test_code_mode_rejects_hostile_programs(cm_session, code):
     assert json.loads(_tool_text(resp))
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="FINDING: --code-mode only hides tools from tools/list; tools/call still dispatches every portal_* tool, "
-    "so the 2-tool surface is advisory rather than enforced.",
-)
 def test_code_mode_hides_regular_tools(cm_session):
-    resp = cm_session.tool("portal_search", {"query": "user"})
-    assert "error" in resp or resp["result"]["isError"]
+    for name in ("portal_search", "portal_read_doc", "portal_health_audit"):
+        resp = cm_session.tool(name, {"query": "user", "path": "x"})
+        assert resp["error"]["code"] == -32601, resp
     assert cm_session.call("ping")["result"] == {}
 
 

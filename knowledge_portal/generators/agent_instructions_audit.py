@@ -33,8 +33,17 @@ _SCAN_DIRS = (
 
 _PATH_BACKTICK_RE = re.compile(r"`([A-Za-z0-9_./-]+\.[A-Za-z0-9]{1,8})`")
 _DIR_PREFIXES = (
-    "backend/", "frontend/", "scripts/", "docs/", "tests/", "src/",
-    "knowledge_portal/", "template/", "config/", ".github/", "packages/",
+    "backend/",
+    "frontend/",
+    "scripts/",
+    "docs/",
+    "tests/",
+    "src/",
+    "knowledge_portal/",
+    "template/",
+    "config/",
+    ".github/",
+    "packages/",
 )
 _IGNORE_PATH_TOKENS = ("*", "<", ">", "{", "}", "$", "http://", "https://", "localhost", "example.", "...")
 _BLOAT_WARN_TOKENS = 2500
@@ -63,10 +72,12 @@ _CONTRADICTION_PAIRS: list[tuple[str, re.Pattern[str], re.Pattern[str], str]] = 
 
 
 def _est_tokens(text: str) -> int:
+    """Rough token estimate (about 4 characters per token)."""
     return math.ceil(len(text) / 3.8) if text else 0
 
 
 def _collect_instruction_files(project_dir: Path) -> list[Path]:
+    """Locate agent instruction files (AGENTS.md, CLAUDE.md, rules directories, ...)."""
     found: list[Path] = []
     seen: set[Path] = set()
     for rel in _SINGLE_FILES:
@@ -91,6 +102,7 @@ def _collect_instruction_files(project_dir: Path) -> list[Path]:
 
 
 def _extract_dead_paths(project_dir: Path, text: str) -> list[str]:
+    """Backtick-quoted repo paths in an instruction file that do not exist on disk."""
     dead: list[str] = []
     seen: set[str] = set()
     for m in _PATH_BACKTICK_RE.finditer(text):
@@ -138,8 +150,7 @@ def generate_agent_instructions_audit(project_dir: Path, data_dir: Path) -> dict
             bloat_files_count += 1
 
         dead = _extract_dead_paths(project_dir, text)
-        for dp in dead[:30]:
-            dead_paths_all.append({"file": rel, "missing_path": dp})
+        dead_paths_all.extend({"file": rel, "missing_path": dp} for dp in dead[:30])
 
         for ln in lines:
             s = ln.strip()
@@ -157,25 +168,29 @@ def generate_agent_instructions_audit(project_dir: Path, data_dir: Path) -> dict
         if dead:
             suggestions.append(f"Remove or update {len(dead)} stale file path reference(s).")
 
-        files_report.append({
-            "path": rel,
-            "bytes": len(text.encode("utf-8")),
-            "lines": len(lines),
-            "estimated_tokens": tok,
-            "bloat_level": bloat,
-            "dead_paths_count": len(dead),
-            "dead_paths": dead[:20],
-            "suggestions": suggestions,
-        })
+        files_report.append(
+            {
+                "path": rel,
+                "bytes": len(text.encode("utf-8")),
+                "lines": len(lines),
+                "estimated_tokens": tok,
+                "bloat_level": bloat,
+                "dead_paths_count": len(dead),
+                "dead_paths": dead[:20],
+                "suggestions": suggestions,
+            }
+        )
 
     duplications: list[dict[str, Any]] = []
     for norm_line, origins in norm_lines_map.items():
         if len(origins) >= 2:
-            duplications.append({
-                "line": norm_line[:140],
-                "occurrences": len(origins),
-                "files": sorted(set(origins)),
-            })
+            duplications.append(
+                {
+                    "line": norm_line[:140],
+                    "occurrences": len(origins),
+                    "files": sorted(set(origins)),
+                }
+            )
     duplications.sort(key=lambda d: (-int(d["occurrences"]), str(d["line"])))
 
     contradictions: list[dict[str, Any]] = []
@@ -183,12 +198,14 @@ def generate_agent_instructions_audit(project_dir: Path, data_dir: Path) -> dict
         hit_a = [rel for rel, txt in full_corpus if pat_a.search(txt)]
         hit_b = [rel for rel, txt in full_corpus if pat_b.search(txt)]
         if hit_a and hit_b:
-            contradictions.append({
-                "id": cid,
-                "description": desc,
-                "side_a_files": hit_a,
-                "side_b_files": hit_b,
-            })
+            contradictions.append(
+                {
+                    "id": cid,
+                    "description": desc,
+                    "side_a_files": hit_a,
+                    "side_b_files": hit_b,
+                }
+            )
 
     penalty = (
         min(40, len(dead_paths_all) * 3)

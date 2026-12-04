@@ -3,8 +3,16 @@ Generic Federated Omni-Search Indexer (Zero Dependencies)
 Indexes markdown documents, classes, and functions into a single omni-search-index.json
 """
 
+from __future__ import annotations
+
 import json
 from pathlib import Path
+from typing import Any
+
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
+
 
 def _extract_markdown_title(content: str, fallback: str) -> str:
     """Extract Markdown document title, skipping YAML frontmatter (`--- ... ---`) (QA-4)."""
@@ -34,7 +42,7 @@ def _extract_markdown_title(content: str, fallback: str) -> str:
             return fm_title
 
     # Look for first Markdown heading after frontmatter
-    for line in lines[idx:idx + 30]:
+    for line in lines[idx : idx + 30]:
         s = line.strip()
         if not s or s == "---":
             continue
@@ -48,7 +56,8 @@ def _extract_markdown_title(content: str, fallback: str) -> str:
 
 
 def generate_search_index(codebase_dir: Path, output_file: Path) -> int:
-    entities = []
+    """Index every Markdown document under ``codebase_dir`` into ``output_file``; return the entity count."""
+    entities: list[dict[str, Any]] = []
     output_file.parent.mkdir(parents=True, exist_ok=True)
 
     # 1. Index Markdown Notes
@@ -60,18 +69,20 @@ def generate_search_index(codebase_dir: Path, output_file: Path) -> int:
             rel = str(md_path.relative_to(codebase_dir)).replace("\\", "/")
             fallback_title = md_path.stem.replace("-", " ").replace("_", " ").title()
             doc_title = _extract_markdown_title(content, fallback_title)
-            entities.append({
-                "id": f"doc_{rel}",
-                "title": doc_title,
-                "subtitle": rel,
-                "badge": "📖 Note",
-                "category": "documentation",
-                "tab": "reader",
-                "path": rel,
-                "search_text": content[:4000]
-            })
-        except Exception:
-            pass
+            entities.append(
+                {
+                    "id": f"doc_{rel}",
+                    "title": doc_title,
+                    "subtitle": rel,
+                    "badge": "📖 Note",
+                    "category": "documentation",
+                    "tab": "reader",
+                    "path": rel,
+                    "search_text": content[:4000],
+                }
+            )
+        except (OSError, ValueError):
+            logger.warning("cannot index %s", md_path, exc_info=True)
 
     # Write output
     with open(output_file, "w", encoding="utf-8") as f:

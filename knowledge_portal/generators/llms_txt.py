@@ -9,14 +9,19 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import Any
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 
 def _load_json_safe(path: Path) -> Any:
+    """Load a JSON file, or None when missing or invalid."""
     if not path.exists() or not path.is_file():
         return None
     try:
         return json.loads(path.read_text(encoding="utf-8"))
-    except Exception:
+    except (OSError, ValueError) as exc:
+        logger.debug("ignore unreadable %s: %s", path, exc)
         return None
 
 
@@ -89,10 +94,10 @@ def generate_llms_manifests(
     god_files = health.get("god_files") or []
     if god_files:
         full_lines.append("## Core Architectural Hubs (Top Connected Modules)")
-        for g in god_files[:15]:
-            full_lines.append(
-                f"- `{g.get('path') or g.get('id')}` (in={g.get('in_degree', 0)}, out={g.get('out_degree', 0)}, loc={g.get('loc', 0)})"
-            )
+        full_lines.extend(
+            f"- `{g.get('path') or g.get('id')}` (in={g.get('in_degree', 0)}, out={g.get('out_degree', 0)}, loc={g.get('loc', 0)})"
+            for g in god_files[:15]
+        )
         full_lines.append("")
 
     cycles = health.get("cycles") or []
@@ -113,9 +118,11 @@ def generate_llms_manifests(
     flow_list = flows.get("flows") if isinstance(flows, dict) else (flows if isinstance(flows, list) else [])
     if flow_list:
         full_lines.append("## Key Execution & Process Flows")
-        for fl in flow_list[:20]:
-            if isinstance(fl, dict):
-                full_lines.append(f"- **{fl.get('name') or fl.get('id', 'Flow')}**: {fl.get('description', '')}")
+        full_lines.extend(
+            f"- **{fl.get('name') or fl.get('id', 'Flow')}**: {fl.get('description', '')}"
+            for fl in flow_list[:20]
+            if isinstance(fl, dict)
+        )
         full_lines.append("")
 
     tables = schema.get("tables") if isinstance(schema, dict) else []

@@ -1,4 +1,5 @@
 """Tiny latency benchmark: N sequential GETs against a running portal. Usage: bench_server.py PORT [N]."""
+
 import sys
 import time
 import urllib.request

@@ -130,6 +130,9 @@ More in the [full gallery](docs/GALLERY.md).
 
 ## Documentation
 
+- [docs/README.md](docs/README.md): index of all documentation
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): architecture, security model, testing and CI
+- [docs/API_HTTP.md](docs/API_HTTP.md) ([OpenAPI](docs/openapi.json)) and [docs/MCP_TOOLS.md](docs/MCP_TOOLS.md): generated HTTP and MCP references
 - [docs/MANUALE_OPERATIVO.md](docs/MANUALE_OPERATIVO.md): installation, server configuration, Docker, CI/CD (Italian)
 - [docs/MANUALE_UTENTE_E_AI.md](docs/MANUALE_UTENTE_E_AI.md): user guide and JSON query protocol for AI agents (Italian)
 - [docs/BENCHMARKS.md](docs/BENCHMARKS.md): measured token budget, counts and scan times

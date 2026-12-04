@@ -16,6 +16,7 @@ Usage:
     python scripts/bench/bench_mcp_budget.py [--json out.json] [--md out.md]
 Deterministic apart from tools that read git state (git_dag, pr_context).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -43,8 +44,13 @@ def est(text: str) -> int:
 
 
 def scan(path: Path, out: Path) -> None:
-    subprocess.run([sys.executable, "-m", "knowledge_portal.cli", "scan", str(path), "--output", str(out)],
-                   cwd=ROOT, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run(
+        [sys.executable, "-m", "knowledge_portal.cli", "scan", str(path), "--output", str(out)],
+        cwd=ROOT,
+        check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
 
 
 def call(engine, name, args):
@@ -67,17 +73,27 @@ def bench_project(label, project: Path, data: Path):
         s_text, s_err = call(engine, name, {**base, "detail": "summary"})
         f_text, f_err = call(engine, name, {**base, "detail": "full"})
         s_tok, f_tok = est(s_text), est(f_text)
-        rows.append({
-            "tool": name, "summary_bytes": len(s_text.encode()), "full_bytes": len(f_text.encode()),
-            "summary_tokens": s_tok, "full_tokens": f_tok, "error": bool(s_err or f_err),
-            "reduction_pct": round(100 * (1 - s_tok / f_tok), 1) if f_tok else None,
-        })
+        rows.append(
+            {
+                "tool": name,
+                "summary_bytes": len(s_text.encode()),
+                "full_bytes": len(f_text.encode()),
+                "summary_tokens": s_tok,
+                "full_tokens": f_tok,
+                "error": bool(s_err or f_err),
+                "reduction_pct": round(100 * (1 - s_tok / f_tok), 1) if f_tok else None,
+            }
+        )
     ok = [r for r in rows if not r["error"] and r["full_tokens"]]
     tot_s, tot_f = sum(r["summary_tokens"] for r in ok), sum(r["full_tokens"] for r in ok)
-    return {"label": label, "rows": rows,
-            "total_summary_tokens": tot_s, "total_full_tokens": tot_f,
-            "total_reduction_pct": round(100 * (1 - tot_s / tot_f), 1) if tot_f else None,
-            "tools_measured": len(ok)}
+    return {
+        "label": label,
+        "rows": rows,
+        "total_summary_tokens": tot_s,
+        "total_full_tokens": tot_f,
+        "total_reduction_pct": round(100 * (1 - tot_s / tot_f), 1) if tot_f else None,
+        "tools_measured": len(ok),
+    }
 
 
 def counts():
@@ -88,8 +104,9 @@ def counts():
             "tools_code_mode": len(rpc(eng, "tools/list", True)["tools"]),
             "resources_normal": len(rpc(eng, "resources/list")["resources"]),
             "resources_code_mode": len(rpc(eng, "resources/list", True)["resources"]),
-            "tools_with_detail": sum(1 for t in rpc(eng, "tools/list")["tools"]
-                                     if "detail" in t["inputSchema"].get("properties", {})),
+            "tools_with_detail": sum(
+                1 for t in rpc(eng, "tools/list")["tools"] if "detail" in t["inputSchema"].get("properties", {})
+            ),
             "code_mode_schema_tokens": est(json.dumps(rpc(eng, "tools/list", True)["tools"])),
             "normal_schema_tokens": est(json.dumps(rpc(eng, "tools/list")["tools"])),
         }
@@ -107,16 +124,25 @@ def counts():
 def render_md(res):
     lines = []
     for p in res["projects"]:
-        lines += [f"#### {p['label']}", "",
-                  "| Tool | summary bytes | full bytes | summary tok | full tok | reduction |",
-                  "|---|---:|---:|---:|---:|---:|"]
+        lines += [
+            f"#### {p['label']}",
+            "",
+            "| Tool | summary bytes | full bytes | summary tok | full tok | reduction |",
+            "|---|---:|---:|---:|---:|---:|",
+        ]
         for r in p["rows"]:
             red = f"{r['reduction_pct']}%" if r["reduction_pct"] is not None else "n/a"
             err = " (error)" if r["error"] else ""
-            lines.append(f"| `{r['tool']}`{err} | {r['summary_bytes']} | {r['full_bytes']} | "
-                         f"{r['summary_tokens']} | {r['full_tokens']} | {red} |")
-        lines += ["", f"Total over {p['tools_measured']} tools: {p['total_summary_tokens']} vs "
-                      f"{p['total_full_tokens']} tokens, **{p['total_reduction_pct']}% reduction**.", ""]
+            lines.append(
+                f"| `{r['tool']}`{err} | {r['summary_bytes']} | {r['full_bytes']} | "
+                f"{r['summary_tokens']} | {r['full_tokens']} | {red} |"
+            )
+        lines += [
+            "",
+            f"Total over {p['tools_measured']} tools: {p['total_summary_tokens']} vs "
+            f"{p['total_full_tokens']} tokens, **{p['total_reduction_pct']}% reduction**.",
+            "",
+        ]
     return "\n".join(lines)
 
 

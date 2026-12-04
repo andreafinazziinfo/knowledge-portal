@@ -135,3 +135,71 @@ def test_engine_without_data_files_falls_back_to_generators(scan_env, tmp_path):
     ):
         resp = _rpc(empty, "tools/call", {"name": name, "arguments": args})
         assert "result" in resp, (name, resp)
+
+
+def test_code_mode_rejects_regular_tools_in_tools_call(engine):
+    for name in ("portal_search", "portal_read_doc", "portal_health_audit"):
+        resp = _rpc(engine, "tools/call", {"name": name, "arguments": {"query": "x", "path": "x"}}, code_mode=True)
+        assert resp["error"]["code"] == -32601, name
+    assert "result" in _rpc(engine, "tools/call", {"name": "portal_discover", "arguments": {}}, code_mode=True)
+
+
+@pytest.mark.parametrize(
+    ("req", "code"),
+    [
+        ([1], -32600),
+        (1, -32600),
+        ("x", -32600),
+        (None, -32600),
+        ({"jsonrpc": "2.0", "id": [1], "method": "ping"}, -32600),
+        ({"jsonrpc": "2.0", "id": 1, "method": ["ping"]}, -32600),
+        ({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": "x"}, -32602),
+        ({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": [1]}, -32602),
+        ({"jsonrpc": "2.0", "id": 1, "method": "resources/read", "params": [1]}, -32602),
+        ({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": ["a"]}}, -32602),
+        (
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "prompts/get",
+                "params": {"name": "audit_pr_impact", "arguments": [1]},
+            },
+            -32602,
+        ),
+    ],
+)
+def test_malformed_requests_get_jsonrpc_errors(engine, req, code):
+    resp = handle_jsonrpc_request(engine, req)
+    assert resp is not None and resp["error"]["code"] == code
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        {"query": ["a"]},
+        {"query": 5},
+        {"query": "A" * 10_001},
+        {"query": "a", "limit": "5"},
+        {"query": "a", "limit": True},
+    ],
+)
+def test_search_argument_types_are_validated(engine, args):
+    resp = _rpc(engine, "tools/call", {"name": "portal_search", "arguments": args})
+    assert resp["result"]["isError"] is True
+    assert json.loads(resp["result"]["content"][0]["text"])["error"] == "invalid_arguments"
+
+
+def test_unexpected_handler_failure_becomes_internal_error(engine, monkeypatch):
+    def boom(*_a, **_k):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(type(engine), "health_audit", boom)
+    resp = _rpc(engine, "tools/call", {"name": "portal_health_audit", "arguments": {}})
+    assert resp["error"]["code"] == -32603
+
+
+def test_read_doc_accepts_max_chars(engine):
+    full = engine.read_doc("docs/architecture.md")
+    capped = engine.read_doc("docs/architecture.md", max_chars=10)
+    if "content" in full and len(full["content"]) > 10:
+        assert len(capped["content"]) == 10 and capped["truncated"] is True
