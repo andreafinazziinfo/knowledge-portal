@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Check that relative links/images in README.md and docs/GALLERY.md resolve (stdlib only)."""
+
 import re
 import sys
 from pathlib import Path
