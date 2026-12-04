@@ -2,15 +2,26 @@
 
 from __future__ import annotations
 
+import importlib
 import re
 import subprocess
 from pathlib import Path
 from typing import Any
 
-try:
-    import tomllib  # Python 3.11+
-except ImportError:  # pragma: no cover
-    tomllib = None  # type: ignore[assignment]
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
+
+
+def _load_tomllib() -> Any:
+    """Return the stdlib ``tomllib`` module (Python 3.11+) or None on older interpreters."""
+    try:
+        return importlib.import_module("tomllib")
+    except ImportError:  # pragma: no cover
+        return None
+
+
+tomllib: Any = _load_tomllib()
 
 
 _LOCKFILE_NAMES = (
@@ -36,19 +47,16 @@ def _check_pyproject_and_lockfiles(project_dir: Path) -> dict[str, Any]:
             try:
                 parsed = tomllib.loads(cand.read_text(encoding="utf-8", errors="ignore"))
                 proj = parsed.get("project") or {}
-                for d in proj.get("dependencies") or []:
-                    if isinstance(d, str):
-                        raw_deps.append(d)
+                raw_deps.extend(d for d in proj.get("dependencies") or [] if isinstance(d, str))
                 for grp_deps in (proj.get("optional-dependencies") or {}).values():
                     if isinstance(grp_deps, list):
                         raw_deps.extend(d for d in grp_deps if isinstance(d, str))
-            except Exception:
-                pass
+            except (OSError, ValueError, TypeError, AttributeError) as exc:
+                logger.debug("skip unparsable %s: %s", cand, exc)
         else:
             text = cand.read_text(encoding="utf-8", errors="ignore")
             for m_blk in re.finditer(r"(?m)^\s*dependencies\s*=\s*\[(.*?)\]", text, re.DOTALL):
-                for m_dep in re.finditer(r"""["']([^"']+)["']""", m_blk.group(1)):
-                    raw_deps.append(m_dep.group(1))
+                raw_deps.extend(m_dep.group(1) for m_dep in re.finditer(r"""["']([^"']+)["']""", m_blk.group(1)))
         for dep in raw_deps:
             clean = dep.strip()
             if clean and "==" not in clean and "@ " not in clean:
@@ -90,8 +98,8 @@ def _check_llms_txt_drift(project_dir: Path, data_dir: Path | None) -> dict[str,
     latest_commit_ts: float | None = None
     if (project_dir / ".git").exists():
         try:
-            proc = subprocess.run(  # nosec B603 B607
-                ["git", "-C", str(project_dir), "log", "-1", "--format=%ct"],
+            proc = subprocess.run(  # nosec B603 B607  # noqa: S603  # fixed git argv, no shell, read-only
+                ["git", "-C", str(project_dir), "log", "-1", "--format=%ct"],  # noqa: S607
                 capture_output=True,
                 text=True,
                 timeout=5,
@@ -99,7 +107,8 @@ def _check_llms_txt_drift(project_dir: Path, data_dir: Path | None) -> dict[str,
             )
             if proc.returncode == 0 and proc.stdout.strip().isdigit():
                 latest_commit_ts = float(proc.stdout.strip())
-        except Exception:
+        except (OSError, subprocess.SubprocessError, ValueError) as exc:
+            logger.debug("git log unavailable: %s", exc)
             latest_commit_ts = None
 
     if latest_commit_ts is None:

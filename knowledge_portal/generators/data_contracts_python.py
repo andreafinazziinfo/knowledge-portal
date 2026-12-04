@@ -42,6 +42,7 @@ _HTTP_STATUS_NAME_MAP: dict[str, int] = {
 
 
 def _resolve_status_code(node: ast.AST | None) -> int | None:
+    """Integer HTTP status code of a literal/``status.HTTP_xxx`` expression, or None."""
     if node is None:
         return None
     if isinstance(node, ast.Constant) and isinstance(node.value, int):
@@ -67,6 +68,8 @@ _BUILTIN_EXC_BASES = ("Exception", "BaseException", "RuntimeError", "ValueError"
 
 @dataclass
 class _PyContractAcc:
+    """Accumulator for Pydantic models, ORM tables, routes and exception facts of one scan."""
+
     orm_class_to_table: dict[str, str]
     all_tables: set[str]
     discovered_pydantic: set[str]
@@ -79,6 +82,7 @@ class _PyContractAcc:
 
 
 def _parse_python_files(project_dir: Path) -> list[tuple[str, str, ast.Module]]:
+    """Parse every non-test Python file into ``(rel_path, source, tree)`` tuples."""
     parsed_files: list[tuple[str, str, ast.Module]] = []
     for fpath in _iter_source_files(project_dir, {".py"}):
         rel = fpath.relative_to(project_dir).as_posix()
@@ -94,12 +98,17 @@ def _parse_python_files(project_dir: Path) -> list[tuple[str, str, ast.Module]]:
 
 
 def _orm_tablename(stmt: ast.stmt) -> str | None:
+    """Table name declared by a ``__tablename__ = "..."`` assignment, or None."""
     if not isinstance(stmt, ast.Assign):
         return None
     for tgt in stmt.targets:
-        if isinstance(tgt, ast.Name) and tgt.id == "__tablename__":
-            if isinstance(stmt.value, ast.Constant) and isinstance(stmt.value.value, str):
-                return stmt.value.value.strip().lower()
+        if (
+            isinstance(tgt, ast.Name)
+            and tgt.id == "__tablename__"
+            and isinstance(stmt.value, ast.Constant)
+            and isinstance(stmt.value.value, str)
+        ):
+            return stmt.value.value.strip().lower()
     return None
 
 
@@ -127,6 +136,7 @@ def _discover_pydantic_and_orm(parsed_files: list[tuple[str, str, ast.Module]]) 
 
 
 def _pydantic_fields(node: ast.ClassDef) -> list[dict[str, Any]]:
+    """Annotated fields of a Pydantic model class body."""
     fields: list[dict[str, Any]] = []
     for stmt in node.body:
         if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
@@ -183,6 +193,7 @@ def _scan_classes(acc: _PyContractAcc, tree: ast.Module, rel: str) -> None:
 
 
 def _classify_untyped(resp_model: str | None, ret_ann: str) -> tuple[bool, str]:
+    """Whether a route lacks a typed response; returns (is_untyped, reason)."""
     if resp_model is None:
         if not ret_ann or ret_ann in _GENERIC_RETURNS:
             return True, "missing_response_model" if not ret_ann else f"generic_return:{ret_ann}"
@@ -223,6 +234,7 @@ def _scan_route_decorators(acc: _PyContractAcc, node: ast.FunctionDef | ast.Asyn
 
 
 def _record_http_exception(acc: _PyContractAcc, sub: ast.Call, rel: str, fn_name: str) -> None:
+    """Record an ``HTTPException(...)`` call (status code, detail and location)."""
     sc: int | None = None
     detail_str = ""
     if sub.args:
@@ -263,6 +275,7 @@ def _record_orm_access(acc: _PyContractAcc, sub: ast.Call, callee: str, rel: str
 
 
 def _callee_name(sub: ast.Call) -> str:
+    """Simple name of the called function or method."""
     if isinstance(sub.func, ast.Name):
         return sub.func.id
     if isinstance(sub.func, ast.Attribute):
@@ -271,6 +284,7 @@ def _callee_name(sub: ast.Call) -> str:
 
 
 def _record_sql_strings(acc: _PyContractAcc, fn_strings: list[str], rel: str, fn_name: str) -> None:
+    """Record tables read/written by SQL strings found in a function."""
     if not (fn_strings and acc.all_tables):
         return
     joined = "\n".join(fn_strings)
@@ -323,6 +337,7 @@ def _scan_python_contracts(
     dict[str, set[str]],
     dict[str, set[str]],
 ]:
+    """Collect Pydantic models, ORM tables, routes, exceptions and DB usage from parsed Python files."""
     parsed_files = _parse_python_files(project_dir)
     discovered_pydantic, orm_class_to_table = _discover_pydantic_and_orm(parsed_files)
     acc = _PyContractAcc(

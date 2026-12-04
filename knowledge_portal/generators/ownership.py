@@ -17,15 +17,20 @@ import time
 from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 _DENY = frozenset({"frozen", ".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build"})
 
 
 def _is_denied(rel: str) -> bool:
+    """True when any path segment is on the deny list."""
     return any(seg in _DENY for seg in rel.replace("\\", "/").lower().split("/"))
 
 
 def _domain_of(rel: str) -> str:
+    """Domain (top-level area) of a path."""
     parts = [p for p in rel.replace("\\", "/").split("/") if p]
     if len(parts) >= 3 and parts[0] in ("backend", "frontend", "src", "packages"):
         return f"{parts[0]}/{parts[1]}/{parts[2]}" if parts[1] in ("app", "src") else f"{parts[0]}/{parts[1]}"
@@ -77,8 +82,8 @@ def generate_ownership_map(project_dir: Path, data_dir: Path, days: int = 180) -
 
     if (project_dir / ".git").exists():
         try:
-            proc = subprocess.run(  # nosec B603 B607
-                [
+            proc = subprocess.run(  # nosec B603 B607  # noqa: S603  # fixed git argv, no shell, read-only
+                [  # noqa: S607
                     "git",
                     "-C",
                     str(project_dir),
@@ -107,7 +112,8 @@ def generate_ownership_map(project_dir: Path, data_dir: Path, days: int = 180) -
                         dom = _domain_of(rel)
                         domain_authors[dom][cur_author] += 1
                         domain_files[dom].add(rel)
-        except Exception:
+        except (OSError, subprocess.SubprocessError) as exc:
+            logger.debug("git log unavailable: %s", exc)
             git_available = False
 
     domains: list[dict[str, Any]] = []

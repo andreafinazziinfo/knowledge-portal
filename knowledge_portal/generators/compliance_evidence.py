@@ -22,24 +22,30 @@ import json
 import time
 from pathlib import Path
 from typing import Any
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 
 def _load_json(path: Path) -> dict[str, Any]:
+    """Load a JSON object from a file (empty dict when missing or invalid)."""
     if path.is_file():
         try:
             loaded = json.loads(path.read_text(encoding="utf-8"))
             if isinstance(loaded, dict):
                 return loaded
-        except Exception:
-            pass
+        except (OSError, ValueError) as exc:
+            logger.debug("ignore unreadable %s: %s", path, exc)
     return {}
 
 
 def _dir_has_any(base: Path, names: tuple[str, ...]) -> bool:
+    """True when any of the file names exists directly under ``base``."""
     return any((base / f).is_file() for f in names)
 
 
 def _nginx_security_headers(iac: dict[str, Any]) -> list[str]:
+    """Security headers configured by the nginx proxies found in the IaC topology."""
     headers = list(iac.get("nginx_security_headers") or [])
     if not headers:
         headers = sorted(
@@ -47,7 +53,7 @@ def _nginx_security_headers(iac: dict[str, Any]) -> list[str]:
                 hdr
                 for nx in (iac.get("nginx_proxies") or [])
                 if isinstance(nx, dict)
-                for hdr in (nx.get("security_headers") or {}).keys()
+                for hdr in (nx.get("security_headers") or {})
             }
         )
     return headers
@@ -97,14 +103,17 @@ def _gather_facts(project_dir: Path, data_dir: Path) -> dict[str, Any]:
 
 
 def _ctrl(fw: str, cid: str, title: str, status: str, evidence: str) -> dict[str, str]:
+    """Build one compliance control row."""
     return {"framework": fw, "control_id": cid, "title": title, "status": status, "evidence": evidence}
 
 
 def _three_level(ok: bool, warn: bool) -> str:
+    """PASS when ``ok``, WARN when ``warn``, otherwise FAIL."""
     return "PASS" if ok else ("WARN" if warn else "FAIL")
 
 
 def _soc2_controls(f: dict[str, Any]) -> list[dict[str, str]]:
+    """SOC 2 controls evaluated from the collected facts."""
     unauth, ow_crit, cve_crit, sarif_crit = f["unauth_routes"], f["ow_crit"], f["cve_crit"], f["sarif_crit"]
     return [
         _ctrl(
@@ -139,6 +148,7 @@ def _soc2_controls(f: dict[str, Any]) -> list[dict[str, str]]:
 
 
 def _iso_controls(f: dict[str, Any]) -> list[dict[str, str]]:
+    """ISO 27001 controls evaluated from the collected facts."""
     cve_crit, cve_high = f["cve_crit"], f["cve_high"]
     misconf = f["iac_misconfigs"]
     hdrs = f["nginx_sec_headers"]
@@ -174,6 +184,7 @@ def _iso_controls(f: dict[str, Any]) -> list[dict[str, str]]:
 
 
 def _ai_act_controls(f: dict[str, Any]) -> list[dict[str, str]]:
+    """EU AI Act controls evaluated from the collected facts."""
     return [
         _ctrl(
             "EU_AI_ACT",
@@ -193,6 +204,7 @@ def _ai_act_controls(f: dict[str, Any]) -> list[dict[str, str]]:
 
 
 def _framework_scores(controls: list[dict[str, str]]) -> dict[str, dict[str, Any]]:
+    """Pass/warn/fail counts and readiness percentage per framework."""
     by_fw: dict[str, dict[str, Any]] = {}
     for fw in ("SOC2", "ISO27001", "EU_AI_ACT"):
         f_ctrls = [c for c in controls if c["framework"] == fw]

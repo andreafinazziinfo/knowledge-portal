@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import pytest
 
 from knowledge_portal.generators.quality_telemetry import analyze_quality_telemetry
 
@@ -75,11 +74,6 @@ def test_all_report_types_parsed(tmp_path):
     assert json.loads((tmp_path / "data" / "quality-telemetry.json").read_text(encoding="utf-8"))["summary"] == s
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="BUG: _parse_deptry reports flat-format items ({'code': ..., 'message': ...}) with code 'None' because "
-    "`err = item.get('error') or {}` is always a dict, so the flat fallback branch is unreachable.",
-)
 def test_deptry_flat_format_keeps_its_code(tmp_path):
     _w(tmp_path, "deptry.json", json.dumps([{"code": "DEP002", "message": "unused", "file": "pyproject.toml"}]))
     assert analyze_quality_telemetry(tmp_path)["deptry"]["by_code"] == {"DEP002": 1}

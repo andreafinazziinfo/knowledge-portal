@@ -26,6 +26,9 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 SKIP_DIRS = {
     ".git",
@@ -87,6 +90,7 @@ _URL_PATH_EXTRACT_RE = re.compile(r"""(/api(?:/v\d+)?/[^'"`\s?)]+|/ws/[^'"`\s?)]
 
 
 def _walk_source_files(project_dir: Path, extensions: set[str], include_tests: bool = False) -> list[Path]:
+    """List source files with the given extensions, skipping ignored directories."""
     results: list[Path] = []
     skip = SKIP_DIRS - {"tests", "test"} if include_tests else SKIP_DIRS
     for root, dirs, files in os.walk(project_dir):
@@ -140,6 +144,7 @@ def _eval_str_expr(node: ast.AST | None, local_consts: dict[str, str], global_co
 
 
 def _eval_scalar(node: ast.AST | None) -> Any:
+    """Evaluate a literal AST node to a Python value (None when not a constant)."""
     if node is None:
         return None
     if isinstance(node, ast.Constant):
@@ -155,7 +160,8 @@ def _eval_scalar(node: ast.AST | None) -> Any:
         return ast.unparse(node)
     try:
         return ast.unparse(node)
-    except Exception:
+    except (ValueError, RecursionError) as exc:
+        logger.debug("ast.unparse failed: %s", exc)
         return None
 
 
@@ -163,9 +169,9 @@ def _is_celery_task_decorator(dec: ast.AST) -> tuple[bool, dict[str, Any]]:
     """Return (is_task, kwargs) for @celery_app.task(...), @shared_task(...), etc."""
     func_node = dec.func if isinstance(dec, ast.Call) else dec
     is_task = False
-    if isinstance(func_node, ast.Name) and func_node.id in ("shared_task", "task"):
-        is_task = True
-    elif isinstance(func_node, ast.Attribute) and func_node.attr in ("task", "shared_task"):
+    if (isinstance(func_node, ast.Name) and func_node.id in ("shared_task", "task")) or (
+        isinstance(func_node, ast.Attribute) and func_node.attr in ("task", "shared_task")
+    ):
         is_task = True
     if not is_task:
         return False, {}
@@ -182,74 +188,84 @@ def _is_redis_receiver(node: ast.AST) -> bool:
     """Heuristic check if an attribute call target looks like a Redis client."""
     try:
         src = ast.unparse(node).lower()
-    except Exception:
+    except (ValueError, RecursionError) as exc:
+        logger.debug("ast.unparse failed: %s", exc)
         return False
     if src in ("r", "rc", "redis", "redis_client", "cache", "pubsub"):
         return True
-    if any(h in src for h in _REDIS_RECEIVER_HINTS):
-        return True
-    return False
+    return bool(any(h in src for h in _REDIS_RECEIVER_HINTS))
 
 
 def _format_beat_schedule(node: ast.AST) -> str:
+    """Render a Celery beat schedule expression as human-readable text."""
     if isinstance(node, ast.Constant):
         if isinstance(node.value, (int, float)):
             return f"every {node.value}s"
         return str(node.value)
     try:
         return ast.unparse(node)
-    except Exception:
+    except (ValueError, RecursionError) as exc:
+        logger.debug("ast.unparse failed: %s", exc)
         return "custom"
 
 
+def _parse_beat_entry(k_node: ast.Constant, v_node: ast.Dict, line: int, rel_path: str) -> dict[str, Any]:
+    """Build one beat-schedule entry from ``"name": {"task": ..., "schedule": ..., "options": {...}}``."""
+    entry: dict[str, Any] = {
+        "name": k_node.value,
+        "task": "",
+        "schedule": "",
+        "queue": "default",
+        "file": rel_path,
+        "line": getattr(k_node, "lineno", line),
+    }
+    for ek, ev in zip(v_node.keys, v_node.values, strict=False):
+        if not isinstance(ek, ast.Constant) or not isinstance(ek.value, str):
+            continue
+        if ek.value == "task":
+            val = _eval_scalar(ev)
+            entry["task"] = str(val) if val is not None else ""
+        elif ek.value == "schedule":
+            entry["schedule"] = _format_beat_schedule(ev)
+        elif ek.value == "options" and isinstance(ev, ast.Dict):
+            for ok, ov in zip(ev.keys, ev.values, strict=False):
+                if isinstance(ok, ast.Constant) and ok.value == "queue":
+                    q = _eval_scalar(ov)
+                    if q:
+                        entry["queue"] = str(q)
+    return entry
+
+
+def _parse_beat_dict(dnode: ast.Dict, line: int, rel_path: str, schedules: list[dict[str, Any]]) -> None:
+    """Append every well-formed schedule entry of a ``beat_schedule`` dict literal."""
+    for k_node, v_node in zip(dnode.keys, dnode.values, strict=False):
+        if not isinstance(k_node, ast.Constant) or not isinstance(k_node.value, str):
+            continue
+        if not isinstance(v_node, ast.Dict):
+            continue
+        entry = _parse_beat_entry(k_node, v_node, line, rel_path)
+        if entry["task"] or entry["schedule"]:
+            schedules.append(entry)
+
+
 def _extract_beat_schedules(tree: ast.AST, rel_path: str) -> list[dict[str, Any]]:
+    """Extract Celery beat schedule entries from ``beat_schedule`` dicts."""
     schedules: list[dict[str, Any]] = []
-
-    def _parse_dict(dnode: ast.Dict, line: int) -> None:
-        for k_node, v_node in zip(dnode.keys, dnode.values):
-            if not isinstance(k_node, ast.Constant) or not isinstance(k_node.value, str):
-                continue
-            if not isinstance(v_node, ast.Dict):
-                continue
-            entry: dict[str, Any] = {
-                "name": k_node.value,
-                "task": "",
-                "schedule": "",
-                "queue": "default",
-                "file": rel_path,
-                "line": getattr(k_node, "lineno", line),
-            }
-            for ek, ev in zip(v_node.keys, v_node.values):
-                if not isinstance(ek, ast.Constant) or not isinstance(ek.value, str):
-                    continue
-                if ek.value == "task":
-                    val = _eval_scalar(ev)
-                    entry["task"] = str(val) if val is not None else ""
-                elif ek.value == "schedule":
-                    entry["schedule"] = _format_beat_schedule(ev)
-                elif ek.value == "options" and isinstance(ev, ast.Dict):
-                    for ok, ov in zip(ev.keys, ev.values):
-                        if isinstance(ok, ast.Constant) and ok.value == "queue":
-                            q = _eval_scalar(ov)
-                            if q:
-                                entry["queue"] = str(q)
-            if entry["task"] or entry["schedule"]:
-                schedules.append(entry)
-
     for node in ast.walk(tree):
         if isinstance(node, ast.Assign) and isinstance(node.value, ast.Dict):
             for tgt in node.targets:
                 tname = ast.unparse(tgt) if isinstance(tgt, (ast.Name, ast.Attribute)) else ""
                 if "beat_schedule" in tname:
-                    _parse_dict(node.value, node.lineno)
+                    _parse_beat_dict(node.value, node.lineno, rel_path, schedules)
         elif isinstance(node, ast.Call):
             for kw in node.keywords:
                 if kw.arg == "beat_schedule" and isinstance(kw.value, ast.Dict):
-                    _parse_dict(kw.value, node.lineno)
+                    _parse_beat_dict(kw.value, node.lineno, rel_path, schedules)
     return schedules
 
 
 def _extract_ws_and_sse_python(tree: ast.AST, rel_path: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Extract WebSocket and SSE handlers declared in a Python module."""
     ws_streams: list[dict[str, Any]] = []
     sse_streams: list[dict[str, Any]] = []
 
@@ -268,9 +284,13 @@ def _extract_ws_and_sse_python(tree: ast.AST, rel_path: str) -> tuple[list[dict[
                 is_ws = True
                 if dec.args and isinstance(dec.args[0], ast.Constant) and isinstance(dec.args[0].value, str):
                     route_path = dec.args[0].value
-            elif attr in ("get", "post", "put", "patch", "delete", "api_route"):
-                if dec.args and isinstance(dec.args[0], ast.Constant) and isinstance(dec.args[0].value, str):
-                    route_path = dec.args[0].value
+            elif (
+                attr in ("get", "post", "put", "patch", "delete", "api_route")
+                and dec.args
+                and isinstance(dec.args[0], ast.Constant)
+                and isinstance(dec.args[0].value, str)
+            ):
+                route_path = dec.args[0].value
 
         if is_ws:
             ws_streams.append(
@@ -300,10 +320,13 @@ def _extract_ws_and_sse_python(tree: ast.AST, rel_path: str) -> tuple[list[dict[
                 break
             if cname == "StreamingResponse":
                 for kw in sub.keywords:
-                    if kw.arg == "media_type" and isinstance(kw.value, ast.Constant):
-                        if "event-stream" in str(kw.value.value).lower():
-                            is_sse = True
-                            break
+                    if (
+                        kw.arg == "media_type"
+                        and isinstance(kw.value, ast.Constant)
+                        and "event-stream" in str(kw.value.value).lower()
+                    ):
+                        is_sse = True
+                        break
                 if is_sse:
                     break
         if is_sse:
@@ -322,6 +345,7 @@ def _extract_ws_and_sse_python(tree: ast.AST, rel_path: str) -> tuple[list[dict[
 
 
 def _normalize_ws_or_sse_path(raw: str) -> str:
+    """Normalize a WS/SSE URL to a path with ``{param}`` placeholders."""
     m = _URL_PATH_EXTRACT_RE.search(raw)
     path = m.group(1) if m else raw.strip(" '\"`")
     path = re.sub(r"""\$\{[^}]+\}""", "{param}", path)
@@ -373,11 +397,15 @@ def _collect_constants(
                         local_consts[tgt.id] = stmt.value.value
                         if tgt.id.isupper() or any(k in tgt.id.upper() for k in _CONST_NAME_HINTS):
                             global_consts[tgt.id] = stmt.value.value
-            elif isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
-                if isinstance(stmt.value, ast.Constant) and isinstance(stmt.value.value, str):
-                    local_consts[stmt.target.id] = stmt.value.value
-                    if stmt.target.id.isupper():
-                        global_consts[stmt.target.id] = stmt.value.value
+            elif (
+                isinstance(stmt, ast.AnnAssign)
+                and isinstance(stmt.target, ast.Name)
+                and isinstance(stmt.value, ast.Constant)
+                and isinstance(stmt.value.value, str)
+            ):
+                local_consts[stmt.target.id] = stmt.value.value
+                if stmt.target.id.isupper():
+                    global_consts[stmt.target.id] = stmt.value.value
         parsed_trees.append((rel, tree, local_consts))
     return global_consts, parsed_trees
 
@@ -417,6 +445,7 @@ def _register_celery_tasks(ex: _Extraction, tree: ast.Module, rel: str) -> list[
 
 
 def _enclosing_function(func_spans: list[tuple[int, int, str]], lineno: int) -> str:
+    """Name of the innermost function containing a line number."""
     best = "<module>"
     best_span = 10**9
     for start, end, fname in func_spans:
@@ -475,6 +504,7 @@ def _record_pubsub(
 
 
 def _redis_ttl_and_lock(node: ast.Call, attr: str, key_pat: str) -> tuple[Any, bool]:
+    """TTL (seconds) and lock flag for a Redis call."""
     ttl: Any = None
     is_lock = attr in _REDIS_LOCK_METHODS or "lock" in key_pat.lower()
     if attr in ("setex", "expire") and len(node.args) >= 2:
@@ -532,6 +562,7 @@ def _scan_calls(
     func_spans: list[tuple[int, int, str]],
     consts: tuple[dict[str, str], dict[str, str]],
 ) -> None:
+    """Record Redis keys and pub/sub channels used by the calls of one module."""
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
             continue
@@ -589,6 +620,7 @@ def _scan_frontend_consumers(project_dir: Path) -> tuple[list[dict[str, Any]], l
 
 
 def _attach_stream_consumers(streams: list[dict[str, Any]], consumers: list[dict[str, Any]]) -> None:
+    """Link frontend WS/SSE consumers to the matching server streams."""
     for st in streams:
         norm = _normalize_ws_or_sse_path(st["path"])
         seg = norm.strip("/").split("/")[-1] if norm else ""
@@ -606,6 +638,7 @@ class _GraphBuilder:
         self._seen: set[str] = set()
 
     def add_node(self, nid: str, label: str, kind: str, meta: dict[str, Any] | None = None) -> None:
+        """Add a node to the graph (ignored when its id was already added)."""
         if nid not in self._seen:
             self._seen.add(nid)
             self.nodes.append({"id": nid, "label": label, "kind": kind, "meta": meta or {}})
@@ -625,6 +658,7 @@ def _build_topology_graph(
     redis_keys_list: list[dict[str, Any]],
     pubsub_list: list[dict[str, Any]],
 ) -> _GraphBuilder:
+    """Build the topology graph of tasks, queues, Redis keys, channels and streams."""
     g = _GraphBuilder()
     for task in ex.celery_tasks:
         tid = f"task:{task['name']}"

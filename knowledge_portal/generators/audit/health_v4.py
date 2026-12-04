@@ -9,6 +9,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from knowledge_portal.core.log import get_logger
 from knowledge_portal.generators.audit._common import (
     _IGNORE_DIRS,
     _domain_bucket,
@@ -17,8 +18,6 @@ from knowledge_portal.generators.audit._common import (
     _is_test_rel,
 )
 from knowledge_portal.generators.audit.clones import analyze_semantic_clones
-from knowledge_portal.generators.audit.js_antipatterns import _scan_js_vue_antipatterns
-from knowledge_portal.generators.audit.project_hygiene import _check_llms_txt_drift, _check_pyproject_and_lockfiles
 from knowledge_portal.generators.audit.health_v4_sections import (
     _SEV_ORDER,
     _Accumulators,
@@ -33,7 +32,11 @@ from knowledge_portal.generators.audit.health_v4_sections import (
     _severity_summary,
     _test_ratio_by_domain,
 )
+from knowledge_portal.generators.audit.js_antipatterns import _scan_js_vue_antipatterns
+from knowledge_portal.generators.audit.project_hygiene import _check_llms_txt_drift, _check_pyproject_and_lockfiles
 from knowledge_portal.generators.audit.reliability import _scan_python_ast_v4
+
+logger = get_logger(__name__)
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -98,11 +101,13 @@ def _load_schema_tables(data_dir: Path | None) -> list[str]:
     try:
         sc = json.loads(schema_file.read_text(encoding="utf-8"))
         return [str(t.get("name", "")) for t in (sc.get("tables") or []) if isinstance(t, dict) and t.get("name")]
-    except Exception:
+    except (OSError, ValueError, TypeError, AttributeError) as exc:
+        logger.debug("unreadable %s: %s", schema_file, exc)
         return []
 
 
 def _note_probes(acc: _Accumulators, rel: str, src: str) -> None:
+    """Remember whether a health/readiness probe exists and in which files."""
     for rx, attr in ((_PROBE_HEALTH_RE, "has_health_probe"), (_PROBE_READY_RE, "has_ready_probe")):
         if rx.search(src):
             setattr(acc, attr, True)
@@ -141,6 +146,7 @@ def _scan_line(acc: _Accumulators, s: str, rel: str, lineno: int, ext: str, is_c
 
 
 def _scan_lines(acc: _Accumulators, src: str, rel: str, ext: str, is_cli: bool) -> None:
+    """Run the per-line checks over every non-comment line of a source file."""
     for lineno, line in enumerate(src.splitlines(), 1):
         s = line.strip()
         if not s or s.startswith(("#", "//", "*")) or "nosec" in s:
@@ -173,6 +179,7 @@ def _scan_ast_or_js(acc: _Accumulators, rel: str, src: str, ext: str, is_test: b
 
 
 def _analyze_file(acc: _Accumulators, fpath: Path, rel: str, ext: str, size_bytes: int) -> None:
+    """Run every health-v4 check on one file and accumulate the results."""
     is_test = _is_test_rel(rel)
     is_cli = any(h in rel.lower() for h in _CLI_PATH_HINTS)
     if ext != ".sql":
@@ -183,7 +190,8 @@ def _analyze_file(acc: _Accumulators, fpath: Path, rel: str, ext: str, size_byte
 
     try:
         src = fpath.read_text(encoding="utf-8", errors="replace")
-    except Exception:
+    except OSError as exc:
+        logger.debug("skip unreadable %s: %s", fpath, exc)
         return
 
     loc = max(1, src.count("\n") + 1)

@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import pytest
 
 from knowledge_portal.generators.stack_inventory import generate_stack_inventory
 from unit._helpers import _git
@@ -85,11 +84,6 @@ def test_inventory_all_sections(tmp_path):
     assert (tmp_path / "out" / "stack_ecosystem.js").is_file()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="BUG: _scan_docker_services drops the last service when a top-level key (e.g. 'volumes:') follows it; "
-    "the top-level branch resets current_svc without flushing it (knowledge_portal/generators/stack_inventory.py).",
-)
 def test_last_compose_service_before_top_level_key_is_kept(tmp_path):
     proj = tmp_path / "c"
     _w(proj, "docker-compose.yml", "services:\n  web:\n    image: nginx:1\n  cache:\n    image: redis:7\nvolumes:\n  data:\n")

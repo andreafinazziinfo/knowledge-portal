@@ -99,15 +99,15 @@ def parse_proto_text(rel: str, text: str) -> dict[str, Any]:
         svc = m.group(1)
         brace_idx = clean.find("{", m.start())
         body = _extract_brace_block(clean, brace_idx) if brace_idx != -1 else ""
-        for rm in _PROTO_RPC_RE.finditer(body):
-            rpcs.append(
-                {
-                    "service": svc,
-                    "name": rm.group(1),
-                    "request": rm.group(2),
-                    "response": rm.group(3),
-                }
-            )
+        rpcs.extend(
+            {
+                "service": svc,
+                "name": rm.group(1),
+                "request": rm.group(2),
+                "response": rm.group(3),
+            }
+            for rm in _PROTO_RPC_RE.finditer(body)
+        )
 
     return {
         "file": rel,

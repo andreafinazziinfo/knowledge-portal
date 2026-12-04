@@ -22,6 +22,9 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 _IGNORE_DIRS = frozenset(
     {
@@ -88,11 +91,13 @@ _LOG_METHODS = frozenset({"debug", "info", "warning", "warn", "error", "exceptio
 
 
 def _is_test_path(rel: str) -> bool:
+    """True for test files and fixtures."""
     low = f"/{rel.lower()}"
     return any(h in low for h in ("/tests/", "/test/", "/test_", "_test.py", "conftest.py"))
 
 
 def _is_migration_file(rel: str) -> bool:
+    """True for SQL files and Alembic migration modules."""
     low = rel.lower()
     if low.endswith(".sql"):
         return (
@@ -105,10 +110,12 @@ def _is_migration_file(rel: str) -> bool:
 
 
 def _line_of_offset(text: str, offset: int) -> int:
+    """1-based line number of a character offset."""
     return text.count("\n", 0, max(0, offset)) + 1
 
 
 def _scan_sql_migration(src: str, rel: str) -> list[dict[str, Any]]:
+    """Flag destructive or locking DDL in a SQL migration."""
     findings: list[dict[str, Any]] = []
     lines = src.splitlines()
 
@@ -192,6 +199,7 @@ def _scan_sql_migration(src: str, rel: str) -> list[dict[str, Any]]:
 def _migration_finding(
     rule: str, severity: str, rel: str, lineno: int, detail: str, remediation: str
 ) -> dict[str, Any]:
+    """Build one migration-safety finding."""
     return {
         "rule": rule,
         "severity": severity,
@@ -204,6 +212,7 @@ def _migration_finding(
 
 
 def _alembic_op_finding(op_name: str, node: ast.Call, rel: str, lineno: int, raw_line: str) -> dict[str, Any] | None:
+    """Finding for a risky Alembic ``op.*`` call, or None."""
     if op_name in ("drop_table", "drop_column"):
         return _migration_finding(
             "SQL_DESTRUCTIVE_DDL",
@@ -243,11 +252,13 @@ _ALEMBIC_SCHEMA_OPS = ("create_index", "add_column", "alter_column", "create_for
 
 
 def _scan_alembic_migration(src: str, rel: str) -> list[dict[str, Any]]:
+    """Flag risky operations in an Alembic migration (AST based)."""
     findings: list[dict[str, Any]] = []
     lines = src.splitlines()
     try:
         tree = ast.parse(src)
-    except Exception:
+    except (SyntaxError, ValueError, RecursionError) as exc:
+        logger.debug("skip unparsable %s: %s", rel, exc)
         return findings
 
     has_alter_or_index = False
@@ -291,6 +302,8 @@ def _scan_alembic_migration(src: str, rel: str) -> list[dict[str, Any]]:
 
 @dataclass
 class _SreState:
+    """Mutable SRE-resilience facts gathered while scanning Python files."""
+
     py_files_scanned: int = 0
     has_graceful_shutdown: bool = False
     graceful_shutdown_files: list[str] = field(default_factory=list)
@@ -304,8 +317,10 @@ class _SreState:
 
 
 def _fstring_log_finding(node: ast.Call, rel: str) -> dict[str, Any] | None:
+    """Finding for an f-string used in a logging call, or None."""
     func = node.func
-    assert isinstance(func, ast.Attribute)
+    if not isinstance(func, ast.Attribute):
+        return None
     if func.attr not in _LOG_METHODS:
         return None
     owner = ""
@@ -345,6 +360,7 @@ def _scan_tree_for_http_and_logs(st: _SreState, tree: ast.AST, rel: str) -> bool
 
 
 def _scan_sre_python_file(st: _SreState, src: str, rel: str) -> None:
+    """Update the SRE state with the signals found in one Python file."""
     st.py_files_scanned += 1
     if _GRACEFUL_SHUTDOWN_RE.search(src):
         st.has_graceful_shutdown = True
@@ -362,7 +378,8 @@ def _scan_sre_python_file(st: _SreState, src: str, rel: str) -> None:
 
     try:
         tree = ast.parse(src)
-    except Exception:
+    except (SyntaxError, ValueError, RecursionError) as exc:
+        logger.debug("skip unparsable %s: %s", rel, exc)
         return
     if _scan_tree_for_http_and_logs(st, tree, rel):
         st.http_llm_client_files.append(rel)
@@ -371,6 +388,7 @@ def _scan_sre_python_file(st: _SreState, src: str, rel: str) -> None:
 
 
 def _read_limited(fpath: Path, limit: int) -> str | None:
+    """Read a text file unless it is larger than ``limit`` bytes."""
     try:
         if fpath.stat().st_size > limit:
             return None
@@ -380,6 +398,7 @@ def _read_limited(fpath: Path, limit: int) -> str | None:
 
 
 def _sre_gap(rule: str, severity: str, path: str, detail: str, remediation: str) -> dict[str, Any]:
+    """Build one SRE resilience gap entry."""
     return {
         "rule": rule,
         "severity": severity,
@@ -392,6 +411,7 @@ def _sre_gap(rule: str, severity: str, path: str, detail: str, remediation: str)
 
 
 def _sre_gaps(st: _SreState, http_without_retry: list[str]) -> list[dict[str, Any]]:
+    """List the resilience gaps found in the SRE scan state."""
     gaps: list[dict[str, Any]] = []
     scanned = st.py_files_scanned > 0
     if scanned and not st.has_graceful_shutdown:
@@ -438,6 +458,7 @@ def _sre_gaps(st: _SreState, http_without_retry: list[str]) -> list[dict[str, An
 
 
 def _sre_score(st: _SreState) -> int:
+    """SRE resilience score (0-100) from the detected practices."""
     score = 0
     if st.has_graceful_shutdown:
         score += 30
@@ -453,6 +474,7 @@ def _sre_score(st: _SreState) -> int:
 
 
 def _walk_migrations_and_sre(project_dir: Path, max_files: int) -> tuple[int, list[dict[str, Any]], _SreState]:
+    """Walk the project once: scan migrations and gather SRE signals."""
     migration_files_scanned = 0
     migration_findings: list[dict[str, Any]] = []
     st = _SreState()

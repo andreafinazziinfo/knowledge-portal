@@ -6,6 +6,10 @@ import json
 from pathlib import Path
 from typing import Any
 
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
+
 
 def analyze_db_health(data_dir: Path) -> dict[str, Any]:
     """Inspect db-schema.json for tables missing primary keys, hypertables, and CAGGs."""
@@ -24,7 +28,8 @@ def analyze_db_health(data_dir: Path) -> dict[str, Any]:
         }
     try:
         schema = json.loads(schema_file.read_text(encoding="utf-8"))
-    except Exception:
+    except (OSError, ValueError) as exc:
+        logger.debug("unreadable %s: %s", schema_file, exc)
         return {
             "available": False,
             "total_tables": 0,

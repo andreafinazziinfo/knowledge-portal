@@ -5,7 +5,6 @@ from __future__ import annotations
 import re
 from typing import Any
 
-
 # JS / TS / Vue Runtime Antipatterns (ADR-080 P0.2, 100% stdlib)
 _VUE_TEMPLATE_RE = re.compile(r"<template[^>]*>(.*?)</template>", re.IGNORECASE | re.DOTALL)
 

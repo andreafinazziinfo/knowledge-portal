@@ -148,6 +148,7 @@ def _severity_summary(
     rule_groups: dict[str, list[dict[str, Any]]],
     unreferenced_tables: list[str],
 ) -> list[dict[str, Any]]:
+    """Per-category critical/high/medium counts for the severity summary."""
     mutable_defaults = rule_groups["MUTABLE_DEFAULT_ARG"]
     unclosed_resources = rule_groups["UNCLOSED_RESOURCE"]
     swallowed_exceptions = rule_groups["SWALLOWED_EXCEPTION"]
@@ -209,6 +210,7 @@ def _codescene_section(
     coupling_enriched: list[dict[str, Any]],
     bus_by_dom: dict[str, dict[str, Any]],
 ) -> dict[str, Any]:
+    """CodeScene-style risk section (hotspot risk scores, top risky files)."""
     hidden_tc = list((git_crime_scene or {}).get("hidden_temporal_coupling") or [])
     max_cs_risk = float(
         (git_crime_scene or {}).get("max_codescene_risk") or (top_risks[0]["risk_score"] if top_risks else 0.0)
@@ -224,6 +226,7 @@ def _codescene_section(
 
 
 def _reliability_section(acc: _Accumulators, groups: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
+    """Reliability section: blocking async I/O, missing timeouts, silent excepts, mutable defaults, leaks."""
     mutable_defaults = groups["MUTABLE_DEFAULT_ARG"]
     unclosed_resources = groups["UNCLOSED_RESOURCE"]
     swallowed_exceptions = groups["SWALLOWED_EXCEPTION"]
@@ -292,6 +295,7 @@ def _runtime_sections(acc: _Accumulators) -> tuple[dict[str, Any], dict[str, Any
 
 
 def _observability_section(acc: _Accumulators) -> dict[str, Any]:
+    """Observability section: print/console usage and health/readiness probe presence."""
     return {
         "prod_print_count": acc.counters["prod_print_count"],
         "prod_console_log_count": acc.counters["prod_console_log_count"],
@@ -303,6 +307,7 @@ def _observability_section(acc: _Accumulators) -> dict[str, Any]:
 
 
 def _db_governance_section(acc: _Accumulators, unreferenced_tables: list[str]) -> dict[str, Any]:
+    """DB governance section: N+1 loops, unbounded selects and unreferenced tables."""
     return {
         "n_plus_one_count": len(acc.n_plus_one),
         "n_plus_one_loops": acc.n_plus_one[:25],
@@ -314,6 +319,7 @@ def _db_governance_section(acc: _Accumulators, unreferenced_tables: list[str]) -
 
 
 def _api_governance_section(acc: _Accumulators, openapi_info: dict[str, Any]) -> dict[str, Any]:
+    """API governance section: mutating routes, router-level protection, unprotected routes and OpenAPI info."""
     return {
         "mutating_routes_scanned": acc.counters["mutating_routes_scanned"],
         "router_protected_count": acc.counters["router_protected_routes"],

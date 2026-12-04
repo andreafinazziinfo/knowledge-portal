@@ -17,7 +17,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .arch_health_scc import _tarjan_scc  # noqa: F401  (re-export)
+from .arch_health_scc import _tarjan_scc
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 _ENTRY_HINTS = (
     "main",
@@ -41,11 +44,13 @@ _DENY_SEGMENTS = ("frozen", ".git", "node_modules", "__pycache__")
 
 
 def _is_denied(path_str: str) -> bool:
+    """True when any path segment is in the deny list (vendor, build, test output, ...)."""
     parts = [p.lower() for p in path_str.replace("\\", "/").split("/")]
     return any(seg in _DENY_SEGMENTS for seg in parts)
 
 
 def _domain_of(path_str: str) -> str:
+    """Domain bucket (first two or three path segments) of a module path."""
     parts = [p for p in str(path_str or "").replace("\\", "/").split("/") if p]
     if len(parts) >= 3 and parts[0] in ("backend", "frontend", "src", "packages"):
         return f"{parts[0]}/{parts[1]}/{parts[2]}" if parts[1] in ("app", "src") else f"{parts[0]}/{parts[1]}"
@@ -66,6 +71,7 @@ class _ModuleIndex:
     symbol_count_total: int = 0
 
     def resolve(self, ref: str) -> str | None:
+        """Resolve a graph reference (module key, node id or path) to a module key."""
         if ref in self.modules:
             return ref
         if ref in self.id_to_mod:
@@ -80,6 +86,7 @@ class _ModuleIndex:
 
 
 def _update_module_types(m: dict[str, Any], n: dict[str, Any], lbl_low: str) -> None:
+    """Update module LOC and type flags (interface/class/function counts) from a graph node."""
     m["symbols"] += 1
     m["loc"] = max(m["loc"], int(n.get("loc") or n.get("lines") or n.get("size") or 0))
     ntype = str(n.get("type") or "").lower()
@@ -91,6 +98,7 @@ def _update_module_types(m: dict[str, Any], n: dict[str, Any], lbl_low: str) -> 
 
 
 def _index_node(idx: _ModuleIndex, n: dict[str, Any]) -> None:
+    """Add one graph node to the module index (skips denied paths)."""
     nid = str(n["id"])
     raw_path = str(n.get("path") or n.get("label") or nid).replace("\\", "/")
     if _is_denied(raw_path) or _is_denied(nid):
@@ -137,6 +145,7 @@ def _build_module_index(raw_nodes: list[Any]) -> _ModuleIndex:
 def _build_module_edges(
     idx: _ModuleIndex, raw_edges: list[Any]
 ) -> tuple[dict[str, set[str]], dict[str, int], dict[str, int], list[dict[str, str]], dict[tuple[str, str], int]]:
+    """Build module adjacency, degree counts, layer violations and domain-to-domain edge counts."""
     modules = idx.modules
     adj: dict[str, set[str]] = {mk: set() for mk in modules}
     in_deg: dict[str, int] = defaultdict(int)
@@ -174,6 +183,7 @@ def _build_module_edges(
 def _classify_modules(
     modules: dict[str, dict[str, Any]], in_deg: dict[str, int], out_deg: dict[str, int]
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, list[str]]]:
+    """Split modules into orphans, hubs and files per domain."""
     orphans: list[dict[str, Any]] = []
     hubs: list[dict[str, Any]] = []
     domain_files: dict[str, list[str]] = defaultdict(list)
@@ -210,6 +220,7 @@ def _classify_modules(
 
 
 def _martin_zone(instability: float, abstractness: float, distance: float) -> str:
+    """Classify a module on Martin's main-sequence chart from instability, abstractness and distance."""
     if distance <= 0.35:
         return "Balanced"
     if instability < 0.5 and abstractness < 0.5:
@@ -388,6 +399,7 @@ def _match_arch_pattern(path_str: str, pattern: str) -> bool:
 
 
 def _locate_rules_file(project_dir: Path | None, rules_file: Path | None) -> Path | None:
+    """Locate the architecture rules file (explicit path or ``.arch-rules.json`` in the project)."""
     if rules_file is not None and Path(rules_file).is_file():
         return Path(rules_file).resolve()
     if project_dir is not None:
@@ -398,6 +410,7 @@ def _locate_rules_file(project_dir: Path | None, rules_file: Path | None) -> Pat
 
 
 def _rules_unavailable() -> dict[str, Any]:
+    """Fitness-gate result used when no rules file exists."""
     return {
         "available": False,
         "rules_file": None,
@@ -411,6 +424,7 @@ def _rules_unavailable() -> dict[str, Any]:
 
 
 def _rules_invalid(rpath: Path, exc: Exception) -> dict[str, Any]:
+    """Fitness-gate result used when the rules file cannot be read or parsed."""
     return {
         "available": True,
         "rules_file": str(rpath.name),
@@ -559,16 +573,13 @@ def generate_arch_health(
     data_dir: Path, project_dir: Path | None = None, rules_file: Path | None = None
 ) -> dict[str, Any]:
     """Read graph.json from data_dir, run 8-pillar audit analyzers, and write arch-health.json."""
-    from knowledge_portal.generators.audit_analyzers import (
-        analyze_code_complexity_and_ai_readiness,
-        analyze_coverage_reports,
-        analyze_db_health,
-        analyze_extended_health_checks,
-        analyze_git_crime_scene,
-        analyze_health_v4,
-        build_actionable_fix_queue,
-        record_health_history,
-    )
+    from knowledge_portal.generators.audit.coverage import analyze_coverage_reports
+    from knowledge_portal.generators.audit.database import analyze_db_health
+    from knowledge_portal.generators.audit.git_risk import analyze_git_crime_scene
+    from knowledge_portal.generators.audit.health_v4 import analyze_health_v4
+    from knowledge_portal.generators.audit.metrics import analyze_code_complexity_and_ai_readiness
+    from knowledge_portal.generators.audit.reporting import build_actionable_fix_queue, record_health_history
+    from knowledge_portal.generators.audit.security import analyze_extended_health_checks
 
     data_dir = Path(data_dir)
     graph_file = data_dir / "graph.json"
@@ -576,7 +587,8 @@ def generate_arch_health(
     if graph_file.exists():
         try:
             graph_data = json.loads(graph_file.read_text(encoding="utf-8"))
-        except Exception:
+        except (OSError, ValueError) as exc:
+            logger.debug("ignore unreadable %s: %s", graph_file, exc)
             graph_data = {}
 
     report = compute_arch_health(graph_data)
@@ -605,7 +617,8 @@ def generate_arch_health(
         if dead_code_file.exists():
             try:
                 dead_code_data = json.loads(dead_code_file.read_text(encoding="utf-8"))
-            except Exception:
+            except (OSError, ValueError) as exc:
+                logger.debug("dead-code.json unreadable, regenerating: %s", exc)
                 dead_code_data = generate_call_graph(pdir, data_dir).get("dead_code") or {}
         else:
             dead_code_data = generate_call_graph(pdir, data_dir).get("dead_code") or {}
@@ -847,6 +860,7 @@ def generate_arch_health(
 
 
 def _load_current_graph(curr_path: Path) -> tuple[set[str], set[tuple[str, str]]]:
+    """Load module ids and edges from the current graph.json (empty when missing or invalid)."""
     curr_mods: set[str] = set()
     curr_edges: set[tuple[str, str]] = set()
     if curr_path.exists():
@@ -863,12 +877,13 @@ def _load_current_graph(curr_path: Path) -> tuple[set[str], set[tuple[str, str]]
                     t = str(e.get("target", "")).replace("\\", "/")
                     if s and t and s != t and not _is_denied(s) and not _is_denied(t):
                         curr_edges.add((s, t))
-        except Exception:
-            pass
+        except (OSError, ValueError, TypeError, AttributeError) as exc:
+            logger.debug("ignore malformed current graph: %s", exc)
     return curr_mods, curr_edges
 
 
 def _load_previous_snapshot(prev_path: Path) -> tuple[bool, set[str], set[tuple[str, str]]]:
+    """Load the previous graph snapshot: (has_previous, modules, edges)."""
     has_prev = prev_path.exists()
     prev_mods: set[str] = set()
     prev_edges: set[tuple[str, str]] = set()
@@ -882,20 +897,22 @@ def _load_previous_snapshot(prev_path: Path) -> tuple[bool, set[str], set[tuple[
                     t = str(e.get("target", "")).replace("\\", "/")
                     if s and t and s != t:
                         prev_edges.add((s, t))
-        except Exception:
+        except (OSError, ValueError, TypeError, AttributeError) as exc:
+            logger.debug("ignore malformed previous graph: %s", exc)
             has_prev = False
     return has_prev, prev_mods, prev_edges
 
 
 def _load_history(hist_path: Path) -> list[dict[str, Any]]:
+    """Load the health history list (empty when missing or invalid)."""
     history: list[dict[str, Any]] = []
     if hist_path.exists():
         try:
             loaded = json.loads(hist_path.read_text(encoding="utf-8"))
             if isinstance(loaded, list):
                 history = loaded
-        except Exception:
-            pass
+        except (OSError, ValueError) as exc:
+            logger.debug("ignore unreadable health history %s: %s", hist_path, exc)
     return history
 
 

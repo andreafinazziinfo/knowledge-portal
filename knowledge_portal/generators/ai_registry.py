@@ -20,6 +20,9 @@ import time
 from collections import Counter
 from pathlib import Path
 from typing import Any
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 _IGNORE_DIRS = frozenset(
     {
@@ -57,6 +60,7 @@ _PROMPT_VAR_RE = re.compile(r"(?:SYSTEM_PROMPT|PROMPT_TEMPLATE|_PROMPT\b|INSTRUC
 
 
 def _is_ignored(rel: str) -> bool:
+    """True for ignored dirs, frozen, test files and the registry module itself."""
     parts = [p.lower() for p in rel.replace("\\", "/").split("/")]
     if any(p in _IGNORE_DIRS or p.startswith(".") for p in parts[:-1]) or "frozen" in parts:
         return True
@@ -64,6 +68,76 @@ def _is_ignored(rel: str) -> bool:
         return True
     low = f"/{rel.lower()}"
     return any(h in low for h in ("/tests/", "/test/", "/test_", "_test.py", ".spec.", ".test."))
+
+
+def _scan_model_ids(
+    src: str, rel: str, file_sdks: list[str], model_refs: list[dict[str, Any]], guardrails: list[dict[str, Any]]
+) -> None:
+    """Collect model-ID references per line, flagging deprecated or floating ``:latest`` models."""
+    for lineno, line in enumerate(src.splitlines(), 1):
+        s = line.strip()
+        if not s or s.startswith(("#", "//")):
+            continue
+        for m in _MODEL_ID_RE.finditer(s):
+            mid = m.group(1)
+            is_dep = any(d in mid.lower() for d in _DEPRECATED_MODELS) or mid.lower().endswith(":latest")
+            model_refs.append(
+                {
+                    "model": mid,
+                    "sdk": file_sdks[0] if file_sdks else "LLM",
+                    "file": rel,
+                    "line": lineno,
+                    "deprecated_or_unpinned": is_dep,
+                }
+            )
+            if is_dep:
+                guardrails.append(
+                    {
+                        "severity": "MEDIUM",
+                        "rule": "UNPINNED_OR_DEPRECATED_MODEL",
+                        "file": rel,
+                        "line": lineno,
+                        "detail": f"Model ID `{mid}` is deprecated or uses floating `:latest` tag.",
+                    }
+                )
+
+
+def _scan_python_prompts(
+    tree: ast.AST, rel: str, prompts: list[dict[str, Any]], guardrails: list[dict[str, Any]]
+) -> None:
+    """Prompt-looking Python constants (catalog) and f-string prompt assignments (injection surface)."""
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Assign):
+            continue
+        for tgt in node.targets:
+            tname = tgt.id if isinstance(tgt, ast.Name) else ""
+            if not tname or not _PROMPT_VAR_RE.search(tname):
+                continue
+            lineno = getattr(node, "lineno", 1)
+            if (
+                isinstance(node.value, ast.Constant)
+                and isinstance(node.value.value, str)
+                and len(node.value.value) >= 25
+            ):
+                prompts.append(
+                    {
+                        "name": tname,
+                        "file": rel,
+                        "line": lineno,
+                        "est_tokens": max(1, len(node.value.value) // 4),
+                        "kind": "python_constant",
+                    }
+                )
+            elif isinstance(node.value, ast.JoinedStr):
+                guardrails.append(
+                    {
+                        "severity": "HIGH",
+                        "rule": "PROMPT_INJECTION_SURFACE",
+                        "file": rel,
+                        "line": lineno,
+                        "detail": f"Dynamic f-string interpolation directly inside `{tname}` — validate/escape untrusted variables.",
+                    }
+                )
 
 
 def generate_ai_registry(project_dir: Path, data_dir: Path, max_files: int = 2500) -> dict[str, Any]:
@@ -125,69 +199,15 @@ def generate_ai_registry(project_dir: Path, data_dir: Path, max_files: int = 250
                     sdk_counts[sdk_name] += 1
                     sdk_usages.append({"sdk": sdk_name, "file": rel})
 
-            for lineno, line in enumerate(src.splitlines(), 1):
-                s = line.strip()
-                if not s or s.startswith(("#", "//")):
-                    continue
-                for m in _MODEL_ID_RE.finditer(s):
-                    mid = m.group(1)
-                    is_dep = any(d in mid.lower() for d in _DEPRECATED_MODELS) or mid.lower().endswith(":latest")
-                    model_refs.append(
-                        {
-                            "model": mid,
-                            "sdk": file_sdks[0] if file_sdks else "LLM",
-                            "file": rel,
-                            "line": lineno,
-                            "deprecated_or_unpinned": is_dep,
-                        }
-                    )
-                    if is_dep:
-                        guardrails.append(
-                            {
-                                "severity": "MEDIUM",
-                                "rule": "UNPINNED_OR_DEPRECATED_MODEL",
-                                "file": rel,
-                                "line": lineno,
-                                "detail": f"Model ID `{mid}` is deprecated or uses floating `:latest` tag.",
-                            }
-                        )
+            _scan_model_ids(src, rel, file_sdks, model_refs, guardrails)
 
             if ext == ".py":
                 try:
                     tree = ast.parse(src)
-                except Exception:
+                except (SyntaxError, ValueError, RecursionError) as exc:
+                    logger.debug("skip unparsable %s: %s", rel, exc)
                     continue
-                for node in ast.walk(tree):
-                    if isinstance(node, ast.Assign):
-                        for tgt in node.targets:
-                            tname = tgt.id if isinstance(tgt, ast.Name) else ""
-                            if not tname or not _PROMPT_VAR_RE.search(tname):
-                                continue
-                            lineno = getattr(node, "lineno", 1)
-                            if (
-                                isinstance(node.value, ast.Constant)
-                                and isinstance(node.value.value, str)
-                                and len(node.value.value) >= 25
-                            ):
-                                prompts.append(
-                                    {
-                                        "name": tname,
-                                        "file": rel,
-                                        "line": lineno,
-                                        "est_tokens": max(1, len(node.value.value) // 4),
-                                        "kind": "python_constant",
-                                    }
-                                )
-                            elif isinstance(node.value, ast.JoinedStr):
-                                guardrails.append(
-                                    {
-                                        "severity": "HIGH",
-                                        "rule": "PROMPT_INJECTION_SURFACE",
-                                        "file": rel,
-                                        "line": lineno,
-                                        "detail": f"Dynamic f-string interpolation directly inside `{tname}` — validate/escape untrusted variables.",
-                                    }
-                                )
+                _scan_python_prompts(tree, rel, prompts, guardrails)
 
     unique_models = sorted({m["model"] for m in model_refs})
     payload: dict[str, Any] = {

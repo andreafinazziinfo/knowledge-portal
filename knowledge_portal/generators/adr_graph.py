@@ -58,6 +58,7 @@ _DOMAIN_RULES: list[tuple[str, tuple[str, ...]]] = [
 
 
 def _normalize_status(raw: str) -> str:
+    """Map free-form ADR status text (English/Italian) to Accepted/Proposed/Superseded/Deprecated."""
     low = raw.strip().lower()
     if "supersed" in low or "replaced" in low or "sostituit" in low:
         return "Superseded"
@@ -75,6 +76,7 @@ def _normalize_status(raw: str) -> str:
 
 
 def _infer_domain(title: str, text: str) -> str:
+    """Guess the ADR domain from keyword rules over its title and body."""
     hay = f"{title}\n{text[:1200]}".lower()
     for domain, keywords in _DOMAIN_RULES:
         if any(kw in hay for kw in keywords):
@@ -83,6 +85,7 @@ def _infer_domain(title: str, text: str) -> str:
 
 
 def _normalize_adr_token(raw_token: str) -> tuple[str, int | None]:
+    """Normalize an ADR token such as ``72`` or ``ADR-072`` to ``("ADR-072", 72)``."""
     token = raw_token.upper().replace("_", "-")
     if token.isdigit():
         num = int(token)
@@ -91,6 +94,7 @@ def _normalize_adr_token(raw_token: str) -> tuple[str, int | None]:
 
 
 def _extract_adr_id(fpath: Path, title: str) -> tuple[str, int | None]:
+    """Extract the ADR id from the file name or title; returns (id, number)."""
     for source in (fpath.stem, title):
         m = _ADR_ID_RE.search(source)
         if m:
@@ -99,6 +103,7 @@ def _extract_adr_id(fpath: Path, title: str) -> tuple[str, int | None]:
 
 
 def _extract_summary(text: str) -> str:
+    """First meaningful paragraph of an ADR, used as its summary."""
     for para in text.split("\n\n"):
         cleaned = para.strip()
         if not cleaned or cleaned.startswith("#") or cleaned.startswith("---") or cleaned.startswith("```"):
@@ -111,6 +116,7 @@ def _extract_summary(text: str) -> str:
 
 
 def _discover_adr_files(project_dir: Path) -> list[Path]:
+    """Find ADR markdown files under the conventional docs directories."""
     candidates: list[Path] = []
     seen: set[Path] = set()
     adr_dirs = [
@@ -133,6 +139,7 @@ def _discover_adr_files(project_dir: Path) -> list[Path]:
 
 
 def _discover_runbook_files(project_dir: Path) -> list[Path]:
+    """Find runbook markdown files under the conventional docs directories."""
     candidates: list[Path] = []
     seen: set[Path] = set()
     rb_dirs = [
@@ -167,6 +174,7 @@ def _discover_runbook_files(project_dir: Path) -> list[Path]:
 
 
 def _parse_runbook(fpath: Path, project_dir: Path) -> dict[str, Any]:
+    """Parse a runbook into title, category, summary, steps and shell commands."""
     text = fpath.read_text(encoding="utf-8", errors="replace")
     rel = str(fpath.relative_to(project_dir)).replace("\\", "/")
     m_title = _HEADING_RE.search(text)

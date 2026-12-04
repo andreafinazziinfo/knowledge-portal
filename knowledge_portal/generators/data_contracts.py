@@ -41,8 +41,8 @@ from knowledge_portal.generators.data_contracts_common import (  # noqa: F401
     _iter_source_files,
     _safe_unparse,
 )
-from knowledge_portal.generators.data_contracts_proto_parse import *  # noqa: F401,F403
-from knowledge_portal.generators.data_contracts_proto_parse import parse_proto_text  # noqa: F401
+from knowledge_portal.generators.data_contracts_proto_parse import *  # noqa: F403
+from knowledge_portal.generators.data_contracts_proto_parse import parse_proto_text
 from knowledge_portal.generators.data_contracts_python import (  # noqa: F401
     _HTTP_STATUS_NAME_MAP,
     _resolve_status_code,
@@ -75,11 +75,13 @@ _SCRIPT_TAG_RE = re.compile(r"<script\b[^>]*>(.*?)</script>", re.DOTALL | re.IGN
 
 
 def _to_snake(name: str) -> str:
+    """Convert ``CamelCase`` to ``snake_case``."""
     s1 = re.sub(r"(.)([A-Z][a-z]+)", r"\1_\2", name)
     return re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", s1).lower()
 
 
 def _normalize_model_key(name: str) -> str:
+    """Normalize a model name (strip Schema/DTO/Model suffixes) for matching across stacks."""
     low = re.sub(r"[^a-z0-9]", "", name.lower())
     for suffix in ("schema", "dto", "model"):
         if len(low) > len(suffix) + 3 and low.endswith(suffix):
@@ -89,6 +91,7 @@ def _normalize_model_key(name: str) -> str:
 
 
 def _canonical_py_type(py_type: str) -> str:
+    """Canonical form of a Python type annotation (Optional and ``| None`` removed)."""
     t = py_type.strip()
     t = re.sub(r"\bOptional\[(.*)\]", r"\1", t)
     t = re.sub(r"\s*\|\s*None\b", "", t)
@@ -113,6 +116,7 @@ def _canonical_py_type(py_type: str) -> str:
 
 
 def _canonical_ts_type(ts_type: str) -> str:
+    """Canonical form of a TypeScript type (null/undefined unions removed)."""
     t = ts_type.strip()
     t = re.sub(r"\s*\|\s*(?:null|undefined)\b", "", t)
     t = re.sub(r"\b(?:null|undefined)\s*\|\s*", "", t).strip()
@@ -135,14 +139,14 @@ def _canonical_ts_type(ts_type: str) -> str:
 
 
 def _types_compatible(py_type: str, ts_type: str) -> bool:
+    """True when a Python and a TypeScript type are considered compatible."""
     cp = _canonical_py_type(py_type)
     ct = _canonical_ts_type(ts_type)
-    if cp == ct or cp == "any" or ct == "any" or cp == "custom" or ct == "custom":
-        return True
-    return False
+    return bool(cp == ct or cp == "any" or ct == "any" or cp == "custom" or ct == "custom")
 
 
 def _parse_ts_fields(body: str) -> list[dict[str, Any]]:
+    """Parse the fields of a TypeScript interface/type body."""
     fields: list[dict[str, Any]] = []
     seen: set[str] = set()
     for raw_line in body.splitlines():
@@ -169,6 +173,7 @@ def _parse_ts_fields(body: str) -> list[dict[str, Any]]:
 
 
 def _scan_typescript_types(project_dir: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Scan TypeScript sources for interfaces/types and frontend error handlers (test files skipped)."""
     ts_types: list[dict[str, Any]] = []
     fe_error_handlers: list[dict[str, Any]] = []
 
@@ -239,6 +244,7 @@ def _scan_typescript_types(project_dir: Path) -> tuple[list[dict[str, Any]], lis
 
 
 def _scan_migrations(project_dir: Path, all_tables: set[str]) -> dict[str, set[str]]:
+    """Map table names to the migration files (SQL or Alembic) that mention them."""
     migrations_by_table: dict[str, set[str]] = defaultdict(set)
     for fpath in _iter_source_files(project_dir, {".sql", ".py"}):
         rel = fpath.relative_to(project_dir).as_posix()
@@ -266,6 +272,7 @@ def _compute_schema_drift(
     pydantic_models: list[dict[str, Any]],
     ts_types: list[dict[str, Any]],
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Compare backend (Pydantic/ORM) and frontend (TypeScript) fields to find schema drift."""
     ts_by_key: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for t in ts_types:
         if t.get("fields"):

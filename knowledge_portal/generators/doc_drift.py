@@ -16,31 +16,44 @@ from pathlib import Path
 from typing import Any
 
 from knowledge_portal.core.gitsafe import safe_git_ref
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 _IGNORE_DIRS = frozenset({".git", "node_modules", "dist", "build", ".venv", "venv", "__pycache__", "frozen"})
 
 
+def _git_diff_names(project_dir: Path, ref_arg: str) -> list[str] | None:
+    """Return changed file names for one ``git diff`` ref range (None when git fails or prints nothing)."""
+    try:
+        proc = subprocess.run(  # nosec B603 B607  # noqa: S603  # fixed git argv, no shell, read-only
+            ["git", "-C", str(project_dir), "diff", "--name-only", "--end-of-options", ref_arg],  # noqa: S607
+            capture_output=True,
+            text=True,
+            timeout=8,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        logger.debug("git diff unavailable for %s: %s", ref_arg, exc)
+        return None
+    if proc.returncode == 0 and proc.stdout.strip():
+        return [
+            ln.strip().replace("\\", "/")
+            for ln in proc.stdout.splitlines()
+            if ln.strip() and "frozen/" not in ln.lower()
+        ]
+    return None
+
+
 def _git_changed_files(project_dir: Path, base: str = "main") -> list[str]:
+    """List files changed relative to ``base`` (falls back to the last commit)."""
     base = safe_git_ref(base, "main")
     if not (project_dir / ".git").exists():
         return []
     for ref_arg in (f"{base}...HEAD", f"{base}..HEAD", "HEAD~1..HEAD"):
-        try:
-            proc = subprocess.run(  # nosec B603 B607
-                ["git", "-C", str(project_dir), "diff", "--name-only", "--end-of-options", ref_arg],
-                capture_output=True,
-                text=True,
-                timeout=8,
-                check=False,
-            )
-            if proc.returncode == 0 and proc.stdout.strip():
-                return [
-                    ln.strip().replace("\\", "/")
-                    for ln in proc.stdout.splitlines()
-                    if ln.strip() and "frozen/" not in ln.lower()
-                ]
-        except Exception:
-            continue
+        names = _git_diff_names(project_dir, ref_arg)
+        if names is not None:
+            return names
     return []
 
 
@@ -102,10 +115,10 @@ def detect_doc_drift(
             dirs[:] = [d for d in dirs if d not in _IGNORE_DIRS and not d.startswith(".")]
             for fname in files:
                 low = fname.lower()
-                if low.startswith("test_") or ".spec." in low or ".test." in low:
-                    if any(st in low for st in stems):
-                        rel = str((Path(root) / fname).relative_to(project_dir)).replace("\\", "/")
-                        impacted_tests.append(rel)
+                is_test_name = low.startswith("test_") or ".spec." in low or ".test." in low
+                if is_test_name and any(st in low for st in stems):
+                    rel = str((Path(root) / fname).relative_to(project_dir)).replace("\\", "/")
+                    impacted_tests.append(rel)
 
     stale_docs.sort(key=lambda d: (-len(d["referenced_changed_files"]), d["doc"]))
     return {
