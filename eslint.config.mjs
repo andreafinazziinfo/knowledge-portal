@@ -15,7 +15,7 @@ const portalGlobals = Object.fromEntries(
 
 const escape = {
   taggedTemplates: ['Portal.html'],
-  methods: ['Portal.esc.html', 'Portal.esc.attr', 'DOMPurify.sanitize'],
+  methods: ['Portal.html.join', 'Portal.esc.html', 'Portal.esc.attr', 'DOMPurify.sanitize'],
 };
 
 export default [

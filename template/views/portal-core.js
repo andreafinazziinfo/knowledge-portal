@@ -2,7 +2,10 @@
  *
  * Contract used by dashboard.html and every view:
  *   Portal.esc.html(v) / Portal.esc.attr(v)   escape untrusted values for text / attribute context
- *   Portal.html`...${v}...`                    tagged template: every ${v} is escaped with esc.html
+ *   Portal.html`...${v}...`                    tagged template: every ${v} is escaped with esc.html unless it is
+ *                                              itself the result of Portal.html (nesting is safe); arrays are
+ *                                              flattened. Returns a SafeHtml (toString() gives the markup).
+ *   Portal.html.join(items, sep)               like items.join(sep) for markup: SafeHtml kept, the rest escaped
  *   Portal.api(path, {method, json, signal})   fetch wrapper: JSON body + Content-Type, auth token,
  *                                              throws Portal.ApiError on non-2xx, returns parsed JSON
  *   Portal.token.get() / set(t) / clear()      token kept in sessionStorage (asked once on 401)
@@ -24,11 +27,36 @@
       return MAP[c];
     });
   }
+  // Markup produced by Portal.html / Portal.html.join. Only instances are inserted verbatim by a later
+  // Portal.html; everything else (strings, numbers, ...) is escaped, so nesting never double-escapes.
+  function SafeHtml(s) {
+    this.s = s;
+  }
+  SafeHtml.prototype.toString = function () {
+    return this.s;
+  };
+  SafeHtml.prototype.valueOf = function () {
+    return this.s;
+  };
+  Object.defineProperty(SafeHtml.prototype, 'length', {
+    get: function () {
+      return this.s.length;
+    },
+  });
+  function part(v) {
+    if (v instanceof SafeHtml) return v.s;
+    if (Array.isArray(v)) return v.map(part).join(',');
+    return escHtml(v);
+  }
   function htmlTag(strings) {
     var out = strings[0];
-    for (var i = 1; i < arguments.length; i++) out += escHtml(arguments[i]) + strings[i];
-    return out;
+    for (var i = 1; i < arguments.length; i++) out += part(arguments[i]) + strings[i];
+    return new SafeHtml(out);
   }
+  // Array.prototype.join for markup: SafeHtml items are kept, everything else is escaped.
+  htmlTag.join = function (items, sep) {
+    return new SafeHtml(Array.prototype.map.call(items || [], part).join(sep === undefined ? '' : part(sep)));
+  };
 
   var TOKEN_KEY = 'portal.apiToken';
   var token = {
