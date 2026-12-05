@@ -59,7 +59,7 @@ def test_arch_rules_fitness_gate_and_cli_exit_code(tmp_path: Path) -> None:
     proc_fail = subprocess.run(
         [sys.executable, "-m", "knowledge_portal.cli", "gate", "--dir", str(proj), "--data-dir", str(data)],
         capture_output=True,
-        text=True,
+        text=True, encoding="utf-8", errors="replace",
         check=False,
     )
     assert proc_fail.returncode != 0
@@ -82,7 +82,7 @@ def test_arch_rules_fitness_gate_and_cli_exit_code(tmp_path: Path) -> None:
     proc_pass = subprocess.run(
         [sys.executable, "-m", "knowledge_portal.cli", "gate", "--dir", str(proj), "--data-dir", str(data)],
         capture_output=True,
-        text=True,
+        text=True, encoding="utf-8", errors="replace",
         check=False,
     )
     assert proc_pass.returncode == 0

@@ -78,7 +78,7 @@ def test_facade_import_is_idempotent_and_acyclic() -> None:
 
 def test_module_sizes_under_limit() -> None:
     for m in (budget_core, slicing, diff_guard, diff_check, handoff, queries, summary_views):
-        assert len(Path(m.__file__).read_text().splitlines()) < 500
+        assert len(Path(m.__file__).read_text(encoding="utf-8").splitlines()) < 500
 
 
 def test_estimate_and_truncate_invariants() -> None:

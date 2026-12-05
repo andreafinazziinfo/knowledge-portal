@@ -116,7 +116,16 @@ def _split_env_list(name: str) -> list[str]:
 
 def _part_violations(parts: list[str]) -> bool:
     """True when any path component is empty, dotted, a traversal or a denied directory."""
-    return any(part in ("..", "") or part.startswith(".") or part in _DENY_PARTS for part in parts)
+    return any(
+        part in ("..", "")
+        or part.startswith(".")
+        or part.lower() in _DENY_PARTS  # case-insensitive file systems (Windows, macOS)
+        # Windows resolves "name." / "name " to "name" and "name:stream" to an alternate data stream or drive path,
+        # which would sidestep the deny lists; no legitimate served file needs these shapes on any platform.
+        or part.endswith((".", " "))
+        or ":" in part
+        for part in parts
+    )
 
 
 def safe_resolve_under(base_dir: Path, rel_path: str, url_encoded: bool = False) -> Path | None:
