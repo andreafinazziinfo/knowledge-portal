@@ -126,6 +126,29 @@ repo no-cache [9.0, 10.04, 15.14], cache [3.22, 2.77, 2.74].
 The earlier "72x-118x, under 1 s" warm-rebuild claim is not reproduced here for the repository
 (about 3.6x, ~2.8 s); it holds only roughly for the tiny sample project.
 
+### 3.1 Cold-scan optimisation (2026-12-05)
+
+Measured on 2026-12-05, Python 3.13.18, Linux x86_64, 2 CPUs, on a shared machine (load average 2 to 3,
+so absolute numbers are noisy; base and new runs were measured back to back). Median of 3 runs of
+`python -m knowledge_portal.cli scan <path> --data-dir <tmp> [--no-cache]`.
+Base is commit `a75a990`; new adds `core/astcache.py` (one `ast.parse` and one `ast.walk` list per file,
+shared by all generators) and `core/prefetch.py` (heavy audit analyzers computed by a forked child during
+Waves A/B; set `KP_NO_PREFETCH=1` to disable).
+
+| Corpus | Cold base | Cold new | Speedup | Warm base | Warm new |
+|---|---:|---:|---:|---:|---:|
+| `sample_project/` | 1.04 to 1.12 s | 1.04 to 1.11 s | ~1.0x (noise) | 0.14 s | 0.15 s |
+| repository copy (278 py files, ~22k lines, with docs) | 6.7 to 7.4 s | 3.7 to 3.8 s | 1.8x to 2.0x | 0.16 s | 0.17 s |
+| synthetic: 3 copies of the repository (~830 py files) | 23.0 s | 11.2 s | 2.1x | 0.22 s | 0.30 s (noise, <0.1 s in-process) |
+
+Profile of the repository copy (cProfile, `--sequential`): before, `ast.walk` and its helpers took
+13.5 s of 26.6 s cumulative (3.97 M `walk` calls, `ast.parse` called 2,252 times for 278 files);
+after, `ast.parse` is called 260 to 660 times (clone detection keeps its own mutable trees) and
+`ast.walk` calls fall from 3.97 M to ~0.38 M. The biggest remaining items are the reliability visitor
+(`reliability_scan.visit`), the shared `fast_walk`, and semantic-clone fingerprinting.
+
+Reproduce: `python scripts/bench/bench_scan.py --big --json scan.json` (adds the 3x corpus).
+
 ## 4. Performance regression budget (CI)
 
 `scripts/bench/bench_check.py` measures, in a temporary copy of `sample_project/`, the median of 3
