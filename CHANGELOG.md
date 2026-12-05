@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added `SECURITY.md` with private vulnerability reporting and hardening notes.
 - Frontend 2.0: the dashboard and all 40 views have no inline scripts and no `on*=` handlers (code moved to `template/dashboard/*.js` and `template/views/js/*.js`, shared `portal-core.js`), so the default CSP no longer allows `'unsafe-inline'` scripts. Fixed XSS sinks in force-graph tooltips, CI trigger lists, community colours in style attributes, `jumpToView`, and the floorplan generator (YAML values are now escaped and colours validated).
 
+### Deprecated
+- The facade modules `knowledge_portal.server` (except `run_server` and `iter_routes`), `knowledge_portal.mcp_server` (except `PortalMcpEngine` and `run_mcp_stdio`), `knowledge_portal.mcp_budget`, `knowledge_portal.codemode_sandbox`, `knowledge_portal.generators.audit_analyzers` and the parser re-exports of `knowledge_portal.scanner.polyglot` now emit a `DeprecationWarning` naming the replacement module when a name is imported from them; removal in 2.0. See "Public API" in `docs/ARCHITECTURE.md`. The CLI, `python -m` entry points and the public names above are unaffected.
+
 ### Added
 - `GET /healthz` (liveness) and `GET /readyz` (readiness, `503` with reasons); both are exempt from auth and rate limiting.
 - `PORTAL_REQUIRE_AUTH=all` requires the API token for every request except probes and static UI files; a startup warning recommends it for non-loopback binds.

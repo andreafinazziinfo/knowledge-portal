@@ -42,10 +42,13 @@ def test_mcp_package_structure_and_facade() -> None:
     from knowledge_portal.mcp.tools_spec import TOOLS_SPEC
 
     assert facade.PortalMcpEngine is PortalMcpEngine
-    assert facade.TOOLS_SPEC is TOOLS_SPEC
+    with pytest.warns(DeprecationWarning, match="knowledge_portal.mcp_server.TOOLS_SPEC is deprecated"):
+        assert facade.TOOLS_SPEC is TOOLS_SPEC
     names = {t["name"] for t in TOOLS_SPEC}
     assert names == set(DISPATCH)
     assert set(ARG_RULES) <= set(DISPATCH)
     assert [r["uri"] for r in RESOURCES] == list(_READERS)
-    for attr in ("handle_jsonrpc_request", "run_mcp_stdio", "PROTOCOL_VERSION", "SERVER_INFO", "validate_args"):
-        assert hasattr(facade, attr)
+    assert facade.run_mcp_stdio is not None
+    with pytest.warns(DeprecationWarning):
+        for attr in ("handle_jsonrpc_request", "PROTOCOL_VERSION", "SERVER_INFO", "validate_args"):
+            assert hasattr(facade, attr)

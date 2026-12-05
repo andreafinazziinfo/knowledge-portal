@@ -10,6 +10,8 @@ import knowledge_portal.codemode as pkg
 from knowledge_portal import codemode_sandbox as facade
 from knowledge_portal.codemode.evaluator import _SafeAstEvaluator
 
+pytestmark = pytest.mark.filterwarnings("ignore:.*is deprecated and will be removed in 2.0:DeprecationWarning")
+
 HISTORICAL = [
     "execute_codemode", "get_codemode_sdk_reference", "PortalReadOnlySDK", "CodeModeSecurityError", "CodeModeLimitError",
     "shutdown_pool", "pool_status", "MAX_STEPS", "MAX_OUTPUT_BYTES", "MAX_CODE_BYTES", "MAX_RANGE", "MAX_STR_LEN",
@@ -56,3 +58,16 @@ def test_disallowed_expressions_are_rejected(code):
 def test_ast_node_classes_are_real():
     for t in list(_SafeAstEvaluator._STMT_DISPATCH) + list(_SafeAstEvaluator._EXPR_DISPATCH):
         assert issubclass(t, ast.AST)
+
+
+def test_importing_a_legacy_name_warns_with_removal_version() -> None:
+    import importlib
+    import warnings
+
+    module = importlib.import_module("knowledge_portal.codemode_sandbox")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        importlib.reload(module)  # importing the facade itself never warns
+    with pytest.warns(DeprecationWarning, match='knowledge_portal.codemode_sandbox.execute_codemode is deprecated' + ".*2[.]0") as rec:
+        getattr(module, 'execute_codemode')
+    assert rec[0].filename == __file__

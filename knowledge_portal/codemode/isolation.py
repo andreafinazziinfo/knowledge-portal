@@ -76,7 +76,7 @@ def _child_main(conn: Any, engine: Any, code: str, max_steps: int, mem_mb: float
 def _engine_is_rebuildable(engine: Any) -> bool:
     """True when pool workers can rebuild this engine from its directories (plain PortalMcpEngine only)."""
     try:
-        from knowledge_portal.mcp_server import PortalMcpEngine
+        from knowledge_portal.mcp.engine import PortalMcpEngine
     except ImportError:  # pragma: no cover
         return False
     return type(engine) is PortalMcpEngine

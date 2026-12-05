@@ -33,7 +33,7 @@ from knowledge_portal.mcp.protocol import (
 from knowledge_portal.mcp.resources import handle_resources_list, handle_resources_read
 from knowledge_portal.mcp.tool_dispatch import ARG_RULES, DISPATCH
 from knowledge_portal.mcp.tools_spec import _HEAVY_DETAIL_TOOLS, CODE_MODE_TOOLS_SPEC, TOOLS_SPEC
-from knowledge_portal.mcp_budget import apply_detail_budget, validate_args
+from knowledge_portal.mcp_tools.budget_core import apply_detail_budget, validate_args
 
 logger = get_logger(__name__)
 

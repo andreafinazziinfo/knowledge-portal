@@ -82,15 +82,45 @@ sequenceDiagram
 | [`knowledge_portal/orchestrator.py`](../knowledge_portal/orchestrator.py) | Wave scheduling and the incremental cache. |
 | [`knowledge_portal/indexer/`](../knowledge_portal/indexer) | `search_index.py` builds the omni-search index; `fts_engine.py` is the SQLite FTS5 (BM25, prefix) engine with mtime invalidation. |
 | [`knowledge_portal/mcp/`](../knowledge_portal/mcp) | MCP protocol, transport, tool specs (`tools_spec.py`), dispatch, resources, prompts and the query engine (`engine*.py`). |
-| [`knowledge_portal/mcp_tools/`](../knowledge_portal/mcp_tools) | Token-budgeted summary views and task helpers (slicing, diff guard, handoff). [`mcp_budget.py`](../knowledge_portal/mcp_budget.py) estimates tokens. |
-| [`knowledge_portal/mcp_server.py`](../knowledge_portal/mcp_server.py) | Stable facade re-exporting the engine and JSON-RPC handler. |
-| [`knowledge_portal/server.py`](../knowledge_portal/server.py) | Facade over the HTTP layer (keeps the historical import surface; `iter_routes()` lists every route). |
+| [`knowledge_portal/mcp_tools/`](../knowledge_portal/mcp_tools) | Token-budgeted summary views and task helpers (slicing, diff guard, handoff). `estimate_tokens` and the other budget helpers live in `mcp_tools/budget_core.py` ([`mcp_budget.py`](../knowledge_portal/mcp_budget.py) is a deprecated facade). |
+| [`knowledge_portal/mcp_server.py`](../knowledge_portal/mcp_server.py) | Public entry points `PortalMcpEngine` and `run_mcp_stdio`; every other name is a deprecated alias of `knowledge_portal/mcp/`. |
+| [`knowledge_portal/server.py`](../knowledge_portal/server.py) | Public entry points `run_server` and `iter_routes()` (lists every route); every other name is a deprecated alias of `knowledge_portal/http/`. |
 | [`knowledge_portal/http/`](../knowledge_portal/http/) | HTTP layer: `security` (Host allowlist, CORS, CSP, auth modes, path safety), `handler` (request guards and dispatch), `routes_api` / `routes_engine` / `routes_post` / `routes_probe` (route tables), `static` (UI and `/data/*` serving), `engine_cache`, `ratelimit`, `sse`, `rebuild`, `telemetry`, `logs`, `lifecycle` (`run_server`, graceful shutdown). |
-| [`knowledge_portal/codemode/`](../knowledge_portal/codemode/) | Code Mode sandbox: AST `evaluator` with node-type dispatch tables, `limits`, `safe_builtins`, `operators`, `sdk`, isolation (`inline`, `pool` of forkserver/spawn workers); `codemode_sandbox.py` is its facade. |
-| [`knowledge_portal/codemode_sandbox.py`](../knowledge_portal/codemode_sandbox.py) | Facade over `knowledge_portal/codemode/` (historical import surface). |
+| [`knowledge_portal/codemode/`](../knowledge_portal/codemode/) | Code Mode sandbox: AST `evaluator` with node-type dispatch tables, `limits`, `safe_builtins`, `operators`, `sdk`, isolation (`inline`, `pool` of forkserver/spawn workers); `codemode_sandbox.py` is its deprecated facade. |
+| [`knowledge_portal/codemode_sandbox.py`](../knowledge_portal/codemode_sandbox.py) | Deprecated facade over `knowledge_portal/codemode/` (historical import surface). |
 | [`knowledge_portal/exporter/`](../knowledge_portal/exporter) | Static zero-server export. |
 | [`knowledge_portal/sanitize.py`](../knowledge_portal/sanitize.py) | The sanitization audit behind `verify_sanitization.py`. |
 | [`template/`](../template) | The web UI shipped as package data. [`dashboard.html`](../template/dashboard.html) plus [`template/dashboard/`](../template/dashboard) (`main.js`, `core.js`, `search.js`, `tree.js`, ...) form the shell; [`template/views/`](../template/views) holds one HTML page per visualization with its code in [`template/views/js/`](../template/views/js); [`template/views/portal-core.js`](../template/views/portal-core.js) is the shared data-loading and rendering helper; [`template/assets/`](../template/assets) and [`template/vendor/`](../template/vendor) contain vendored libraries listed in `template/vendor/MANIFEST.json`. |
+
+## Public API
+
+The stable, supported Python surface (semantic versioning applies):
+
+| Import | Purpose |
+| --- | --- |
+| `knowledge_portal.cli.main` and the `knowledge-portal` console script | The command-line interface (`scan`, `serve`, `mcp`, `audit`, ...). |
+| `knowledge_portal.server.run_server`, `knowledge_portal.server.iter_routes` | Start the HTTP server; enumerate the registered routes. |
+| `knowledge_portal.mcp_server.PortalMcpEngine`, `knowledge_portal.mcp_server.run_mcp_stdio` | The query engine behind the MCP tools and the stdio JSON-RPC loop. |
+| `knowledge_portal.__version__` | Package version. |
+
+Everything else is internal and may move in any release. Several historical module paths were split into
+packages and are kept as **deprecated facades** that forward lazily to the real module and emit a
+`DeprecationWarning` (attributed to the importing code) when a name is imported from them. They will be removed
+in **2.0**; internal code never imports from them.
+
+| Deprecated import path | Import from instead |
+| --- | --- |
+| `knowledge_portal.server.<name>` (except `run_server`, `iter_routes`) | `knowledge_portal.http.*` (`handler`, `security`, `engine_cache`, `params`, `routes_*`, ...) |
+| `knowledge_portal.mcp_server.<name>` (except `PortalMcpEngine`, `run_mcp_stdio`) | `knowledge_portal.mcp.*` (`transport`, `tools_spec`, `protocol`, ...) |
+| `knowledge_portal.mcp_budget.<name>` | `knowledge_portal.mcp_tools.*` (`budget_core`, `slicing`, `diff_check`, `handoff`, ...) |
+| `knowledge_portal.codemode_sandbox.<name>` | `knowledge_portal.codemode.*` (`isolation.execute_codemode`, `errors`, `pool`, ...) |
+| `knowledge_portal.generators.audit_analyzers.<name>` | `knowledge_portal.generators.audit.*` |
+| `knowledge_portal.scanner.polyglot.<parser class / sanitize_id / EXTENSION_PARSERS>` | `knowledge_portal.scanner.lang.*` |
+
+The warning text names the exact replacement module. Assigning to a deprecated name (for example
+`monkeypatch.setattr(server, "_ENGINE_TTL_SEC", 0)`) is still forwarded to the module that owns it until the
+removal. To find usages in your code run `python -W error::DeprecationWarning -m pytest`. The mechanism lives in
+[`core/facade.py`](../knowledge_portal/core/facade.py) (`install_deprecated_facade`).
 
 ## 3. Security model
 

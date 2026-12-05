@@ -12,8 +12,9 @@ from knowledge_portal.generators.vertical_slices import (
     normalize_api_path,
     strip_api_prefix,
 )
-from knowledge_portal.mcp_budget import estimate_tokens
-from knowledge_portal.mcp_server import PortalMcpEngine, handle_jsonrpc_request
+from knowledge_portal.mcp_tools.budget_core import estimate_tokens
+from knowledge_portal.mcp_server import PortalMcpEngine
+from knowledge_portal.mcp.transport import handle_jsonrpc_request
 from unit._helpers import REPO_ROOT
 
 

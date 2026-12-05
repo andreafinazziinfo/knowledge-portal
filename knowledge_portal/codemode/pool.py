@@ -28,7 +28,7 @@ _ACQUIRE_TIMEOUT_MARGIN_S = 5.0
 def _worker_execute(req: dict[str, Any], engines: dict[tuple[str, str], tuple[Any, Any]]) -> dict[str, Any]:
     """Run one request inside a worker, mapping every outcome to a JSON-safe payload."""
     try:
-        from knowledge_portal.mcp_server import PortalMcpEngine
+        from knowledge_portal.mcp.engine import PortalMcpEngine
 
         project_dir, data_dir = str(req["project_dir"]), str(req["data_dir"])
         cached = engines.get((project_dir, data_dir))
@@ -130,7 +130,7 @@ class _WorkerPool:
         self._ctx: Any = multiprocessing.get_context(method)
         if method == "forkserver":
             with contextlib.suppress(AttributeError, ValueError):
-                self._ctx.set_forkserver_preload(["knowledge_portal.codemode_sandbox", "knowledge_portal.mcp_server"])
+                self._ctx.set_forkserver_preload(["knowledge_portal.codemode.isolation", "knowledge_portal.mcp.engine"])
         self._cond = threading.Condition()
         self._idle: list[_Worker] = []
         self._total = 0

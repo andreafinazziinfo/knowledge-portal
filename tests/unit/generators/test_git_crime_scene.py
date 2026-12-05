@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 
 from knowledge_portal.generators.arch_health import generate_arch_health
-from knowledge_portal.generators.audit_analyzers import analyze_git_crime_scene
+from knowledge_portal.generators.audit.git_risk import analyze_git_crime_scene
 from knowledge_portal.generators.mission_control import generate_mission_control
 
 

@@ -12,6 +12,8 @@ import pytest
 from knowledge_portal import mcp_budget
 from knowledge_portal.mcp_tools import budget_core, diff_check, diff_guard, gitrun, handoff, queries, slicing, summary_views
 
+pytestmark = pytest.mark.filterwarnings("ignore:.*is deprecated and will be removed in 2.0:DeprecationWarning")
+
 LEGACY_NAMES = [
     "Any", "Counter", "Path", "_STDLIB_MODULES", "_STOPWORDS", "_SYNC_IO_FUNCS", "_SYNC_IO_MODS",
     "_build_compact_view", "_build_summary_view", "_filter_items", "_load_known_packages",
@@ -156,3 +158,16 @@ def test_slop_guard_flags_hallucinated_import(tmp_path: Path) -> None:
 def test_query_helpers_facade_matches_module(tmp_path: Path) -> None:
     eng = FakeEngine(tmp_path)
     assert mcp_budget.query_test_oracle(eng, files=["pkg/auth.py"]) == queries.query_test_oracle(eng, files=["pkg/auth.py"])
+
+
+def test_importing_a_legacy_name_warns_with_removal_version() -> None:
+    import importlib
+    import warnings
+
+    module = importlib.import_module("knowledge_portal.mcp_budget")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        importlib.reload(module)  # importing the facade itself never warns
+    with pytest.warns(DeprecationWarning, match='knowledge_portal.mcp_budget.estimate_tokens is deprecated' + ".*2[.]0") as rec:
+        getattr(module, 'estimate_tokens')
+    assert rec[0].filename == __file__

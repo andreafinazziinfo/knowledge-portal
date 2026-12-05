@@ -10,7 +10,7 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from knowledge_portal.server import is_text_file_allowed, safe_resolve_text_file, safe_resolve_under
+from knowledge_portal.http.security import is_text_file_allowed, safe_resolve_text_file, safe_resolve_under
 
 _SEGMENT = st.sampled_from(
     ["..", ".", "", "a", "b.txt", "sub", "%2e%2e", "%2E%2E", "%2f", "%252e%252e", "..%2f", "%5c", "\\", ".git", ".env",

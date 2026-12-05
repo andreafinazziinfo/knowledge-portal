@@ -4,7 +4,7 @@ import json
 import textwrap
 from pathlib import Path
 
-from knowledge_portal.generators.audit_analyzers import analyze_db_health
+from knowledge_portal.generators.audit.database import analyze_db_health
 from knowledge_portal.scanner.polyglot import scan_polyglot_codebase
 
 

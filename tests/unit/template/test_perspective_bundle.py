@@ -1,4 +1,4 @@
-from knowledge_portal.server import PortalRequestHandler
+from knowledge_portal.http.handler import PortalRequestHandler
 from unit._helpers import REPO_ROOT, read_view_source
 
 

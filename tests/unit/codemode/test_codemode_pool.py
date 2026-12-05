@@ -9,8 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from knowledge_portal import codemode_sandbox as cm
-from knowledge_portal.codemode_sandbox import CodeModeLimitError, CodeModeSecurityError, execute_codemode
+from knowledge_portal.codemode import pool as cm
+from knowledge_portal.codemode.errors import CodeModeLimitError, CodeModeSecurityError
+from knowledge_portal.codemode.isolation import execute_codemode
 from knowledge_portal.mcp_server import PortalMcpEngine
 
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="pool pid/limit assertions are POSIX-oriented")
@@ -150,7 +151,8 @@ def test_non_rebuildable_engine_falls_back_to_forked_process(monkeypatch):
 @pytest.mark.parametrize("bad", [5, None, b"result = 1", ["result = 1"], "", "   "])
 def test_non_string_or_empty_code_is_rejected_in_every_mode(monkeypatch, bad):
     """Regression: the worker pool used to coerce non-string code instead of rejecting it."""
-    from knowledge_portal.codemode_sandbox import CodeModeSecurityError, execute_codemode
+    from knowledge_portal.codemode.errors import CodeModeSecurityError
+    from knowledge_portal.codemode.isolation import execute_codemode
 
     for mode in ("", "inline"):
         if mode:

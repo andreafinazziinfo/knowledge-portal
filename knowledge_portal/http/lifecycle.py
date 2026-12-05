@@ -94,7 +94,7 @@ def _graceful_stop(server: Any, timeout: float) -> None:
     while PortalRequestHandler._rebuild_lock.locked() and time.monotonic() < deadline:
         time.sleep(0.1)  # let a running rebuild finish writing its data files
     try:
-        from knowledge_portal.codemode_sandbox import shutdown_pool
+        from knowledge_portal.codemode.pool import shutdown_pool
 
         shutdown_pool()
     except Exception:  # noqa: BLE001 - best effort during exit: never block shutdown on the sandbox pool

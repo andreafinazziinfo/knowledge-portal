@@ -4,15 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from knowledge_portal.codemode_sandbox import (
-    MAX_COLLECTION_LEN,
-    MAX_INT_BITS,
-    MAX_RANGE,
-    MAX_STR_LEN,
-    CodeModeLimitError,
-    CodeModeSecurityError,
-    execute_codemode,
-)
+from knowledge_portal.codemode.errors import CodeModeLimitError, CodeModeSecurityError
+from knowledge_portal.codemode.isolation import execute_codemode
+from knowledge_portal.codemode.limits import MAX_COLLECTION_LEN, MAX_INT_BITS, MAX_RANGE, MAX_STR_LEN
 
 
 class _Eng:

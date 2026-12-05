@@ -8,8 +8,10 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-from knowledge_portal import server
-from knowledge_portal.server import _GET_ROUTES, _POST_ROUTES, PortalRequestHandler
+from knowledge_portal.http import params as server
+from knowledge_portal.http.handler import PortalRequestHandler
+from knowledge_portal.http.routes_api import _GET_ROUTES
+from knowledge_portal.http.routes_post import _POST_ROUTES
 
 # Routes that stream, hold the connection open, or need git/network state; covered elsewhere.
 _SKIP_GET = {"/api/live-events"}

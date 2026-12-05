@@ -3,9 +3,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from knowledge_portal.codemode_sandbox import execute_codemode
+from knowledge_portal.codemode.isolation import execute_codemode
 from knowledge_portal.generators.compliance_evidence import generate_compliance_evidence
-from knowledge_portal.mcp_server import PortalMcpEngine, handle_jsonrpc_request
+from knowledge_portal.mcp_server import PortalMcpEngine
+from knowledge_portal.mcp.transport import handle_jsonrpc_request
 
 
 def test_compliance_evidence_and_mcp_codemode_parity(tmp_path: Path):

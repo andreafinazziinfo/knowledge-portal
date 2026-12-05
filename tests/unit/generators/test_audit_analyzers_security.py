@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from knowledge_portal.generators.audit_analyzers import analyze_extended_health_checks
+from knowledge_portal.generators.audit.security import analyze_extended_health_checks
 
 
 def test_js_ts_regexp_exec_and_method_calls_are_not_flagged(tmp_path: Path) -> None:

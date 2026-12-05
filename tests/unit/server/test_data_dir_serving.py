@@ -9,7 +9,8 @@ from http.server import ThreadingHTTPServer
 
 import pytest
 
-from knowledge_portal.server import PortalRequestHandler, get_engine, invalidate_engine_cache
+from knowledge_portal.http.engine_cache import get_engine, invalidate_engine_cache
+from knowledge_portal.http.handler import PortalRequestHandler
 
 
 @pytest.fixture()

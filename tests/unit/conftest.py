@@ -25,7 +25,7 @@ def scan_env(tmp_path_factory) -> dict:
     template.mkdir()
     out = root / "data"
 
-    import knowledge_portal.server as server_mod
+    import knowledge_portal.http.handler as server_mod
 
     original = server_mod.get_template_dir
     server_mod.get_template_dir = lambda: template
@@ -50,7 +50,7 @@ def isolated_template(tmp_path, monkeypatch) -> Path:
     Generated data goes to ``<project>/.portal/`` (see knowledge_portal.core.paths), so this
     fixture only isolates the read-only UI side; PORTAL_DATA_DIR is cleared for determinism.
     """
-    import knowledge_portal.server as server_mod
+    import knowledge_portal.http.handler as server_mod
 
     import knowledge_portal.exporter.static_export as export_mod
 

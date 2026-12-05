@@ -10,8 +10,9 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
-from knowledge_portal import server
-from knowledge_portal.server import PortalRequestHandler, get_engine, invalidate_engine_cache
+from knowledge_portal.http import engine_cache as server
+from knowledge_portal.http.engine_cache import get_engine, invalidate_engine_cache
+from knowledge_portal.http.handler import PortalRequestHandler
 
 
 class TestEngineCache(unittest.TestCase):

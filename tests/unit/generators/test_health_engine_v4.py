@@ -5,7 +5,7 @@ from pathlib import Path
 
 
 def test_health_engine_v4_all_eight_checks_and_p4_gate(tmp_path: Path):
-    from knowledge_portal.generators.audit_analyzers import analyze_health_v4
+    from knowledge_portal.generators.audit.health_v4 import analyze_health_v4
 
     repo = tmp_path / "v4_repo"
     data_dir = tmp_path / "data"

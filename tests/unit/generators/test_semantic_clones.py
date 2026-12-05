@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from knowledge_portal.generators.audit_analyzers import analyze_semantic_clones
+from knowledge_portal.generators.audit.clones import analyze_semantic_clones
 
 
 # ── P2.2: AST-Normalized Semantic Code Clones ────────────────────────────────

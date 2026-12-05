@@ -10,7 +10,8 @@ from knowledge_portal.generators.module_cards import estimate_tokens, generate_m
 from knowledge_portal.generators.quality_telemetry import analyze_quality_telemetry
 from knowledge_portal.generators.sarif_ingestor import generate_sarif_findings
 from knowledge_portal.generators.test_oracle import generate_test_oracle
-from knowledge_portal.mcp_server import PortalMcpEngine, handle_jsonrpc_request
+from knowledge_portal.mcp_server import PortalMcpEngine
+from knowledge_portal.mcp.transport import handle_jsonrpc_request
 
 
 def _seed_sample_repo(root: Path) -> Path:
