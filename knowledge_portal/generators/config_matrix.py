@@ -20,32 +20,80 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from knowledge_portal.core.log import get_logger
 
-_IGNORE_DIRS = frozenset({
-    ".git", "node_modules", "dist", "build", ".venv", "venv",
-    "__pycache__", ".idea", ".vscode", "target", "vendor", "bin", "obj", "frozen",
-})
+logger = get_logger(__name__)
+
+_IGNORE_DIRS = frozenset(
+    {
+        ".git",
+        "node_modules",
+        "dist",
+        "build",
+        ".venv",
+        "venv",
+        "__pycache__",
+        ".idea",
+        ".vscode",
+        "target",
+        "vendor",
+        "bin",
+        "obj",
+        "frozen",
+    }
+)
 _ENV_EXAMPLE_NAMES = frozenset({".env.example", ".env.sample", ".env.template", "env.example"})
 _JS_ENV_RE = re.compile(r"\b(?:process\.env|import\.meta\.env)\.([A-Z][A-Z0-9_]{2,})\b")
 _COMPOSE_ENV_RE = re.compile(r"^\s*-?\s*([A-Z][A-Z0-9_]{2,})\s*[:=]")
 _FLAG_PREFIXES = ("FEATURE_", "ENABLE_", "FF_", "FLAG_", "USE_", "BETA_")
-_FLAG_SDK_RE = re.compile(r"""(?:is_enabled|variation|bool_variation|get_flag|feature_enabled)\s*\(\s*["']([a-zA-Z0-9_.-]{3,60})["']""")
+_FLAG_SDK_RE = re.compile(
+    r"""(?:is_enabled|variation|bool_variation|get_flag|feature_enabled)\s*\(\s*["']([a-zA-Z0-9_.-]{3,60})["']"""
+)
 
 # ADR-080 P0.1: Runtime built-in env vars (Vite, Node, CI, POSIX/Python) excluded from UNDOCUMENTED drift
-_BUILTIN_ENV_ALLOWLIST = frozenset({
-    # Vite / Bundler built-ins
-    "DEV", "PROD", "MODE", "BASE_URL", "SSR",
-    # Node / Runtime / CI built-ins
-    "NODE_ENV", "TZ", "PORT", "DEBUG", "CI",
-    "GITHUB_ACTIONS", "GITHUB_SHA", "GITHUB_REF", "GITHUB_WORKSPACE", "GITHUB_REPOSITORY",
-    # POSIX / OS / Python runtime built-ins
-    "PATH", "HOME", "USER", "USERNAME", "PWD", "SHELL", "HOSTNAME", "TERM",
-    "LANG", "LC_ALL", "TMPDIR", "TEMP", "TMP",
-    "PYTHONPATH", "PYTHONUNBUFFERED", "VIRTUAL_ENV", "PYTEST_CURRENT_TEST",
-})
+_BUILTIN_ENV_ALLOWLIST = frozenset(
+    {
+        # Vite / Bundler built-ins
+        "DEV",
+        "PROD",
+        "MODE",
+        "BASE_URL",
+        "SSR",
+        # Node / Runtime / CI built-ins
+        "NODE_ENV",
+        "TZ",
+        "PORT",
+        "DEBUG",
+        "CI",
+        "GITHUB_ACTIONS",
+        "GITHUB_SHA",
+        "GITHUB_REF",
+        "GITHUB_WORKSPACE",
+        "GITHUB_REPOSITORY",
+        # POSIX / OS / Python runtime built-ins
+        "PATH",
+        "HOME",
+        "USER",
+        "USERNAME",
+        "PWD",
+        "SHELL",
+        "HOSTNAME",
+        "TERM",
+        "LANG",
+        "LC_ALL",
+        "TMPDIR",
+        "TEMP",
+        "TMP",
+        "PYTHONPATH",
+        "PYTHONUNBUFFERED",
+        "VIRTUAL_ENV",
+        "PYTEST_CURRENT_TEST",
+    }
+)
 
 
 def _is_ignored(rel: str) -> bool:
+    """True for ignored dirs, frozen paths and test files."""
     parts = [p.lower() for p in rel.replace("\\", "/").split("/")]
     return any(p in _IGNORE_DIRS or p.startswith(".") for p in parts[:-1]) or "frozen" in parts
 
@@ -58,7 +106,12 @@ def _env_call(node: ast.Call) -> tuple[str, int, str | None] | None:
     if not isinstance(node.func, ast.Attribute):
         return None
     attr = node.func.attr
-    if not (attr in ("getenv", "get") and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)):
+    if not (
+        attr in ("getenv", "get")
+        and node.args
+        and isinstance(node.args[0], ast.Constant)
+        and isinstance(node.args[0].value, str)
+    ):
         return None
     recv_src = ast.unparse(node.func.value) if hasattr(ast, "unparse") else ""
     if not ((attr == "getenv" and "os" in recv_src) or (attr == "get" and "environ" in recv_src)):
@@ -91,11 +144,20 @@ def _prefix_from_model_config(item: ast.Assign, env_prefix: str) -> str:
         if isinstance(tgt, ast.Name) and tgt.id == "model_config":
             if isinstance(item.value, ast.Call):
                 for kw in item.value.keywords:
-                    if kw.arg == "env_prefix" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
+                    if (
+                        kw.arg == "env_prefix"
+                        and isinstance(kw.value, ast.Constant)
+                        and isinstance(kw.value.value, str)
+                    ):
                         env_prefix = kw.value.value.strip().upper()
             elif isinstance(item.value, ast.Dict):
-                for dk, dv in zip(item.value.keys, item.value.values):
-                    if isinstance(dk, ast.Constant) and dk.value == "env_prefix" and isinstance(dv, ast.Constant) and isinstance(dv.value, str):
+                for dk, dv in zip(item.value.keys, item.value.values, strict=False):
+                    if (
+                        isinstance(dk, ast.Constant)
+                        and dk.value == "env_prefix"
+                        and isinstance(dv, ast.Constant)
+                        and isinstance(dv.value, str)
+                    ):
                         env_prefix = dv.value.strip().upper()
     return env_prefix
 
@@ -103,7 +165,11 @@ def _prefix_from_model_config(item: ast.Assign, env_prefix: str) -> str:
 def _prefix_from_config_class(item: ast.ClassDef, env_prefix: str) -> str:
     """class Config: env_prefix = "..."."""
     for c_item in item.body:
-        if isinstance(c_item, ast.Assign) and isinstance(c_item.value, ast.Constant) and isinstance(c_item.value.value, str):
+        if (
+            isinstance(c_item, ast.Assign)
+            and isinstance(c_item.value, ast.Constant)
+            and isinstance(c_item.value.value, str)
+        ):
             for tgt in c_item.targets:
                 if isinstance(tgt, ast.Name) and tgt.id == "env_prefix":
                     env_prefix = c_item.value.value.strip().upper()
@@ -111,6 +177,7 @@ def _prefix_from_config_class(item: ast.ClassDef, env_prefix: str) -> str:
 
 
 def _settings_env_prefix(node: ast.ClassDef) -> str:
+    """Env prefix of a pydantic settings class (``env_prefix`` in its config)."""
     env_prefix = ""
     for item in node.body:
         if isinstance(item, ast.Assign):
@@ -121,9 +188,14 @@ def _settings_env_prefix(node: ast.ClassDef) -> str:
 
 
 def _field_alias(item: ast.AnnAssign) -> str | None:
+    """Alias of a settings field (``alias=``/``validation_alias=``), if any."""
     if isinstance(item.value, ast.Call):
         for kw in item.value.keywords:
-            if kw.arg in ("validation_alias", "alias") and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
+            if (
+                kw.arg in ("validation_alias", "alias")
+                and isinstance(kw.value, ast.Constant)
+                and isinstance(kw.value.value, str)
+            ):
                 return kw.value.value.strip().upper()
     return None
 
@@ -151,7 +223,8 @@ def _extract_py_env_vars(src: str) -> tuple[list[tuple[str, int, str | None]], l
     flags: list[tuple[str, int]] = []
     try:
         tree = ast.parse(src)
-    except Exception:
+    except (SyntaxError, ValueError, RecursionError) as exc:
+        logger.debug("env-var scan: source not parsable: %s", exc)
         return found, flags
 
     for node in ast.walk(tree):
@@ -159,7 +232,11 @@ def _extract_py_env_vars(src: str) -> tuple[list[tuple[str, int, str | None]], l
             hit = _env_call(node)
             if hit is not None:
                 found.append(hit)
-        elif isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant) and isinstance(node.slice.value, str):
+        elif (
+            isinstance(node, ast.Subscript)
+            and isinstance(node.slice, ast.Constant)
+            and isinstance(node.slice.value, str)
+        ):
             sub_hit = _env_subscript(node)
             if sub_hit is not None:
                 found.append(sub_hit)
@@ -167,13 +244,14 @@ def _extract_py_env_vars(src: str) -> tuple[list[tuple[str, int, str | None]], l
             found.extend(_settings_fields(node))
 
     for lineno, line in enumerate(src.splitlines(), 1):
-        for m in _FLAG_SDK_RE.finditer(line):
-            flags.append((m.group(1), lineno))
+        flags.extend((m.group(1), lineno) for m in _FLAG_SDK_RE.finditer(line))
     return found, flags
 
 
 @dataclass
 class _ConfigScan:
+    """Env-var usage collected from code, example files and compose files."""
+
     code_refs: dict[str, list[dict[str, Any]]] = field(default_factory=lambda: defaultdict(list))
     example_vars: dict[str, list[str]] = field(default_factory=lambda: defaultdict(list))
     compose_vars: dict[str, list[str]] = field(default_factory=lambda: defaultdict(list))
@@ -182,6 +260,7 @@ class _ConfigScan:
 
 
 def _scan_example_file(scan: _ConfigScan, fpath: Path, rel: str) -> None:
+    """Collect variable names from a ``.env.example``-style file."""
     try:
         for line in fpath.read_text(encoding="utf-8", errors="ignore").splitlines():
             s = line.strip()
@@ -195,6 +274,7 @@ def _scan_example_file(scan: _ConfigScan, fpath: Path, rel: str) -> None:
 
 
 def _scan_compose_file(scan: _ConfigScan, fpath: Path, rel: str) -> None:
+    """Collect environment variables from a docker-compose file."""
     try:
         for line in fpath.read_text(encoding="utf-8", errors="ignore").splitlines():
             m = _COMPOSE_ENV_RE.match(line)
@@ -205,6 +285,7 @@ def _scan_compose_file(scan: _ConfigScan, fpath: Path, rel: str) -> None:
 
 
 def _is_scannable_source(fname: str, rel: str, ext: str) -> bool:
+    """True for scannable source files (Python, JS/TS, Vue; not minified, test or declaration files)."""
     if ext not in (".py", ".ts", ".tsx", ".js", ".jsx", ".vue"):
         return False
     if fname.endswith((".min.js", ".bundle.js", ".d.ts")):
@@ -213,6 +294,7 @@ def _is_scannable_source(fname: str, rel: str, ext: str) -> bool:
 
 
 def _scan_source_file(scan: _ConfigScan, fpath: Path, rel: str, ext: str) -> None:
+    """Collect env-var reads and SDK feature flags from one source file."""
     try:
         if fpath.stat().st_size > 400_000:
             return
@@ -236,6 +318,7 @@ def _scan_source_file(scan: _ConfigScan, fpath: Path, rel: str, ext: str) -> Non
 
 
 def _scan_config_files(project_dir: Path, max_files: int) -> _ConfigScan:
+    """Walk the project and collect configuration usage."""
     scan = _ConfigScan()
     for root, dirs, files in os.walk(project_dir):
         dirs[:] = [d for d in dirs if d not in _IGNORE_DIRS and not d.startswith(".")]
@@ -261,6 +344,7 @@ def _scan_config_files(project_dir: Path, max_files: int) -> _ConfigScan:
 
 
 def _variable_status(name: str, in_code: bool, in_example: bool, in_compose: bool) -> str:
+    """Status of a variable: BUILTIN, UNDOCUMENTED, UNUSED or OK."""
     if name in _BUILTIN_ENV_ALLOWLIST and not in_example and not in_compose:
         return "BUILTIN"
     if in_code and not in_example:
@@ -271,6 +355,7 @@ def _variable_status(name: str, in_code: bool, in_example: bool, in_compose: boo
 
 
 def _classify_variables(scan: _ConfigScan) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """Build the variable matrix rows and per-status counts."""
     all_names = sorted(set(scan.code_refs.keys()) | set(scan.example_vars.keys()) | set(scan.compose_vars.keys()))
     variables: list[dict[str, Any]] = []
     counts = {"UNDOCUMENTED": 0, "UNUSED": 0, "BUILTIN": 0, "OK": 0, "flags": 0}
@@ -285,18 +370,20 @@ def _classify_variables(scan: _ConfigScan) -> tuple[list[dict[str, Any]], dict[s
         status = _variable_status(name, in_code, in_example, in_compose)
         counts[status] += 1
         refs = scan.code_refs.get(name, [])
-        variables.append({
-            "name": name,
-            "in_code": in_code,
-            "in_example": in_example,
-            "in_compose": in_compose,
-            "is_feature_flag": is_flag,
-            "status": status,
-            "usage_count": len(refs),
-            "files": sorted({r["file"] for r in refs})[:8],
-            "example_files": sorted(set(scan.example_vars.get(name, []))),
-            "compose_files": sorted(set(scan.compose_vars.get(name, []))),
-        })
+        variables.append(
+            {
+                "name": name,
+                "in_code": in_code,
+                "in_example": in_example,
+                "in_compose": in_compose,
+                "is_feature_flag": is_flag,
+                "status": status,
+                "usage_count": len(refs),
+                "files": sorted({r["file"] for r in refs})[:8],
+                "example_files": sorted(set(scan.example_vars.get(name, []))),
+                "compose_files": sorted(set(scan.compose_vars.get(name, []))),
+            }
+        )
 
     # Sort drift issues first
     order = {"UNDOCUMENTED": 0, "UNUSED": 1, "OK": 2, "BUILTIN": 3}

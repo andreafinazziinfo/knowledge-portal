@@ -41,15 +41,13 @@ from knowledge_portal.generators.data_contracts_common import (  # noqa: F401
     _iter_source_files,
     _safe_unparse,
 )
-from knowledge_portal.generators.data_contracts_proto_parse import *  # noqa: F401,F403
-from knowledge_portal.generators.data_contracts_proto_parse import parse_proto_text  # noqa: F401
+from knowledge_portal.generators.data_contracts_proto_parse import *  # noqa: F403
+from knowledge_portal.generators.data_contracts_proto_parse import parse_proto_text
 from knowledge_portal.generators.data_contracts_python import (  # noqa: F401
     _HTTP_STATUS_NAME_MAP,
     _resolve_status_code,
     _scan_python_contracts,
 )
-
-
 
 
 # SQL table extraction regexes
@@ -76,18 +74,14 @@ _FE_STATUS_RE = re.compile(
 _SCRIPT_TAG_RE = re.compile(r"<script\b[^>]*>(.*?)</script>", re.DOTALL | re.IGNORECASE)
 
 
-
-
-
-
-
-
 def _to_snake(name: str) -> str:
+    """Convert ``CamelCase`` to ``snake_case``."""
     s1 = re.sub(r"(.)([A-Z][a-z]+)", r"\1_\2", name)
     return re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", s1).lower()
 
 
 def _normalize_model_key(name: str) -> str:
+    """Normalize a model name (strip Schema/DTO/Model suffixes) for matching across stacks."""
     low = re.sub(r"[^a-z0-9]", "", name.lower())
     for suffix in ("schema", "dto", "model"):
         if len(low) > len(suffix) + 3 and low.endswith(suffix):
@@ -97,6 +91,7 @@ def _normalize_model_key(name: str) -> str:
 
 
 def _canonical_py_type(py_type: str) -> str:
+    """Canonical form of a Python type annotation (Optional and ``| None`` removed)."""
     t = py_type.strip()
     t = re.sub(r"\bOptional\[(.*)\]", r"\1", t)
     t = re.sub(r"\s*\|\s*None\b", "", t)
@@ -121,6 +116,7 @@ def _canonical_py_type(py_type: str) -> str:
 
 
 def _canonical_ts_type(ts_type: str) -> str:
+    """Canonical form of a TypeScript type (null/undefined unions removed)."""
     t = ts_type.strip()
     t = re.sub(r"\s*\|\s*(?:null|undefined)\b", "", t)
     t = re.sub(r"\b(?:null|undefined)\s*\|\s*", "", t).strip()
@@ -143,16 +139,14 @@ def _canonical_ts_type(ts_type: str) -> str:
 
 
 def _types_compatible(py_type: str, ts_type: str) -> bool:
+    """True when a Python and a TypeScript type are considered compatible."""
     cp = _canonical_py_type(py_type)
     ct = _canonical_ts_type(ts_type)
-    if cp == ct or cp == "any" or ct == "any" or cp == "custom" or ct == "custom":
-        return True
-    return False
-
-
+    return bool(cp == ct or cp == "any" or ct == "any" or cp == "custom" or ct == "custom")
 
 
 def _parse_ts_fields(body: str) -> list[dict[str, Any]]:
+    """Parse the fields of a TypeScript interface/type body."""
     fields: list[dict[str, Any]] = []
     seen: set[str] = set()
     for raw_line in body.splitlines():
@@ -168,15 +162,18 @@ def _parse_ts_fields(body: str) -> list[dict[str, Any]]:
         seen.add(fname)
         ftype = m.group("type").strip().rstrip(";,").strip()
         opt = bool(m.group("opt")) or ("| null" in ftype) or ("| undefined" in ftype)
-        fields.append({
-            "name": fname,
-            "type": ftype[:80],
-            "optional": opt,
-        })
+        fields.append(
+            {
+                "name": fname,
+                "type": ftype[:80],
+                "optional": opt,
+            }
+        )
     return fields
 
 
 def _scan_typescript_types(project_dir: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Scan TypeScript sources for interfaces/types and frontend error handlers (test files skipped)."""
     ts_types: list[dict[str, Any]] = []
     fe_error_handlers: list[dict[str, Any]] = []
 
@@ -213,14 +210,16 @@ def _scan_typescript_types(project_dir: Path) -> tuple[list[dict[str, Any]], lis
                 line_no = content.count("\n", 0, m.start()) + 1
                 block = _extract_brace_block(content, m.end() - 1)
                 fields = _parse_ts_fields(block)
-                ts_types.append({
-                    "name": name,
-                    "kind": kind,
-                    "file": rel,
-                    "line": line_no,
-                    "fields": fields,
-                    "field_count": len(fields),
-                })
+                ts_types.append(
+                    {
+                        "name": name,
+                        "kind": kind,
+                        "file": rel,
+                        "line": line_no,
+                        "fields": fields,
+                        "field_count": len(fields),
+                    }
+                )
 
         for m in _TS_TYPE_ALIAS_RE.finditer(content):
             name = m.group("name")
@@ -229,58 +228,23 @@ def _scan_typescript_types(project_dir: Path) -> tuple[list[dict[str, Any]], lis
             seen_in_file.add(name)
             line_no = content.count("\n", 0, m.start()) + 1
             body = m.group("body").strip()[:100]
-            ts_types.append({
-                "name": name,
-                "kind": "type_alias",
-                "file": rel,
-                "line": line_no,
-                "definition": body,
-                "fields": [],
-                "field_count": 0,
-            })
+            ts_types.append(
+                {
+                    "name": name,
+                    "kind": "type_alias",
+                    "file": rel,
+                    "line": line_no,
+                    "definition": body,
+                    "fields": [],
+                    "field_count": 0,
+                }
+            )
 
     return ts_types, fe_error_handlers
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 def _scan_migrations(project_dir: Path, all_tables: set[str]) -> dict[str, set[str]]:
+    """Map table names to the migration files (SQL or Alembic) that mention them."""
     migrations_by_table: dict[str, set[str]] = defaultdict(set)
     for fpath in _iter_source_files(project_dir, {".sql", ".py"}):
         rel = fpath.relative_to(project_dir).as_posix()
@@ -295,7 +259,9 @@ def _scan_migrations(project_dir: Path, all_tables: set[str]) -> dict[str, set[s
             if tbl in all_tables:
                 migrations_by_table[tbl].add(rel)
         # Alembic op.create_table("table_name", ...)
-        for m in re.finditer(r"""op\.(?:create_table|alter_column|add_column|drop_table)\s*\(\s*['"](?P<t>[a-zA-Z_]\w*)['"]""", text):
+        for m in re.finditer(
+            r"""op\.(?:create_table|alter_column|add_column|drop_table)\s*\(\s*['"](?P<t>[a-zA-Z_]\w*)['"]""", text
+        ):
             tbl = m.group("t").lower()
             if tbl in all_tables:
                 migrations_by_table[tbl].add(rel)
@@ -306,6 +272,7 @@ def _compute_schema_drift(
     pydantic_models: list[dict[str, Any]],
     ts_types: list[dict[str, Any]],
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Compare backend (Pydantic/ORM) and frontend (TypeScript) fields to find schema drift."""
     ts_by_key: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for t in ts_types:
         if t.get("fields"):
@@ -334,11 +301,13 @@ def _compute_schema_drift(
             pf = py_fields[fname]
             tf = ts_fields[fname]
             if not _types_compatible(pf["type"], tf["type"]):
-                type_mismatches.append({
-                    "field": fname,
-                    "py_type": pf["type"],
-                    "ts_type": tf["type"],
-                })
+                type_mismatches.append(
+                    {
+                        "field": fname,
+                        "py_type": pf["type"],
+                        "ts_type": tf["type"],
+                    }
+                )
 
         has_drift = bool(missing_in_ts or missing_in_py or type_mismatches)
         pair_entry = {
@@ -356,10 +325,6 @@ def _compute_schema_drift(
             drift_items.append(pair_entry)
 
     return matched_pairs, drift_items
-
-
-
-
 
 
 def scan_proto_contracts(project_dir: Path) -> list[dict[str, Any]]:
@@ -429,16 +394,18 @@ def generate_data_contracts(project_dir: Path, data_dir: Path) -> dict[str, Any]
         readers = sorted(readers_by_table.get(tbl) or [])
         writers = sorted(writers_by_table.get(tbl) or [])
         migs = sorted(migrations_by_table.get(tbl) or [])
-        db_rw_matrix.append({
-            "table": tbl,
-            "readers": readers[:25],
-            "writers": writers[:25],
-            "migrations": migs[:15],
-            "readers_count": len(readers),
-            "writers_count": len(writers),
-            "migrations_count": len(migs),
-            "is_orphan": len(readers) == 0 and len(writers) == 0,
-        })
+        db_rw_matrix.append(
+            {
+                "table": tbl,
+                "readers": readers[:25],
+                "writers": writers[:25],
+                "migrations": migs[:15],
+                "readers_count": len(readers),
+                "writers_count": len(writers),
+                "migrations_count": len(migs),
+                "is_orphan": len(readers) == 0 and len(writers) == 0,
+            }
+        )
 
     status_counts = Counter(str(e["status_code"]) for e in http_exceptions)
     denom_routes = max(total_api_routes, len(untyped_routes), 1)

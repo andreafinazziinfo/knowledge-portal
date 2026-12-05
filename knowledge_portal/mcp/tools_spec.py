@@ -119,7 +119,11 @@ TOOLS_SPEC: list[dict[str, Any]] = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "query": {"type": "string", "default": "", "description": "Optional path, method, tag, or handler filter"},
+                "query": {
+                    "type": "string",
+                    "default": "",
+                    "description": "Optional path, method, tag, or handler filter",
+                },
             },
         },
     },
@@ -137,7 +141,11 @@ TOOLS_SPEC: list[dict[str, Any]] = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "symbol": {"type": "string", "default": "", "description": "Function/method name, route, or file filter"},
+                "symbol": {
+                    "type": "string",
+                    "default": "",
+                    "description": "Function/method name, route, or file filter",
+                },
                 "max_depth": {"type": "integer", "default": 3},
             },
         },
@@ -235,7 +243,11 @@ TOOLS_SPEC: list[dict[str, Any]] = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "refresh": {"type": "boolean", "default": False, "description": "Force live re-scan of git worktrees and branches"},
+                "refresh": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "Force live re-scan of git worktrees and branches",
+                },
             },
         },
     },
@@ -245,8 +257,16 @@ TOOLS_SPEC: list[dict[str, Any]] = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "domain": {"type": "string", "default": "", "description": "Optional domain filter (Security, DataOps, Infra/CI, AI/MCP, Portal/UI, Architecture, General)"},
-                "status": {"type": "string", "default": "", "description": "Optional status filter (Accepted, Proposed, Superseded, Deprecated, Draft)"},
+                "domain": {
+                    "type": "string",
+                    "default": "",
+                    "description": "Optional domain filter (Security, DataOps, Infra/CI, AI/MCP, Portal/UI, Architecture, General)",
+                },
+                "status": {
+                    "type": "string",
+                    "default": "",
+                    "description": "Optional status filter (Accepted, Proposed, Superseded, Deprecated, Draft)",
+                },
             },
         },
     },
@@ -256,7 +276,11 @@ TOOLS_SPEC: list[dict[str, Any]] = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "refresh": {"type": "boolean", "default": False, "description": "Re-aggregate from latest portal artifacts"},
+                "refresh": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "Re-aggregate from latest portal artifacts",
+                },
             },
         },
     },
@@ -276,7 +300,10 @@ TOOLS_SPEC: list[dict[str, Any]] = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "code": {"type": "string", "description": "Python snippet using `portal.<method>(...)` assigning final value to `result`"},
+                "code": {
+                    "type": "string",
+                    "description": "Python snippet using `portal.<method>(...)` assigning final value to `result`",
+                },
             },
             "required": ["code"],
         },
@@ -359,7 +386,11 @@ TOOLS_SPEC: list[dict[str, Any]] = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "query": {"type": "string", "default": "", "description": "Filter by feature, route, store, component, or table"},
+                "query": {
+                    "type": "string",
+                    "default": "",
+                    "description": "Filter by feature, route, store, component, or table",
+                },
                 "layer": {"type": "string", "enum": ["all", "frontend", "api", "backend", "storage"], "default": "all"},
                 "detail": {"type": "string", "enum": ["summary", "compact", "full"], "default": "summary"},
             },
@@ -371,7 +402,11 @@ TOOLS_SPEC: list[dict[str, Any]] = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "kind": {"type": "string", "enum": ["all", "celery", "beat", "redis", "pubsub", "ws", "sse"], "default": "all"},
+                "kind": {
+                    "type": "string",
+                    "enum": ["all", "celery", "beat", "redis", "pubsub", "ws", "sse"],
+                    "default": "all",
+                },
                 "query": {"type": "string", "default": ""},
                 "detail": {"type": "string", "enum": ["summary", "compact", "full"], "default": "summary"},
             },
@@ -383,7 +418,11 @@ TOOLS_SPEC: list[dict[str, Any]] = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "kind": {"type": "string", "enum": ["schemas", "drift", "errors", "db_rw", "runtime_modes", "proto"], "default": "schemas"},
+                "kind": {
+                    "type": "string",
+                    "enum": ["schemas", "drift", "errors", "db_rw", "runtime_modes", "proto"],
+                    "default": "schemas",
+                },
                 "query": {"type": "string", "default": ""},
                 "detail": {"type": "string", "enum": ["summary", "compact", "full"], "default": "summary"},
             },
@@ -391,28 +430,30 @@ TOOLS_SPEC: list[dict[str, Any]] = [
     },
 ]
 
-_HEAVY_DETAIL_TOOLS = frozenset({
-    "portal_health_audit",
-    "portal_git_dag",
-    "portal_dead_code",
-    "portal_adr_graph",
-    "portal_config_matrix",
-    "portal_api_catalog",
-    "portal_db_schema",
-    "portal_stack",
-    "portal_iac_topology",
-    "portal_ai_registry",
-    "portal_call_chain",
-    "portal_deep_audit",
-    "portal_mission_control",
-    "portal_compliance",
-    "portal_cve_report",
-    "portal_arch_diff",
-    "portal_pr_context",
-    "portal_impact",
-    "portal_search",
-    "portal_process_flow",
-})
+_HEAVY_DETAIL_TOOLS = frozenset(
+    {
+        "portal_health_audit",
+        "portal_git_dag",
+        "portal_dead_code",
+        "portal_adr_graph",
+        "portal_config_matrix",
+        "portal_api_catalog",
+        "portal_db_schema",
+        "portal_stack",
+        "portal_iac_topology",
+        "portal_ai_registry",
+        "portal_call_chain",
+        "portal_deep_audit",
+        "portal_mission_control",
+        "portal_compliance",
+        "portal_cve_report",
+        "portal_arch_diff",
+        "portal_pr_context",
+        "portal_impact",
+        "portal_search",
+        "portal_process_flow",
+    }
+)
 
 # Attach universal detail/pagination schema properties to all heavy tools
 for _spec in TOOLS_SPEC:

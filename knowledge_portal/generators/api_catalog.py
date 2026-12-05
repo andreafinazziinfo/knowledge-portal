@@ -20,14 +20,42 @@ import time
 from collections import Counter
 from pathlib import Path
 from typing import Any
+from knowledge_portal.core.log import get_logger
 
-_IGNORE_DIRS = frozenset({
-    ".git", "node_modules", "dist", "build", ".venv", "venv",
-    "__pycache__", ".idea", ".vscode", "target", "vendor", "bin", "obj", "frozen",
-})
+logger = get_logger(__name__)
+
+_IGNORE_DIRS = frozenset(
+    {
+        ".git",
+        "node_modules",
+        "dist",
+        "build",
+        ".venv",
+        "venv",
+        "__pycache__",
+        ".idea",
+        ".vscode",
+        "target",
+        "vendor",
+        "bin",
+        "obj",
+        "frozen",
+    }
+)
 _HTTP_METHODS = frozenset({"get", "post", "put", "patch", "delete", "options", "head", "websocket"})
 _ROUTER_RECEIVERS = frozenset({"app", "router", "api_router", "bp", "blueprint", "v1_router", "api"})
-_AUTH_HINTS = ("depends", "security", "auth", "current_user", "require_admin", "user", "token", "api_key", "guard", "permission")
+_AUTH_HINTS = (
+    "depends",
+    "security",
+    "auth",
+    "current_user",
+    "require_admin",
+    "user",
+    "token",
+    "api_key",
+    "guard",
+    "permission",
+)
 
 _JS_ROUTE_RE = re.compile(
     r"""\b(?:app|router|server|fastify)\.(get|post|put|patch|delete)\s*\(\s*["'`]([^"'`\n]+)["'`]""",
@@ -39,6 +67,7 @@ _GO_ROUTE_RE = re.compile(
 
 
 def _is_ignored(rel: str) -> bool:
+    """True for ignored dirs, frozen paths and test files."""
     parts = [p.lower() for p in rel.replace("\\", "/").split("/")]
     if any(p in _IGNORE_DIRS or p.startswith(".") for p in parts[:-1]) or "frozen" in parts:
         return True
@@ -47,6 +76,7 @@ def _is_ignored(rel: str) -> bool:
 
 
 def _call_parts(call: ast.Call) -> tuple[str, str]:
+    """Return (receiver, name) in lower case for a call node."""
     fn = call.func
     if isinstance(fn, ast.Name):
         return "", fn.id.lower()
@@ -61,6 +91,7 @@ def _call_parts(call: ast.Call) -> tuple[str, str]:
 
 
 def _tag_from_path(rel: str, route_path: str) -> str:
+    """Derive an API tag from the route path or file name."""
     segs = [s for s in route_path.split("/") if s and not s.startswith("{") and s not in ("api", "v1", "v2")]
     if segs:
         return segs[0].replace("-", " ").replace("_", " ").title()
@@ -77,12 +108,18 @@ def _detect_router_prefix_and_tags(tree: ast.AST) -> tuple[str, list[str]]:
             _, fname = _call_parts(node)
             if fname in ("apirouter", "blueprint"):
                 for kw in node.keywords:
-                    if kw.arg in ("prefix", "url_prefix") and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
+                    if (
+                        kw.arg in ("prefix", "url_prefix")
+                        and isinstance(kw.value, ast.Constant)
+                        and isinstance(kw.value.value, str)
+                    ):
                         router_prefix = kw.value.value.rstrip("/")
                     elif kw.arg == "tags" and isinstance(kw.value, (ast.List, ast.Tuple)):
-                        for elt in kw.value.elts:
-                            if isinstance(elt, ast.Constant) and isinstance(elt.value, str):
-                                router_tags.append(elt.value)
+                        router_tags.extend(
+                            elt.value
+                            for elt in kw.value.elts
+                            if isinstance(elt, ast.Constant) and isinstance(elt.value, str)
+                        )
     return router_prefix, router_tags
 
 
@@ -94,14 +131,17 @@ def _decorator_methods(dec: ast.Call, attr: str) -> list[str] | None:
         methods: list[str] = []
         for kw in dec.keywords:
             if kw.arg == "methods" and isinstance(kw.value, (ast.List, ast.Tuple)):
-                for elt in kw.value.elts:
-                    if isinstance(elt, ast.Constant) and isinstance(elt.value, str):
-                        methods.append(elt.value.upper())
+                methods.extend(
+                    elt.value.upper()
+                    for elt in kw.value.elts
+                    if isinstance(elt, ast.Constant) and isinstance(elt.value, str)
+                )
         return methods or ["GET"]
     return None
 
 
 def _decorator_route(dec: ast.Call) -> str:
+    """Route path of a decorator call (first positional argument or ``path=``/``rule=`` keyword)."""
     if dec.args and isinstance(dec.args[0], ast.Constant) and isinstance(dec.args[0].value, str):
         return dec.args[0].value
     for kw in dec.keywords:
@@ -111,6 +151,7 @@ def _decorator_route(dec: ast.Call) -> str:
 
 
 def _detect_auth(node: ast.FunctionDef | ast.AsyncFunctionDef, dec_kw: dict[str, ast.expr]) -> str:
+    """Classify route auth: Protected (dependencies, auth-like params, Depends/Security) or Public."""
     if "dependencies" in dec_kw:
         return "Protected"
     arg_names = [a.arg.lower() for a in node.args.args + node.args.kwonlyargs]
@@ -126,6 +167,7 @@ def _detect_auth(node: ast.FunctionDef | ast.AsyncFunctionDef, dec_kw: dict[str,
 
 
 def _response_model(node: ast.FunctionDef | ast.AsyncFunctionDef, dec_kw: dict[str, ast.expr]) -> str | None:
+    """Response model name from ``response_model=`` or the return annotation, if any."""
     if "response_model" in dec_kw:
         return ast.unparse(dec_kw["response_model"]) if hasattr(ast, "unparse") else "Model"
     if node.returns is not None:
@@ -134,6 +176,7 @@ def _response_model(node: ast.FunctionDef | ast.AsyncFunctionDef, dec_kw: dict[s
 
 
 def _endpoint_tag(rel: str, full_path: str, router_tags: list[str], dec_kw: dict[str, ast.expr]) -> str:
+    """Pick the endpoint tag from decorator ``tags=``, router tags, or the route path."""
     tag = router_tags[0] if router_tags else _tag_from_path(rel, full_path)
     tags_node = dec_kw.get("tags")
     if isinstance(tags_node, (ast.List, ast.Tuple)) and tags_node.elts:
@@ -151,6 +194,7 @@ def _decorator_endpoints(
     router_tags: list[str],
     summary: str,
 ) -> list[dict[str, Any]]:
+    """Endpoint dicts declared by one route decorator (one per HTTP method)."""
     recv, attr = _call_parts(dec)
     if recv and recv not in _ROUTER_RECEIVERS and not recv.endswith("_router"):
         return []
@@ -189,9 +233,11 @@ def _decorator_endpoints(
 
 
 def _extract_python_routes(rel: str, src: str) -> list[dict[str, Any]]:
+    """Extract FastAPI/Flask-style endpoints from Python source via the AST."""
     try:
         tree = ast.parse(src)
-    except Exception:
+    except (SyntaxError, ValueError, RecursionError) as exc:
+        logger.debug("skip unparsable %s: %s", rel, exc)
         return []
 
     router_prefix, router_tags = _detect_router_prefix_and_tags(tree)
@@ -209,6 +255,7 @@ def _extract_python_routes(rel: str, src: str) -> list[dict[str, Any]]:
 
 
 def _extract_js_go_routes(rel: str, src: str, ext: str) -> list[dict[str, Any]]:
+    """Extract Express-style (JS/TS) and Go route registrations by regex."""
     endpoints: list[dict[str, Any]] = []
     if ext in (".js", ".ts", ".jsx", ".tsx", ".mjs"):
         for lineno, line in enumerate(src.splitlines(), 1):
@@ -216,40 +263,47 @@ def _extract_js_go_routes(rel: str, src: str, ext: str) -> list[dict[str, Any]]:
             if m:
                 method = m.group(1).upper()
                 path = m.group(2)
-                endpoints.append({
-                    "method": method,
-                    "path": path,
-                    "tag": _tag_from_path(rel, path),
-                    "summary": f"{method} {path}",
-                    "handler": Path(rel).stem,
-                    "file": rel,
-                    "line": lineno,
-                    "auth": "Protected" if any(h in line.lower() for h in ("auth", "guard", "jwt", "verify")) else "Public",
-                    "response_model": None,
-                    "framework": "Node/TS",
-                })
+                endpoints.append(
+                    {
+                        "method": method,
+                        "path": path,
+                        "tag": _tag_from_path(rel, path),
+                        "summary": f"{method} {path}",
+                        "handler": Path(rel).stem,
+                        "file": rel,
+                        "line": lineno,
+                        "auth": "Protected"
+                        if any(h in line.lower() for h in ("auth", "guard", "jwt", "verify"))
+                        else "Public",
+                        "response_model": None,
+                        "framework": "Node/TS",
+                    }
+                )
     elif ext == ".go":
         for lineno, line in enumerate(src.splitlines(), 1):
             m = _GO_ROUTE_RE.search(line)
             if m:
                 method = (m.group(1) or "GET").upper()
                 path = m.group(2)
-                endpoints.append({
-                    "method": method,
-                    "path": path,
-                    "tag": _tag_from_path(rel, path),
-                    "summary": f"{method} {path}",
-                    "handler": Path(rel).stem,
-                    "file": rel,
-                    "line": lineno,
-                    "auth": "Public",
-                    "response_model": None,
-                    "framework": "Go",
-                })
+                endpoints.append(
+                    {
+                        "method": method,
+                        "path": path,
+                        "tag": _tag_from_path(rel, path),
+                        "summary": f"{method} {path}",
+                        "handler": Path(rel).stem,
+                        "file": rel,
+                        "line": lineno,
+                        "auth": "Public",
+                        "response_model": None,
+                        "framework": "Go",
+                    }
+                )
     return endpoints
 
 
 def _build_openapi_spec(project_name: str, endpoints: list[dict[str, Any]]) -> dict[str, Any]:
+    """Build a minimal OpenAPI 3 document from the discovered endpoints."""
     paths: dict[str, dict[str, Any]] = {}
     for ep in endpoints:
         m_low = ep["method"].lower()
@@ -270,6 +324,7 @@ def _build_openapi_spec(project_name: str, endpoints: list[dict[str, Any]]) -> d
 
 
 def _scan_route_files(project_dir: Path, max_files: int) -> tuple[list[dict[str, Any]], set[tuple[str, str, str]]]:
+    """Walk the project and collect route endpoints from Python, JS/TS and Go sources."""
     endpoints: list[dict[str, Any]] = []
     seen: set[tuple[str, str, str]] = set()
     scanned = 0
@@ -304,6 +359,7 @@ def _scan_route_files(project_dir: Path, max_files: int) -> tuple[list[dict[str,
 
 
 def _openapi_endpoint(cand: str, path_str: str, m_name: str, op: dict[str, Any]) -> dict[str, Any]:
+    """Convert one OpenAPI operation into the endpoint dict shape used by the catalog."""
     tags = op.get("tags") or [_tag_from_path(cand, path_str)]
     return {
         "method": m_name.upper(),
@@ -322,6 +378,7 @@ def _openapi_endpoint(cand: str, path_str: str, m_name: str, op: dict[str, Any])
 def _ingest_openapi_spec(
     spec: dict[str, Any], cand: str, endpoints: list[dict[str, Any]], seen: set[tuple[str, str, str]]
 ) -> None:
+    """Add every operation of an OpenAPI spec to the endpoint list (deduplicated)."""
     for path_str, methods_obj in spec["paths"].items():
         if not isinstance(methods_obj, dict):
             continue
@@ -347,8 +404,8 @@ def _load_openapi(
                     openapi_loaded = spec
                     _ingest_openapi_spec(spec, cand, endpoints, seen)
                     break
-            except Exception:
-                pass
+            except (OSError, ValueError, TypeError, AttributeError) as exc:
+                logger.debug("skip openapi candidate %s: %s", cp, exc)
     return openapi_loaded
 
 

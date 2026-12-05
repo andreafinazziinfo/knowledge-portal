@@ -10,7 +10,10 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
+from knowledge_portal.core.log import get_logger
 from knowledge_portal.generators.audit._common import _IGNORE_DIRS, _is_ignored_path
+
+logger = get_logger(__name__)
 
 
 class _AstNormalizer(ast.NodeTransformer):
@@ -21,6 +24,7 @@ class _AstNormalizer(ast.NodeTransformer):
         self._counter = 0
 
     def _norm_var(self, name: str) -> str:
+        """Return the canonical placeholder for a variable name (stable per function)."""
         if name in ("self", "cls", "True", "False", "None"):
             return name
         if name not in self._var_map:
@@ -29,12 +33,15 @@ class _AstNormalizer(ast.NodeTransformer):
         return self._var_map[name]
 
     def visit_Name(self, node: ast.Name) -> ast.AST:
+        """Replace variable names by positional placeholders."""
         return ast.copy_location(ast.Name(id=self._norm_var(node.id), ctx=type(node.ctx)()), node)
 
     def visit_arg(self, node: ast.arg) -> ast.AST:
+        """Replace argument names by positional placeholders and drop annotations."""
         return ast.copy_location(ast.arg(arg=self._norm_var(node.arg), annotation=None), node)
 
     def visit_Constant(self, node: ast.Constant) -> ast.AST:
+        """Replace constants by type tokens so clones differing only in literals match."""
         val = node.value
         if isinstance(val, bool):
             tok = "$BOOL"
@@ -50,6 +57,7 @@ class _AstNormalizer(ast.NodeTransformer):
 
 
 def _strip_docstring(body: list[ast.stmt]) -> list[ast.stmt]:
+    """Drop a leading docstring expression from a statement list."""
     if (
         body
         and isinstance(body[0], ast.Expr)
@@ -61,6 +69,7 @@ def _strip_docstring(body: list[ast.stmt]) -> list[ast.stmt]:
 
 
 def _count_statements(stmts: list[ast.stmt]) -> int:
+    """Count statements recursively (nested bodies included)."""
     total = 0
     for s in stmts:
         total += 1
@@ -107,7 +116,8 @@ def analyze_semantic_clones(
                 with warnings.catch_warnings():
                     warnings.simplefilter("ignore", SyntaxWarning)
                     tree = ast.parse(src)
-            except Exception:
+            except (OSError, SyntaxError, ValueError, RecursionError) as exc:
+                logger.debug("skip unparsable %s: %s", fpath, exc)
                 continue
             scanned += 1
 
@@ -126,14 +136,17 @@ def analyze_semantic_clones(
                     norm = _AstNormalizer().visit(cloned)
                     dumped = ast.dump(norm, annotate_fields=False, include_attributes=False)
                     fp = hashlib.sha256(dumped.encode("utf-8")).hexdigest()[:16]
-                except Exception:
+                except (ValueError, RecursionError, TypeError) as exc:
+                    logger.debug("skip clone fingerprint in %s: %s", fpath, exc)
                     continue
-                buckets[fp].append({
-                    "file": rel,
-                    "line": getattr(node, "lineno", 1),
-                    "name": node.name,
-                    "statements": stmt_cnt,
-                })
+                buckets[fp].append(
+                    {
+                        "file": rel,
+                        "line": getattr(node, "lineno", 1),
+                        "name": node.name,
+                        "statements": stmt_cnt,
+                    }
+                )
 
     clone_groups: list[dict[str, Any]] = []
     for fp, items in buckets.items():
@@ -142,13 +155,15 @@ def analyze_semantic_clones(
         unique_locs = {(i["file"], i["line"]) for i in items}
         if len(unique_locs) < 2:
             continue
-        clone_groups.append({
-            "fingerprint": fp,
-            "statements": items[0]["statements"],
-            "occurrences": len(items),
-            "files_involved": len({i["file"] for i in items}),
-            "functions": items[:8],
-        })
+        clone_groups.append(
+            {
+                "fingerprint": fp,
+                "statements": items[0]["statements"],
+                "occurrences": len(items),
+                "files_involved": len({i["file"] for i in items}),
+                "functions": items[:8],
+            }
+        )
 
     clone_groups.sort(key=lambda g: (-int(g["occurrences"]), -int(g["statements"]), g["fingerprint"]))
     dup_funcs = sum(int(g["occurrences"]) for g in clone_groups)

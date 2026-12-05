@@ -9,10 +9,15 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from knowledge_portal.generators.audit._common import _IGNORE_DIRS, _domain_bucket, _is_generated_asset, _is_ignored_path, _is_test_rel
+from knowledge_portal.core.log import get_logger
+from knowledge_portal.generators.audit._common import (
+    _IGNORE_DIRS,
+    _domain_bucket,
+    _is_generated_asset,
+    _is_ignored_path,
+    _is_test_rel,
+)
 from knowledge_portal.generators.audit.clones import analyze_semantic_clones
-from knowledge_portal.generators.audit.js_antipatterns import _scan_js_vue_antipatterns
-from knowledge_portal.generators.audit.project_hygiene import _check_llms_txt_drift, _check_pyproject_and_lockfiles
 from knowledge_portal.generators.audit.health_v4_sections import (
     _SEV_ORDER,
     _Accumulators,
@@ -27,7 +32,11 @@ from knowledge_portal.generators.audit.health_v4_sections import (
     _severity_summary,
     _test_ratio_by_domain,
 )
+from knowledge_portal.generators.audit.js_antipatterns import _scan_js_vue_antipatterns
+from knowledge_portal.generators.audit.project_hygiene import _check_llms_txt_drift, _check_pyproject_and_lockfiles
 from knowledge_portal.generators.audit.reliability import _scan_python_ast_v4
+
+logger = get_logger(__name__)
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -45,7 +54,9 @@ _SECRET_REGEXES: list[tuple[str, re.Pattern[str], str]] = [
 _VERIFY_FALSE_RE = re.compile(r"\bverify\s*=\s*False\b")
 
 
-_CORS_WILDCARD_RE = re.compile(r"""allow_origins\s*=\s*\[\s*["']\*["']\s*\]|Access-Control-Allow-Origin["']?\s*[:,]\s*["']\*["']""", re.IGNORECASE)
+_CORS_WILDCARD_RE = re.compile(
+    r"""allow_origins\s*=\s*\[\s*["']\*["']\s*\]|Access-Control-Allow-Origin["']?\s*[:,]\s*["']\*["']""", re.IGNORECASE
+)
 
 
 _XSS_HTML_RE = re.compile(r"\b(?:v-html\s*=|dangerouslySetInnerHTML|\.innerHTML\s*=)")
@@ -60,7 +71,10 @@ _PROBE_HEALTH_RE = re.compile(r"""["'](?:/api(?:/v\d+)?)?/healthz?["']""")
 _PROBE_READY_RE = re.compile(r"""["'](?:/api(?:/v\d+)?)?/readyz?["']""")
 
 
-_UNBOUNDED_SELECT_RE = re.compile(r"""["']\s*SELECT\s+(?!COUNT\s*\(|SUM\s*\(|MAX\s*\(|MIN\s*\(|AVG\s*\(|1\b)[^"'\n]{4,140}\bFROM\s+[a-zA-Z_][a-zA-Z0-9_]*[^"'\n]*["']""", re.IGNORECASE)
+_UNBOUNDED_SELECT_RE = re.compile(
+    r"""["']\s*SELECT\s+(?!COUNT\s*\(|SUM\s*\(|MAX\s*\(|MIN\s*\(|AVG\s*\(|1\b)[^"'\n]{4,140}\bFROM\s+[a-zA-Z_][a-zA-Z0-9_]*[^"'\n]*["']""",
+    re.IGNORECASE,
+)
 
 
 _CLI_PATH_HINTS = ("cli", "script", "scripts/", "tools/", "manage.py", "__main__.py", "bin/")
@@ -77,8 +91,6 @@ _LINE_RULES: list[tuple[str, str, str, re.Pattern[str], bool]] = [
 ]
 
 
-
-
 def _load_schema_tables(data_dir: Path | None) -> list[str]:
     """DB schema table names (if available) to check unreferenced tables in the same walk."""
     if data_dir is None:
@@ -88,16 +100,14 @@ def _load_schema_tables(data_dir: Path | None) -> list[str]:
         return []
     try:
         sc = json.loads(schema_file.read_text(encoding="utf-8"))
-        return [
-            str(t.get("name", ""))
-            for t in (sc.get("tables") or [])
-            if isinstance(t, dict) and t.get("name")
-        ]
-    except Exception:
+        return [str(t.get("name", "")) for t in (sc.get("tables") or []) if isinstance(t, dict) and t.get("name")]
+    except (OSError, ValueError, TypeError, AttributeError) as exc:
+        logger.debug("unreadable %s: %s", schema_file, exc)
         return []
 
 
 def _note_probes(acc: _Accumulators, rel: str, src: str) -> None:
+    """Remember whether a health/readiness probe exists and in which files."""
     for rx, attr in ((_PROBE_HEALTH_RE, "has_health_probe"), (_PROBE_READY_RE, "has_ready_probe")):
         if rx.search(src):
             setattr(acc, attr, True)
@@ -109,7 +119,15 @@ def _scan_line(acc: _Accumulators, s: str, rel: str, lineno: int, ext: str, is_c
     """Security / observability / unbounded-SELECT checks for one stripped source line."""
     for rule_name, rx, sev in _SECRET_REGEXES:
         if rx.search(s):
-            acc.owasp_findings.append({"severity": sev, "rule": rule_name, "path": rel, "line": lineno, "detail": f"Potential {rule_name} literal detected."})
+            acc.owasp_findings.append(
+                {
+                    "severity": sev,
+                    "rule": rule_name,
+                    "path": rel,
+                    "line": lineno,
+                    "detail": f"Potential {rule_name} literal detected.",
+                }
+            )
             break
     is_frontend = ext in _FRONTEND_EXTS
     for rule, sev, detail, rx, frontend_only in _LINE_RULES:
@@ -128,6 +146,7 @@ def _scan_line(acc: _Accumulators, s: str, rel: str, lineno: int, ext: str, is_c
 
 
 def _scan_lines(acc: _Accumulators, src: str, rel: str, ext: str, is_cli: bool) -> None:
+    """Run the per-line checks over every non-comment line of a source file."""
     for lineno, line in enumerate(src.splitlines(), 1):
         s = line.strip()
         if not s or s.startswith(("#", "//", "*")) or "nosec" in s:
@@ -160,6 +179,7 @@ def _scan_ast_or_js(acc: _Accumulators, rel: str, src: str, ext: str, is_test: b
 
 
 def _analyze_file(acc: _Accumulators, fpath: Path, rel: str, ext: str, size_bytes: int) -> None:
+    """Run every health-v4 check on one file and accumulate the results."""
     is_test = _is_test_rel(rel)
     is_cli = any(h in rel.lower() for h in _CLI_PATH_HINTS)
     if ext != ".sql":
@@ -170,7 +190,8 @@ def _analyze_file(acc: _Accumulators, fpath: Path, rel: str, ext: str, size_byte
 
     try:
         src = fpath.read_text(encoding="utf-8", errors="replace")
-    except Exception:
+    except OSError as exc:
+        logger.debug("skip unreadable %s: %s", fpath, exc)
         return
 
     loc = max(1, src.count("\n") + 1)
@@ -216,26 +237,6 @@ def _candidate_files(project_dir: Path, max_files: int) -> Any:
             yield fpath, rel, ext, size_bytes
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 def analyze_health_v4(
     project_dir: Path,
     data_dir: Path | None = None,
@@ -275,7 +276,11 @@ def analyze_health_v4(
         "codescene_risk": _codescene_section(git_crime_scene, top_risks, coupling_enriched, bus_by_dom),
         "owasp_audit": {
             "findings_count": len(acc.owasp_findings),
-            "by_severity": {"CRITICAL": sev_counts["CRITICAL"], "HIGH": sev_counts["HIGH"], "MEDIUM": sev_counts["MEDIUM"]},
+            "by_severity": {
+                "CRITICAL": sev_counts["CRITICAL"],
+                "HIGH": sev_counts["HIGH"],
+                "MEDIUM": sev_counts["MEDIUM"],
+            },
             "findings": acc.owasp_findings[:40],
         },
         "reliability_ast": _reliability_section(acc, rule_groups),

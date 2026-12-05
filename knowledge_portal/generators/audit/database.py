@@ -6,6 +6,10 @@ import json
 from pathlib import Path
 from typing import Any
 
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
+
 
 def analyze_db_health(data_dir: Path) -> dict[str, Any]:
     """Inspect db-schema.json for tables missing primary keys, hypertables, and CAGGs."""
@@ -24,7 +28,8 @@ def analyze_db_health(data_dir: Path) -> dict[str, Any]:
         }
     try:
         schema = json.loads(schema_file.read_text(encoding="utf-8"))
-    except Exception:
+    except (OSError, ValueError) as exc:
+        logger.debug("unreadable %s: %s", schema_file, exc)
         return {
             "available": False,
             "total_tables": 0,
@@ -52,17 +57,21 @@ def analyze_db_health(data_dir: Path) -> dict[str, Any]:
         if tbl.get("compression_enabled"):
             compressed_count += 1
         if is_cagg:
-            caggs.append({
-                "name": tname,
-                "source_table": tbl.get("source_table"),
-            })
+            caggs.append(
+                {
+                    "name": tname,
+                    "source_table": tbl.get("source_table"),
+                }
+            )
         elif is_ht:
-            hypertables.append({
-                "name": tname,
-                "time_column": tbl.get("hypertable_time_column"),
-                "chunk_interval": tbl.get("chunk_interval"),
-                "compression_enabled": bool(tbl.get("compression_enabled")),
-            })
+            hypertables.append(
+                {
+                    "name": tname,
+                    "time_column": tbl.get("hypertable_time_column"),
+                    "chunk_interval": tbl.get("chunk_interval"),
+                    "compression_enabled": bool(tbl.get("compression_enabled")),
+                }
+            )
         if is_view or is_cagg:
             continue
         cols = tbl.get("columns") or []

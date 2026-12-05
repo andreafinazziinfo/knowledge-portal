@@ -12,8 +12,12 @@ import subprocess
 import time
 import uuid
 import xml.etree.ElementTree as ET
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 _PERMISSIVE_LICENSES = ("mit", "apache", "bsd", "isc", "unlicense", "cc0", "0bsd", "psf", "python")
 _WEAK_COPYLEFT = ("lgpl", "mpl", "epl", "cddl")
@@ -21,6 +25,7 @@ _STRONG_COPYLEFT = ("gpl", "agpl", "sspl")
 
 
 def _classify_license(lic: str) -> str:
+    """Class of a license string: Permissive, Copyleft, Weak-Copyleft, Other or Unknown."""
     low = (lic or "").strip().lower()
     if not low or low in ("unknown", "none"):
         return "Unknown"
@@ -34,6 +39,7 @@ def _classify_license(lic: str) -> str:
 
 
 def _detect_project_license(root: Path) -> str:
+    """Detect the project license from LICENSE files or package manifests."""
     for cand in ("LICENSE", "LICENSE.md", "LICENSE.txt"):
         p = root / cand
         if p.is_file():
@@ -50,7 +56,10 @@ def _detect_project_license(root: Path) -> str:
                 return "BSD"
     pp = root / "pyproject.toml"
     if pp.is_file():
-        m = re.search(r"""license\s*=\s*(?:\{[^}]*text\s*=\s*)?["']([^"']+)["']""", pp.read_text(encoding="utf-8", errors="ignore"))
+        m = re.search(
+            r"""license\s*=\s*(?:\{[^}]*text\s*=\s*)?["']([^"']+)["']""",
+            pp.read_text(encoding="utf-8", errors="ignore"),
+        )
         if m:
             return m.group(1)
     pj = root / "package.json"
@@ -59,12 +68,13 @@ def _detect_project_license(root: Path) -> str:
             lic = json.loads(pj.read_text(encoding="utf-8", errors="ignore")).get("license")
             if isinstance(lic, str) and lic.strip():
                 return lic.strip()
-        except Exception:
-            pass
+        except (OSError, ValueError, TypeError, AttributeError) as exc:
+            logger.debug("ignore unreadable %s: %s", pj, exc)
     return "Unknown"
 
 
 def _resolve_node_license(root: Path, pkg_name: str) -> str:
+    """License of an installed node package (from its package.json), or ``Unknown``."""
     for base in (root / "node_modules", root / "frontend" / "node_modules"):
         p = base / pkg_name / "package.json"
         if p.is_file():
@@ -75,12 +85,13 @@ def _resolve_node_license(root: Path, pkg_name: str) -> str:
                     return lic.strip()
                 if isinstance(lic, dict) and lic.get("type"):
                     return str(lic["type"])
-            except Exception:
-                pass
+            except (OSError, ValueError, TypeError, AttributeError) as exc:
+                logger.debug("ignore unreadable %s: %s", p, exc)
     return "Unknown"
 
 
 def _build_cyclonedx_sbom(project_name: str, project_license: str, deps: list[dict[str, Any]]) -> dict[str, Any]:
+    """Build a CycloneDX 1.5 SBOM from the dependency list."""
     components: list[dict[str, Any]] = []
     for d in deps:
         eco = "pypi" if "python" in str(d.get("ecosystem", "")).lower() else "npm"
@@ -115,6 +126,7 @@ def _build_cyclonedx_sbom(project_name: str, project_license: str, deps: list[di
 
 
 def _parse_req_line(line: str) -> dict[str, str] | None:
+    """Parse a requirements line into name and version spec (None for options and URLs)."""
     clean = line.split("#", 1)[0].strip()
     if not clean or clean.startswith(("-", "--", "git+", "http://", "https://")):
         return None
@@ -127,10 +139,12 @@ def _parse_req_line(line: str) -> dict[str, str] | None:
 
 
 def _scan_python_deps(root: Path) -> list[dict[str, Any]]:
+    """Collect Python dependencies from requirements files and pyproject.toml."""
     deps: list[dict[str, Any]] = []
     seen: set[tuple[str, str]] = set()
     req_files = sorted(
-        p for p in root.rglob("requirements*.txt")
+        p
+        for p in root.rglob("requirements*.txt")
         if not any(part in p.parts for part in (".git", "node_modules", ".venv", "venv", ".claude", "dist"))
     )
     for rf in req_files:
@@ -143,19 +157,22 @@ def _scan_python_deps(root: Path) -> list[dict[str, Any]]:
                     key = (parsed["name"].lower(), scope)
                     if key not in seen:
                         seen.add(key)
-                        deps.append({
-                            "name": parsed["name"],
-                            "version": parsed["version"],
-                            "ecosystem": "Python / PyPI",
-                            "scope": scope,
-                            "source": rel,
-                        })
+                        deps.append(
+                            {
+                                "name": parsed["name"],
+                                "version": parsed["version"],
+                                "ecosystem": "Python / PyPI",
+                                "scope": scope,
+                                "source": rel,
+                            }
+                        )
         except OSError:
             continue
 
     # Check pyproject.toml if no requirements or as supplement
     for pp in sorted(
-        p for p in root.rglob("pyproject.toml")
+        p
+        for p in root.rglob("pyproject.toml")
         if not any(part in p.parts for part in (".git", "node_modules", ".venv", "venv", ".claude", "dist"))
     ):
         rel = str(pp.relative_to(root)).replace("\\", "/")
@@ -177,22 +194,26 @@ def _scan_python_deps(root: Path) -> list[dict[str, Any]]:
                     parsed = _parse_req_line(item)
                     if parsed and (parsed["name"].lower(), "runtime") not in seen:
                         seen.add((parsed["name"].lower(), "runtime"))
-                        deps.append({
-                            "name": parsed["name"],
-                            "version": parsed["version"],
-                            "ecosystem": "Python / PyPI",
-                            "scope": "runtime",
-                            "source": rel,
-                        })
+                        deps.append(
+                            {
+                                "name": parsed["name"],
+                                "version": parsed["version"],
+                                "ecosystem": "Python / PyPI",
+                                "scope": "runtime",
+                                "source": rel,
+                            }
+                        )
         except OSError:
             continue
     return deps
 
 
 def _scan_node_deps(root: Path) -> list[dict[str, Any]]:
+    """Collect Node dependencies from package.json files."""
     deps: list[dict[str, Any]] = []
     pkg_files = sorted(
-        p for p in root.rglob("package.json")
+        p
+        for p in root.rglob("package.json")
         if not any(part in p.parts for part in (".git", "node_modules", ".venv", "venv", ".claude", "dist"))
     )
     for pf in pkg_files:
@@ -205,21 +226,58 @@ def _scan_node_deps(root: Path) -> list[dict[str, Any]]:
             block = data.get(section, {})
             if isinstance(block, dict):
                 for name, ver in sorted(block.items()):
-                    deps.append({
-                        "name": name,
-                        "version": str(ver),
-                        "ecosystem": "Node.js / npm",
-                        "scope": scope,
-                        "source": rel,
-                    })
+                    deps.append(
+                        {
+                            "name": name,
+                            "version": str(ver),
+                            "ecosystem": "Node.js / npm",
+                            "scope": scope,
+                            "source": rel,
+                        }
+                    )
     return deps
 
 
+def _parse_compose_services(lines: list[str], rel: str) -> list[dict[str, Any]]:
+    """Extract ``{name, image, source}`` for every service of one docker-compose file."""
+    found: list[dict[str, Any]] = []
+    in_services = False
+    current_svc: str | None = None
+    svc_image = ""
+
+    def flush() -> None:
+        if current_svc:
+            found.append({"name": current_svc, "image": svc_image or "custom-build", "source": rel})
+
+    for raw in lines:
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(raw) - len(raw.lstrip(" "))
+        if indent == 0 and stripped == "services:":
+            in_services = True
+        elif indent == 0 and stripped.endswith(":"):
+            # A new top-level key (volumes:, networks:, ...) closes the services block: keep its last service.
+            flush()
+            in_services = False
+            current_svc = None
+        elif in_services and indent == 2 and stripped.endswith(":"):
+            flush()
+            current_svc = stripped[:-1]
+            svc_image = ""
+        elif in_services and current_svc and indent >= 4 and stripped.startswith("image:"):
+            svc_image = stripped.split(":", 1)[1].strip().strip("\"'")
+    flush()
+    return found
+
+
 def _scan_docker_services(root: Path) -> list[dict[str, Any]]:
+    """Collect docker-compose services with their images."""
     services: list[dict[str, Any]] = []
     seen: set[tuple[str, str]] = set()
     compose_files = sorted(
-        p for p in root.rglob("docker-compose*.y*ml")
+        p
+        for p in root.rglob("docker-compose*.y*ml")
         if not any(part in p.parts for part in (".git", "node_modules", ".claude", "dist"))
     )
     for cf in compose_files:
@@ -228,44 +286,16 @@ def _scan_docker_services(root: Path) -> list[dict[str, Any]]:
             lines = cf.read_text(encoding="utf-8", errors="ignore").splitlines()
         except OSError:
             continue
-        in_services = False
-        current_svc: str | None = None
-        svc_image = ""
-        for raw in lines:
-            if not raw.strip() or raw.strip().startswith("#"):
-                continue
-            indent = len(raw) - len(raw.lstrip(" "))
-            stripped = raw.strip()
-            if indent == 0 and stripped == "services:":
-                in_services = True
-                continue
-            if indent == 0 and stripped.endswith(":") and stripped != "services:":
-                in_services = False
-                current_svc = None
-                continue
-            if in_services and indent == 2 and stripped.endswith(":"):
-                if current_svc and (current_svc, rel) not in seen:
-                    seen.add((current_svc, rel))
-                    services.append({
-                        "name": current_svc,
-                        "image": svc_image or "custom-build",
-                        "source": rel,
-                    })
-                current_svc = stripped[:-1]
-                svc_image = ""
-            elif in_services and current_svc and indent >= 4 and stripped.startswith("image:"):
-                svc_image = stripped.split(":", 1)[1].strip().strip('"\'')
-        if current_svc and (current_svc, rel) not in seen:
-            seen.add((current_svc, rel))
-            services.append({
-                "name": current_svc,
-                "image": svc_image or "custom-build",
-                "source": rel,
-            })
+        for svc in _parse_compose_services(lines, rel):
+            key = (svc["name"], rel)
+            if key not in seen:
+                seen.add(key)
+                services.append(svc)
     return services
 
 
 def _scan_tools_and_ci(root: Path) -> list[dict[str, Any]]:
+    """Detect CI workflows and developer tooling from config files."""
     tools: list[dict[str, Any]] = []
     seen: set[str] = set()
 
@@ -311,15 +341,17 @@ def _scan_tools_and_ci(root: Path) -> list[dict[str, Any]]:
 
 
 def _scan_repositories(root: Path) -> list[dict[str, Any]]:
+    """List git remotes and submodules of the project."""
     repos: list[dict[str, Any]] = []
     if (root / ".git").exists():
         try:
-            res = subprocess.run(
-                ["git", "remote", "-v"],
+            res = subprocess.run(  # fixed git argv, no shell, read-only
+                ["git", "remote", "-v"],  # noqa: S607
                 cwd=str(root),
                 capture_output=True,
                 text=True,
                 timeout=5,
+                check=False,
             )
             seen_remotes: set[tuple[str, str]] = set()
             for line in res.stdout.splitlines():
@@ -345,9 +377,19 @@ def _scan_repositories(root: Path) -> list[dict[str, Any]]:
 
 
 _ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
-_MOBILE_IGNORE_DIRS = frozenset({
-    ".git", "node_modules", ".venv", "venv", "build", ".gradle", "dist", "__pycache__", "frozen",
-})
+_MOBILE_IGNORE_DIRS = frozenset(
+    {
+        ".git",
+        "node_modules",
+        ".venv",
+        "venv",
+        "build",
+        ".gradle",
+        "dist",
+        "__pycache__",
+        "frozen",
+    }
+)
 
 
 def _parse_gradle_metadata(gradle_path: Path, root: Path) -> dict[str, Any]:
@@ -386,6 +428,91 @@ def _parse_gradle_metadata(gradle_path: Path, root: Path) -> dict[str, Any]:
     return meta
 
 
+@dataclass
+class _ManifestInfo:
+    """Facts extracted from one AndroidManifest.xml."""
+
+    package_name: str | None = None
+    uses_cleartext: bool | None = None
+    allow_backup: bool | None = None
+    permissions: list[str] = field(default_factory=list)
+    exported_components: list[str] = field(default_factory=list)
+
+
+def _parse_android_manifest(mpath: Path) -> _ManifestInfo:
+    """Parse package, permissions, cleartext/backup flags and exported components (empty info on invalid XML)."""
+    info = _ManifestInfo()
+    try:
+        tree = ET.parse(mpath)  # nosec B314  # noqa: S314  # local project manifest, same trust as the scanned source
+    except ET.ParseError as exc:
+        logger.debug("skip unparsable manifest %s: %s", mpath, exc)
+        return info
+    mroot = tree.getroot()
+    info.package_name = mroot.attrib.get("package") or None
+    for perm in mroot.findall("uses-permission"):
+        pname = perm.attrib.get(f"{_ANDROID_NS}name") or perm.attrib.get("name")
+        if pname:
+            info.permissions.append(pname)
+    app_el = mroot.find("application")
+    if app_el is None:
+        return info
+    ct = app_el.attrib.get(f"{_ANDROID_NS}usesCleartextTraffic")
+    if ct is not None:
+        info.uses_cleartext = ct.lower() == "true"
+    ab = app_el.attrib.get(f"{_ANDROID_NS}allowBackup")
+    if ab is not None:
+        info.allow_backup = ab.lower() == "true"
+    for tag in ("activity", "service", "receiver", "provider"):
+        for comp in app_el.findall(tag):
+            if (comp.attrib.get(f"{_ANDROID_NS}exported") or "").lower() == "true":
+                cname = comp.attrib.get(f"{_ANDROID_NS}name") or tag
+                info.exported_components.append(f"{tag}:{cname}")
+    return info
+
+
+def _find_nearest_gradle(mpath: Path, root: Path, gradle_files: list[Path]) -> Path | None:
+    """Prefer build.gradle in an ancestor directory of AndroidManifest.xml (e.g. app/build.gradle)."""
+    cur = mpath.parent
+    for _ in range(5):
+        for name in ("build.gradle", "build.gradle.kts"):
+            cand = cur / name
+            if cand.is_file():
+                return cand
+        if cur == root or cur.parent == cur:
+            break
+        cur = cur.parent
+    return gradle_files[0] if gradle_files else None
+
+
+def _android_entry(
+    rel: str | None,
+    gmeta: dict[str, Any],
+    package: Any,
+    uses_cleartext: bool | None,
+    allow_backup: bool | None,
+    permissions: list[str],
+    exported_components: list[str],
+    findings: list[dict[str, str]],
+) -> dict[str, Any]:
+    """Build one Android manifest entry in the report shape."""
+    return {
+        "platform": "android",
+        "manifest_path": rel,
+        "gradle_path": gmeta.get("gradle_path"),
+        "package": package,
+        "versionName": gmeta.get("versionName"),
+        "versionCode": gmeta.get("versionCode"),
+        "usesCleartextTraffic": uses_cleartext,
+        "allowBackup": allow_backup,
+        "minifyEnabled": gmeta.get("minifyEnabled"),
+        "permissions_count": len(permissions),
+        "permissions": permissions[:40],
+        "exported_components": exported_components[:20],
+        "dependencies_count": int(gmeta.get("dependencies_count") or 0),
+        "security_findings": findings,
+    }
+
+
 def _scan_mobile_manifests(root: Path) -> list[dict[str, Any]]:
     """Extract high-signal AndroidManifest.xml and build.gradle metadata without parsing Java/PNG."""
     manifests: list[dict[str, Any]] = []
@@ -403,107 +530,45 @@ def _scan_mobile_manifests(root: Path) -> list[dict[str, Any]]:
     if not manifest_files and not gradle_files:
         return []
 
-    def _find_nearest_gradle(mpath: Path) -> Path | None:
-        # Prefer build.gradle in an ancestor directory of AndroidManifest.xml (e.g. app/build.gradle)
-        cur = mpath.parent
-        for _ in range(5):
-            for name in ("build.gradle", "build.gradle.kts"):
-                cand = cur / name
-                if cand.is_file():
-                    return cand
-            if cur == root or cur.parent == cur:
-                break
-            cur = cur.parent
-        return gradle_files[0] if gradle_files else None
-
-    used_gradles: set[Path] = set()
     for mpath in sorted(manifest_files):
         rel = str(mpath.relative_to(root)).replace("\\", "/")
-        package_name: str | None = None
-        uses_cleartext: bool | None = None
-        allow_backup: bool | None = None
-        permissions: list[str] = []
-        exported_components: list[str] = []
+        info = _parse_android_manifest(mpath)
+        gpath = _find_nearest_gradle(mpath, root, gradle_files)
+        gmeta: dict[str, Any] = _parse_gradle_metadata(gpath, root) if gpath is not None else {}
+
         findings: list[dict[str, str]] = []
-
-        try:
-            tree = ET.parse(mpath)  # nosec B314
-            mroot = tree.getroot()
-            package_name = mroot.attrib.get("package") or None
-            for perm in mroot.findall("uses-permission"):
-                pname = perm.attrib.get(f"{_ANDROID_NS}name") or perm.attrib.get("name")
-                if pname:
-                    permissions.append(pname)
-            app_el = mroot.find("application")
-            if app_el is not None:
-                ct = app_el.attrib.get(f"{_ANDROID_NS}usesCleartextTraffic")
-                if ct is not None:
-                    uses_cleartext = ct.lower() == "true"
-                ab = app_el.attrib.get(f"{_ANDROID_NS}allowBackup")
-                if ab is not None:
-                    allow_backup = ab.lower() == "true"
-                for tag in ("activity", "service", "receiver", "provider"):
-                    for comp in app_el.findall(tag):
-                        if (comp.attrib.get(f"{_ANDROID_NS}exported") or "").lower() == "true":
-                            cname = comp.attrib.get(f"{_ANDROID_NS}name") or tag
-                            exported_components.append(f"{tag}:{cname}")
-        except ET.ParseError:
-            pass
-
-        gpath = _find_nearest_gradle(mpath)
-        gmeta: dict[str, Any] = {}
-        if gpath is not None:
-            used_gradles.add(gpath)
-            gmeta = _parse_gradle_metadata(gpath, root)
-
-        resolved_pkg = package_name or gmeta.get("applicationId") or gmeta.get("namespace")
-        if uses_cleartext is True:
-            findings.append({
-                "severity": "MEDIUM",
-                "rule": "ANDROID_CLEARTEXT_TRAFFIC",
-                "file": rel,
-                "detail": "AndroidManifest.xml sets android:usesCleartextTraffic=\"true\" (allows unencrypted HTTP).",
-            })
-
-        uniq_perms = sorted(set(permissions))
-        manifests.append({
-            "platform": "android",
-            "manifest_path": rel,
-            "gradle_path": gmeta.get("gradle_path"),
-            "package": resolved_pkg,
-            "versionName": gmeta.get("versionName"),
-            "versionCode": gmeta.get("versionCode"),
-            "usesCleartextTraffic": uses_cleartext,
-            "allowBackup": allow_backup,
-            "minifyEnabled": gmeta.get("minifyEnabled"),
-            "permissions_count": len(uniq_perms),
-            "permissions": uniq_perms[:40],
-            "exported_components": exported_components[:20],
-            "dependencies_count": int(gmeta.get("dependencies_count") or 0),
-            "security_findings": findings,
-        })
+        if info.uses_cleartext is True:
+            findings.append(
+                {
+                    "severity": "MEDIUM",
+                    "rule": "ANDROID_CLEARTEXT_TRAFFIC",
+                    "file": rel,
+                    "detail": 'AndroidManifest.xml sets android:usesCleartextTraffic="true" (allows unencrypted HTTP).',
+                }
+            )
+        manifests.append(
+            _android_entry(
+                rel,
+                gmeta,
+                info.package_name or gmeta.get("applicationId") or gmeta.get("namespace"),
+                info.uses_cleartext,
+                info.allow_backup,
+                sorted(set(info.permissions)),
+                info.exported_components,
+                findings,
+            )
+        )
 
     # If only build.gradle exists without AndroidManifest.xml
     if not manifests:
         for gpath in sorted(gradle_files):
             gmeta = _parse_gradle_metadata(gpath, root)
             if gmeta.get("applicationId") or gmeta.get("namespace") or gmeta.get("versionName"):
-                manifests.append({
-                    "platform": "android",
-                    "manifest_path": None,
-                    "gradle_path": gmeta.get("gradle_path"),
-                    "package": gmeta.get("applicationId") or gmeta.get("namespace"),
-                    "versionName": gmeta.get("versionName"),
-                    "versionCode": gmeta.get("versionCode"),
-                    "usesCleartextTraffic": None,
-                    "allowBackup": None,
-                    "minifyEnabled": gmeta.get("minifyEnabled"),
-                    "permissions_count": 0,
-                    "permissions": [],
-                    "exported_components": [],
-                    "dependencies_count": int(gmeta.get("dependencies_count") or 0),
-                    "security_findings": [],
-                })
+                manifests.append(
+                    _android_entry(
+                        None, gmeta, gmeta.get("applicationId") or gmeta.get("namespace"), None, None, [], [], []
+                    )
+                )
 
     return manifests
 
@@ -576,7 +641,9 @@ def generate_stack_inventory(target_dir: Path, output_dir: Path) -> dict[str, An
     if views_data.exists() or output_dir.name == "data":
         views_data.mkdir(parents=True, exist_ok=True)
         (views_data / "stack-ecosystem.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
-        (views_data / "stack_ecosystem.js").write_text(f"window.STACK_ECOSYSTEM = {json.dumps(payload)};\n", encoding="utf-8")
+        (views_data / "stack_ecosystem.js").write_text(
+            f"window.STACK_ECOSYSTEM = {json.dumps(payload)};\n", encoding="utf-8"
+        )
         (views_data / "sbom.cdx.json").write_text(json.dumps(sbom, indent=2), encoding="utf-8")
 
     return payload

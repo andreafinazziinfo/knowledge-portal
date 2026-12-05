@@ -17,13 +17,33 @@ import time
 from collections import Counter
 from pathlib import Path
 from typing import Any
+from knowledge_portal.core.log import get_logger
 
-_IGNORE_DIRS = frozenset({
-    ".git", "node_modules", "dist", "dev-dist", "build", ".venv", "venv",
-    "__pycache__", ".idea", ".vscode", "target", "vendor", "frozen",
-    "graphify-out", "coverage", ".pytest_cache", ".mypy_cache", ".ruff_cache",
-    "archive",
-})
+logger = get_logger(__name__)
+
+_IGNORE_DIRS = frozenset(
+    {
+        ".git",
+        "node_modules",
+        "dist",
+        "dev-dist",
+        "build",
+        ".venv",
+        "venv",
+        "__pycache__",
+        ".idea",
+        ".vscode",
+        "target",
+        "vendor",
+        "frozen",
+        "graphify-out",
+        "coverage",
+        ".pytest_cache",
+        ".mypy_cache",
+        ".ruff_cache",
+        "archive",
+    }
+)
 
 _MAX_CARD_TOKENS = 180
 
@@ -35,11 +55,32 @@ _SQL_TABLE_RE = re.compile(
     r"""\b(?:FROM|JOIN|INTO|UPDATE)\s+["'`]?([a-zA-Z_][a-zA-Z0-9_]{2,40})["'`]?""",
     re.IGNORECASE,
 )
-_SQL_NOISE = frozenset({
-    "select", "where", "values", "set", "table", "index", "view", "dual",
-    "information_schema", "pg_catalog", "this", "that", "self", "none",
-    "true", "false", "null", "import", "from", "return", "async", "await",
-})
+_SQL_NOISE = frozenset(
+    {
+        "select",
+        "where",
+        "values",
+        "set",
+        "table",
+        "index",
+        "view",
+        "dual",
+        "information_schema",
+        "pg_catalog",
+        "this",
+        "that",
+        "self",
+        "none",
+        "true",
+        "false",
+        "null",
+        "import",
+        "from",
+        "return",
+        "async",
+        "await",
+    }
+)
 _JS_EXPORT_RE = re.compile(
     r"""export\s+(?:default\s+)?(?:async\s+)?(?:function|class|const|let|interface|type)\s+([A-Za-z_][A-Za-z0-9_]*)"""
 )
@@ -48,23 +89,26 @@ _SYNC_IO_IN_ASYNC = frozenset({"sleep", "urlopen", "get", "post", "put", "delete
 
 
 def estimate_tokens(obj: Any) -> int:
+    """Estimate the token count of a JSON-serializable object (about 3.8 characters per token)."""
     text = obj if isinstance(obj, str) else json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
     return math.ceil(len(text) / 3.8) if text else 0
 
 
 def _is_test_or_generated(rel: str) -> bool:
+    """True for test files and generated sources that get no module card."""
     low = rel.lower()
     name = low.rsplit("/", 1)[-1]
-    if name.startswith("test_") or name.endswith(("_test.py", ".spec.ts", ".test.ts", ".spec.js", ".test.js", ".min.js", ".d.ts")):
+    if name.startswith("test_") or name.endswith(
+        ("_test.py", ".spec.ts", ".test.ts", ".spec.js", ".test.js", ".min.js", ".d.ts")
+    ):
         return True
     if "/tests/" in f"/{low}" or low.startswith("tests/"):
         return True
-    if ("/data/" in f"/{low}" or low.startswith("template/data/")) and name.endswith(".js"):
-        return True
-    return False
+    return bool(("/data/" in f"/{low}" or low.startswith("template/data/")) and name.endswith(".js"))
 
 
 def _infer_role(rel: str, lang: str, text: str, routes: list[str]) -> str:
+    """Infer a module's role (view, component, store, route, service, ...) from path, language and content."""
     low = rel.lower()
     if lang == "vue":
         return "vue_view" if ("/views/" in low or "/pages/" in low) else "vue_component"
@@ -84,7 +128,7 @@ def _infer_role(rel: str, lang: str, text: str, routes: list[str]) -> str:
         return "worker"
     if "/generators/" in low:
         return "generator"
-    if "/repo" in low or "/db/" in low or "BaseModel" in text and "/models" in low:
+    if "/repo" in low or "/db/" in low or ("BaseModel" in text and "/models" in low):
         return "repository" if ("/repo" in low or "/db/" in low) else "model"
     if "/services/" in low:
         return "service"
@@ -94,9 +138,12 @@ def _infer_role(rel: str, lang: str, text: str, routes: list[str]) -> str:
 
 
 def _extract_tables(text: str) -> list[str]:
+    """SQL table names referenced by a source text."""
     found: list[str] = []
     seen: set[str] = set()
-    if not any(k in text.upper() for k in ("SELECT ", "INSERT ", "UPDATE ", "DELETE ", "CREATE TABLE", "__TABLENAME__")):
+    if not any(
+        k in text.upper() for k in ("SELECT ", "INSERT ", "UPDATE ", "DELETE ", "CREATE TABLE", "__TABLENAME__")
+    ):
         return []
     for m in re.finditer(r"""__tablename__\s*=\s*["']([a-zA-Z_][a-zA-Z0-9_]*)["']""", text):
         t = m.group(1).lower()
@@ -105,10 +152,12 @@ def _extract_tables(text: str) -> list[str]:
             found.append(t)
     for m in _SQL_TABLE_RE.finditer(text):
         t = m.group(1).lower()
-        if t not in _SQL_NOISE and t not in seen and "_" in t or (t not in _SQL_NOISE and t not in seen and len(t) >= 4):
+        if (t not in _SQL_NOISE and t not in seen and "_" in t) or (
+            t not in _SQL_NOISE and t not in seen and len(t) >= 4
+        ):
             # Only capture when near SQL keyword context
             start = max(0, m.start() - 40)
-            ctx = text[start:m.end()].upper()
+            ctx = text[start : m.end()].upper()
             if any(k in ctx for k in ("SELECT", "INSERT", "UPDATE", "DELETE", "JOIN", "FROM ")):
                 seen.add(t)
                 found.append(t)
@@ -118,6 +167,7 @@ def _extract_tables(text: str) -> list[str]:
 
 
 def _extract_python_card(fpath: Path, rel: str) -> dict[str, Any]:
+    """Build the module card of a Python file (exports, routes, tables, risk flags)."""
     text = fpath.read_text(encoding="utf-8", errors="replace")
     lines = text.splitlines()
     loc = len(lines)
@@ -144,10 +194,24 @@ def _extract_python_card(fpath: Path, rel: str) -> dict[str, Any]:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 if not node.name.startswith("_"):
                     exports.append(node.name)
-            elif isinstance(node, ast.ImportFrom) and node.module:
-                if node.level > 0 or node.module.split(".")[0] in ("app", "knowledge_portal", "scripts", "src", "core", "services"):
-                    if node.module not in imports_internal:
-                        imports_internal.append(node.module)
+            elif (
+                isinstance(node, ast.ImportFrom)
+                and node.module
+                and (
+                    node.level > 0
+                    or node.module.split(".")[0]
+                    in (
+                        "app",
+                        "knowledge_portal",
+                        "scripts",
+                        "src",
+                        "core",
+                        "services",
+                    )
+                )
+                and node.module not in imports_internal
+            ):
+                imports_internal.append(node.module)
 
         for walked in ast.walk(tree):
             if isinstance(walked, ast.ExceptHandler):
@@ -155,10 +219,14 @@ def _extract_python_card(fpath: Path, rel: str) -> dict[str, Any]:
                     swallowed += 1
             elif isinstance(walked, ast.AsyncFunctionDef):
                 for sub in ast.walk(walked):
-                    if isinstance(sub, ast.Call) and isinstance(sub.func, ast.Attribute):
-                        if sub.func.attr in _SYNC_IO_IN_ASYNC and isinstance(sub.func.value, ast.Name):
-                            if sub.func.value.id in ("time", "requests", "subprocess"):
-                                sync_in_async += 1
+                    if (
+                        isinstance(sub, ast.Call)
+                        and isinstance(sub.func, ast.Attribute)
+                        and sub.func.attr in _SYNC_IO_IN_ASYNC
+                        and isinstance(sub.func.value, ast.Name)
+                        and sub.func.value.id in ("time", "requests", "subprocess")
+                    ):
+                        sync_in_async += 1
     except SyntaxError:
         risk_flags.append("SYNTAX_ERROR")
 
@@ -187,13 +255,13 @@ def _extract_python_card(fpath: Path, rel: str) -> dict[str, Any]:
 
 
 def _extract_js_vue_card(fpath: Path, rel: str, lang: str) -> dict[str, Any]:
+    """Build the module card of a JS/TS/Vue file."""
     text = fpath.read_text(encoding="utf-8", errors="replace")
     loc = len(text.splitlines())
     exports = list(dict.fromkeys(_JS_EXPORT_RE.findall(text)))[:6]
-    imports_internal = [
-        imp for imp in dict.fromkeys(_JS_IMPORT_RE.findall(text))
-        if imp.startswith((".", "@/", "~/"))
-    ][:6]
+    imports_internal = [imp for imp in dict.fromkeys(_JS_IMPORT_RE.findall(text)) if imp.startswith((".", "@/", "~/"))][
+        :6
+    ]
     routes: list[str] = []
     for m in re.finditer(r"""["'](/api/[a-zA-Z0-9_/\-${}]+)["']""", text):
         r = m.group(1)
@@ -237,7 +305,13 @@ def _enforce_token_cap(card: dict[str, Any], limit: int = _MAX_CARD_TOKENS) -> d
         return card
     trimmed = dict(card)
     trimmed["purpose"] = str(trimmed.get("purpose", ""))[:80]
-    for key, max_len in (("imports_internal", 4), ("exports", 4), ("routes", 3), ("tables_touched", 3), ("fast_tests", 2)):
+    for key, max_len in (
+        ("imports_internal", 4),
+        ("exports", 4),
+        ("routes", 3),
+        ("tables_touched", 3),
+        ("fast_tests", 2),
+    ):
         if isinstance(trimmed.get(key), list) and len(trimmed[key]) > max_len:
             trimmed[key] = trimmed[key][:max_len]
     if estimate_tokens(trimmed) <= limit:
@@ -264,8 +338,8 @@ def generate_module_cards(project_dir: Path, data_dir: Path) -> dict[str, Any]:
             raw_o = json.loads(oracle_file.read_text(encoding="utf-8"))
             if isinstance(raw_o.get("source_to_tests"), dict):
                 oracle_map = raw_o["source_to_tests"]
-        except Exception:
-            pass
+        except (OSError, ValueError, TypeError, AttributeError) as exc:
+            logger.debug("ignore unreadable %s: %s", oracle_file, exc)
 
     cards: dict[str, dict[str, Any]] = {}
     by_lang: Counter[str] = Counter()
@@ -290,13 +364,11 @@ def generate_module_cards(project_dir: Path, data_dir: Path) -> dict[str, Any]:
                     card = _extract_js_vue_card(fpath, rel, "typescript")
                 else:
                     card = _extract_js_vue_card(fpath, rel, "javascript")
-            except Exception:
+            except (OSError, SyntaxError, ValueError, RecursionError) as exc:
+                logger.debug("skip unparsable %s: %s", rel, exc)
                 continue
 
-            fast_tests = [
-                str(t["test"]) for t in oracle_map.get(rel, [])
-                if isinstance(t, dict) and t.get("test")
-            ][:3]
+            fast_tests = [str(t["test"]) for t in oracle_map.get(rel, []) if isinstance(t, dict) and t.get("test")][:3]
             card["fast_tests"] = fast_tests
             card = _enforce_token_cap(card, _MAX_CARD_TOKENS)
             cards[rel] = card
