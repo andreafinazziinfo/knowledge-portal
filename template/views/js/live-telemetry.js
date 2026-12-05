@@ -180,7 +180,7 @@ async function triggerSync() {
   btn.disabled = true;
   btn.textContent = 'Syncing...';
   try {
-    await fetch(`${API_BASE}/api/sync`);
+    await Portal.api(`${API_BASE}/api/sync`, { method: 'POST', json: {} });
     await fetchTelemetry();
   } catch (_) {}
   btn.disabled = false;
@@ -192,7 +192,7 @@ async function triggerRebuild() {
   btn.disabled = true;
   btn.textContent = 'Starting...';
   try {
-    await fetch(`${API_BASE}/api/rebuild?llm=false`);
+    await Portal.api(`${API_BASE}/api/rebuild`, { method: 'POST', json: { llm: false } });
     await fetchTelemetry();
   } catch (_) {}
   btn.disabled = false;

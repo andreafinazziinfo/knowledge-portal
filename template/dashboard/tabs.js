@@ -248,7 +248,6 @@
   var ALWAYS = [
     'home',
     'reader',
-    'console',
     'graph-studio',
     'live-telemetry',
     'arch-health',
@@ -287,7 +286,7 @@
       });
       document.querySelectorAll('.tabs-left [data-tab]').forEach(function (btn) {
         var id = btn.getAttribute('data-tab');
-        if (id && id !== 'home' && id !== 'reader' && id !== 'console')
+        if (id && id !== 'home' && id !== 'reader')
           btn.style.display = available.has(id) ? '' : 'none';
       });
       document.querySelectorAll('.nav-dd').forEach(function (g) {
@@ -306,7 +305,7 @@
         select.querySelectorAll('option[value]').forEach(function (opt) {
           var val = opt.getAttribute('value');
           if (!val) return;
-          var ok = available.has(val) || val === 'console';
+          var ok = available.has(val);
           opt.hidden = !ok;
           opt.disabled = !ok;
           if (ok) visible++;

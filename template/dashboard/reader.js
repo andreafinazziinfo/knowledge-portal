@@ -1,4 +1,4 @@
-/* Reader tab: loads a note, renders sanitized Markdown (+ Mermaid, TOC, copy buttons, lightbox), backlinks, diff.
+/* Reader tab: loads a note, renders sanitized Markdown (+ Mermaid, TOC, copy buttons, lightbox), backlinks.
  * Read-only by design: the server has no write endpoint, so there is no editor and no save. */
 (function () {
   'use strict';
@@ -15,10 +15,7 @@
     st.currentFileName = name;
     KP.$('current-filename').textContent = KP.stripMd(name);
     KP.addRecentFile(name, filePath);
-    var diff = KP.$('diff-container');
-    if (diff) diff.style.display = 'none';
-
-    ['diff-btn', 'pdf-btn', 'ide-btn'].forEach(function (id) {
+    ['pdf-btn'].forEach(function (id) {
       var el = KP.$(id);
       if (el) el.style.display = 'inline-block';
     });
@@ -353,58 +350,8 @@
       .catch(hideBacklinks);
   }
 
-  // ── Diff / PDF / IDE (header buttons) ──
-  Portal.actions.register('toggleDiff', function () {
-    var box = KP.$('diff-container');
-    if (!box) return;
-    if (box.style.display === 'block') {
-      box.style.display = 'none';
-      return;
-    }
-    var path = KP.state.currentFilePath;
-    if (!path || !KP.hasApi) return;
-    KP.api('/api/diff?path=' + encodeURIComponent(path))
-      .then(function (data) {
-        if (!data || !data.diff) {
-          KP.toast('No diff available for this file');
-          return;
-        }
-        box.innerHTML = String(data.diff)
-          .split('\n')
-          .map(function (line) {
-            var cls =
-              line.charAt(0) === '+' ? 'diff-line-add' : line.charAt(0) === '-' ? 'diff-line-del' : 'diff-line-ctx';
-            return Portal.html`<span class="${cls}">${line}</span>`;
-          })
-          .join('\n');
-        box.style.display = 'block';
-      })
-      .catch(function () {
-        KP.toast('Diff is not available on this server', 'error');
-      });
-  });
-
+  // ── PDF (header button) ──
   Portal.actions.register('exportPDF', function () {
     if (KP.state.currentFilePath) window.print();
   });
-
-  Portal.actions.register('openInEditor', function () {
-    var path = KP.state.currentFilePath;
-    if (!path) return;
-    KP.api('/api/open-editor?path=' + encodeURIComponent(path))
-      .then(function (data) {
-        if (data && data.success === false)
-          KP.toast('Could not open the editor: ' + (data.message || 'unknown error'), 'error');
-      })
-      .catch(function () {
-        KP.toast('Opening in an IDE is not available on this server', 'error');
-      });
-  });
-  KP.openInEditorFromConsole = function (path, line) {
-    return KP.api('/api/open-editor?path=' + encodeURIComponent(path) + '&line=' + (parseInt(line, 10) || 1)).catch(
-      function (err) {
-        console.error('IDE link error:', err);
-      },
-    );
-  };
 })();

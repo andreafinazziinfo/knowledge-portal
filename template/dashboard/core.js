@@ -53,7 +53,6 @@
     'threat-matrix',
     'data-ingestion',
     'live-telemetry',
-    'console',
   ];
 
   KP.state = { currentFilePath: null, currentFileName: null, activeTab: 'home' };

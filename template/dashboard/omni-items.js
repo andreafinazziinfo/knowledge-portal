@@ -214,13 +214,6 @@
       icon: '🔌',
       tags: 'ingestion connectors stream feeds webhooks',
     },
-    {
-      id: 'console',
-      title: 'System Console',
-      desc: 'Command terminal and diagnostic logs of the wiki server',
-      icon: '💻',
-      tags: 'console log cli terminal',
-    },
 
     // Architecture Visual Deep Dives (Generic Reference Examples)
     {
