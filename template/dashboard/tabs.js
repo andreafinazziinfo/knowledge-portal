@@ -286,8 +286,7 @@
       });
       document.querySelectorAll('.tabs-left [data-tab]').forEach(function (btn) {
         var id = btn.getAttribute('data-tab');
-        if (id && id !== 'home' && id !== 'reader')
-          btn.style.display = available.has(id) ? '' : 'none';
+        if (id && id !== 'home' && id !== 'reader') btn.style.display = available.has(id) ? '' : 'none';
       });
       document.querySelectorAll('.nav-dd').forEach(function (g) {
         var any = Array.prototype.some.call(g.querySelectorAll('.nav-dd-item'), function (i) {

@@ -186,7 +186,6 @@ function render() {
               `<div style="margin-bottom:4px;"><span class="tier t-${Portal.esc.html(t.tier || 'fast')}">${Portal.esc.html(t.tier || 'fast')}</span> <span class="link" data-action="openInReader" data-arg="${Portal.esc.html(t.test)}">${Portal.esc.html(t.test)}</span> <span class="pill">${Portal.esc.html(t.confidence || '')}</span></div>`,
           )
           .join('');
-        const cmd = buildCmd(tlist.map((t) => t.test));
         return `<tr>
         <td><span class="link" data-action="openInReader" data-arg="${Portal.esc.html(src)}">${Portal.esc.html(src)}</span></td>
         <td>${badges}</td>

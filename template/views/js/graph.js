@@ -244,7 +244,6 @@ function initGraph() {
     const size = Math.round(8 + 20 * (deg / maxDeg));
     const name = n.label || n.id.split('/').pop();
     const path = n.path || n.id;
-    const hasPos = typeof n.x === 'number' && typeof n.y === 'number';
 
     return {
       id: n.id,

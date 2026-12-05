@@ -45,7 +45,9 @@ export default [
       'no-new-func': 'error',
       'no-script-url': 'error',
       eqeqeq: ['error', 'always', { null: 'ignore' }],
+      'no-empty': ['error', { allowEmptyCatch: true }],
       'no-unused-vars': ['warn', { args: 'none', caughtErrors: 'none' }],
     },
   },
+  { files: ['template/views/js/data-explorer.js'], languageOptions: { sourceType: 'module' } },
 ];

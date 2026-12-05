@@ -133,7 +133,6 @@ function render() {
     )
     .join('');
 
-  const backup = (DATAOPS && DATAOPS.backup_321) || {};
   const backupHtml = DATAOPS
     ? `
     <div style="font-size:12px;line-height:1.7;">

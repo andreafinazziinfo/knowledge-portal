@@ -135,7 +135,6 @@
     ctx.clearRect(0, 0, W, H);
     screenRects = [];
     for (const b of buildings) {
-      const p00 = iso(b.x0, b.y0, 0);
       const p10 = iso(b.x0 + b.w, b.y0, 0);
       const p11 = iso(b.x0 + b.w, b.y0 + b.l, 0);
       const p01 = iso(b.x0, b.y0 + b.l, 0);

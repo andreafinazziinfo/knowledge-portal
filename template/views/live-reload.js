@@ -1,4 +1,3 @@
-var pollTimer = null;
 /**
  * Knowledge Portal Portal Live Reload Client
  * Listens for repository changes via SSE (/api/live-events) with progressive fallback to HTTP polling.
