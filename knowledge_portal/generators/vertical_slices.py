@@ -16,6 +16,7 @@ Writes:
 
 from __future__ import annotations
 
+from knowledge_portal.core import astcache
 import ast
 import json
 import os
@@ -377,8 +378,8 @@ def _extract_backend_downstream(
                 if tbl not in _SQL_STOPWORDS and (not known_tables or tbl in known_tables):
                     db_tables.add(tbl)
             try:
-                tree = ast.parse(text)
-                for node in ast.walk(tree):
+                tree = astcache.parse(text)
+                for node in astcache.walk(tree):
                     if isinstance(node, ast.ImportFrom) and node.module:
                         mod = node.module
                         if any(

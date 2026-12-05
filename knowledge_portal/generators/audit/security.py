@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from knowledge_portal.core import astcache
 import ast
 import json
 import os
@@ -33,7 +34,7 @@ _SEC_PATTERNS = [
 def _python_docstring_lines(tree: ast.AST) -> set[int]:
     """Return 1-based line numbers belonging to module, class, or function docstrings."""
     doc_lines: set[int] = set()
-    for node in ast.walk(tree):
+    for node in astcache.walk(tree):
         if (
             isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
             and node.body
@@ -162,7 +163,7 @@ def _scan_python_syntax_error_fallback(raw_lines: list[str], rel: str) -> list[d
 def _eval_exec_lines(tree: ast.AST, raw_lines: list[str]) -> set[int]:
     """1-based lines of real ``eval()``/``exec()`` calls (not method calls) without a ``nosec`` marker."""
     eval_lines: set[int] = set()
-    for node in ast.walk(tree):
+    for node in astcache.walk(tree):
         if not isinstance(node, ast.Call):
             continue
         is_eval_exec = (isinstance(node.func, ast.Name) and node.func.id in ("eval", "exec")) or (
@@ -183,7 +184,7 @@ def _scan_python_security(src: str, raw_lines: list[str], rel: str) -> list[dict
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", SyntaxWarning)
-            tree = ast.parse(src)
+            tree = astcache.parse(src)
     except SyntaxError:
         return _scan_python_syntax_error_fallback(raw_lines, rel)
 

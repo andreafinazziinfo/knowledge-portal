@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 from collections.abc import Callable
 
+from knowledge_portal.core import astcache
 from knowledge_portal.core.log import get_logger
 from knowledge_portal.core.paths import portal_dir_for
 from knowledge_portal.core.freshness import (
@@ -462,9 +463,13 @@ def run_portal_rebuild(
         workers=workers,
         project_name=project_name,
     )
-    run.wave_a()
-    run.wave_b()
-    run.wave_c()
+    astcache.clear()  # shared AST cache is scan-scoped: files may have changed since the last run
+    try:
+        run.wave_a()
+        run.wave_b()
+        run.wave_c()
+    finally:
+        astcache.clear()
 
     pruned_js = 0
     if not emit_js:

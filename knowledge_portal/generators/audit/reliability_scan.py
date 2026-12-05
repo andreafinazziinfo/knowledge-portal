@@ -7,6 +7,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any
 
+from knowledge_portal.core import astcache
 from knowledge_portal.generators.audit.reliability_checks import (
     _all_defaults,
     _classify_blocking_call,
@@ -224,7 +225,7 @@ class ProductionScanner:
 
         if ctx.in_loop and ctx.loop_vars and not self.has_nosec(fn_lineno):
             bound_args = {a.arg for a in node.args.args + node.args.kwonlyargs + node.args.posonlyargs}
-            used_names = {n.id for n in ast.walk(node) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
+            used_names = {n.id for n in astcache.walk(node) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
             leaked = sorted((used_names & ctx.loop_vars) - bound_args)
             if leaked:
                 self.sinks.py_runtime_v2.append(
@@ -279,7 +280,7 @@ class ProductionScanner:
         if self.has_nosec(lineno):
             return
         bound_args = {a.arg for a in node.args.args + node.args.kwonlyargs + node.args.posonlyargs}
-        used_names = {n.id for n in ast.walk(node.body) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
+        used_names = {n.id for n in astcache.walk(node.body) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
         leaked = sorted((used_names & ctx.loop_vars) - bound_args)
         if leaked:
             self.sinks.py_runtime_v2.append(

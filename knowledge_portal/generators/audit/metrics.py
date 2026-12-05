@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from knowledge_portal.core import astcache
 import ast
 import math
 import os
@@ -24,7 +25,7 @@ _JS_BRANCH_RE = re.compile(r"\b(if|else\s+if|for|while|case|catch|\?\?|\&\&|\|\|
 def _python_complexity(source: str) -> dict[str, Any]:
     """Compute McCabe cyclomatic, cognitive complexity, docstring % and type-hint % via stdlib ast."""
     try:
-        tree = ast.parse(source)
+        tree = astcache.parse(source)
     except (SyntaxError, ValueError, RecursionError) as exc:
         logger.debug("complexity: source not parsable: %s", exc)
         return {"mccabe": 1, "cognitive": 0, "funcs": 0, "doc_funcs": 0, "typed_funcs": 0, "max_fn": None}
@@ -50,7 +51,7 @@ def _python_complexity(source: str) -> dict[str, Any]:
                 score += _walk_cognitive(child, depth)
         return score
 
-    for node in ast.walk(tree):
+    for node in astcache.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             funcs += 1
             if ast.get_docstring(node):
@@ -59,7 +60,7 @@ def _python_complexity(source: str) -> dict[str, Any]:
             if has_type:
                 typed_funcs += 1
             fn_cc = 1
-            for sub in ast.walk(node):
+            for sub in astcache.walk(node):
                 if isinstance(sub, branch_types):
                     fn_cc += 1
                 elif isinstance(sub, ast.BoolOp):
