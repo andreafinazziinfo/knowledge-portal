@@ -5,14 +5,24 @@
 
   // ── Recent files (sidebar) ──
   function getRecentFiles() {
-    try { return JSON.parse(localStorage.getItem(KP.storageKey('recentFiles')) || '[]'); } catch (e) { return []; }
+    try {
+      return JSON.parse(localStorage.getItem(KP.storageKey('recentFiles')) || '[]');
+    } catch (e) {
+      return [];
+    }
   }
 
   KP.addRecentFile = function (name, path) {
-    var recent = getRecentFiles().filter(function (r) { return r.path !== path; });
+    var recent = getRecentFiles().filter(function (r) {
+      return r.path !== path;
+    });
     recent.unshift({ name: name, path: path, ts: Date.now() });
     if (recent.length > 15) recent = recent.slice(0, 15);
-    try { localStorage.setItem(KP.storageKey('recentFiles'), JSON.stringify(recent)); } catch (e) { /* storage unavailable */ }
+    try {
+      localStorage.setItem(KP.storageKey('recentFiles'), JSON.stringify(recent));
+    } catch (e) {
+      /* storage unavailable */
+    }
     KP.renderRecentFiles();
   };
 
@@ -21,7 +31,10 @@
     var section = KP.$('recent-files-section');
     var list = KP.$('recent-files-list');
     if (!section || !list) return;
-    if (recent.length === 0) { section.style.display = 'none'; return; }
+    if (recent.length === 0) {
+      section.style.display = 'none';
+      return;
+    }
     section.style.display = 'block';
     list.textContent = '';
     recent.slice(0, 8).forEach(function (r) {
@@ -37,7 +50,7 @@
 
   // ── Stats ──
   function fmt(n) {
-    return typeof n === 'number' ? (n >= 1000 ? (n / 1000).toFixed(1) + 'K' : n) : (n || '—');
+    return typeof n === 'number' ? (n >= 1000 ? (n / 1000).toFixed(1) + 'K' : n) : n || '—';
   }
 
   function setText(id, value) {
@@ -83,18 +96,30 @@
   }
 
   function loadStatsFromLocalFiles() {
-    if (window.GRAPH_META) { renderStatsData(window.GRAPH_META); return; }
+    if (window.GRAPH_META) {
+      renderStatsData(window.GRAPH_META);
+      return;
+    }
     KP.ensureGraphDataLoaded().then(function (gdata) {
       var nodes = gdata.nodes || [];
       var edges = gdata.links || gdata.edges || [];
       var det = gdata.detect || gdata || {};
       var deg = {};
       edges.forEach(function (l) {
-        var s = l.source || l.from, t = l.target || l.to;
+        var s = l.source || l.from,
+          t = l.target || l.to;
         if (s) deg[s] = (deg[s] || 0) + 1;
         if (t) deg[t] = (deg[t] || 0) + 1;
       });
-      var cset = new Set(nodes.map(function (n) { return n.community; }).filter(function (c) { return c !== undefined && c !== null; }));
+      var cset = new Set(
+        nodes
+          .map(function (n) {
+            return n.community;
+          })
+          .filter(function (c) {
+            return c !== undefined && c !== null;
+          }),
+      );
       var orphans = 0;
       var topList = [];
       nodes.forEach(function (n) {
@@ -102,7 +127,9 @@
         if (d === 0) orphans++;
         topList.push({ name: n.label || n.id, degree: d, path: n.source_file || '' });
       });
-      topList.sort(function (a, b) { return b.degree - a.degree; });
+      topList.sort(function (a, b) {
+        return b.degree - a.degree;
+      });
       renderStatsData({
         total_files: det.total_files || nodes.length,
         total_words: det.total_words || 0,
@@ -111,7 +138,9 @@
         communities: cset.size,
         orphan_count: orphans,
         top_connected: topList.slice(0, 8),
-        recent_files: topList.slice(0, 8).map(function (n) { return { name: n.name + '.md', path: n.path }; }),
+        recent_files: topList.slice(0, 8).map(function (n) {
+          return { name: n.name + '.md', path: n.path };
+        }),
         loading: false,
       });
     });
@@ -128,19 +157,31 @@
   // ── Scan status (AST / LLM) from /api/live-status ──
   function fmtTime(epochSec) {
     if (!epochSec) return 'n/a';
-    try { return new Date(epochSec * 1000).toLocaleString(); } catch (e) { return 'n/a'; }
+    try {
+      return new Date(epochSec * 1000).toLocaleString();
+    } catch (e) {
+      return 'n/a';
+    }
   }
 
   KP.loadScanStatus = function () {
-    if (!KP.hasApi) { setText('ast-scan-time', 'n/a'); setText('llm-scan-time', 'n/a'); return; }
-    KP.api('/api/live-status').then(function (s) {
-      var domains = s.domains || {};
-      var llmKey = Object.keys(domains).filter(function (k) { return /llm|semantic/i.test(k); })[0];
-      setText('ast-scan-time', fmtTime(s.last_sync));
-      setText('llm-scan-time', llmKey ? fmtTime(domains[llmKey]) : 'n/a');
-    }).catch(function () {
+    if (!KP.hasApi) {
       setText('ast-scan-time', 'n/a');
       setText('llm-scan-time', 'n/a');
-    });
+      return;
+    }
+    KP.api('/api/live-status')
+      .then(function (s) {
+        var domains = s.domains || {};
+        var llmKey = Object.keys(domains).filter(function (k) {
+          return /llm|semantic/i.test(k);
+        })[0];
+        setText('ast-scan-time', fmtTime(s.last_sync));
+        setText('llm-scan-time', llmKey ? fmtTime(domains[llmKey]) : 'n/a');
+      })
+      .catch(function () {
+        setText('ast-scan-time', 'n/a');
+        setText('llm-scan-time', 'n/a');
+      });
   };
 })();

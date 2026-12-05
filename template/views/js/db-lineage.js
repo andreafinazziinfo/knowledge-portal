@@ -1,14 +1,13 @@
 let DATA = window.DB_SCHEMA || {
-  "schema_version": "1.0.0",
-  "summary": { "total_tables": 0, "relationships_count": 0 },
-  "tables": []
+  schema_version: '1.0.0',
+  summary: { total_tables: 0, relationships_count: 0 },
+  tables: [],
 };
 
 let filter = 'all';
 let query = '';
 let networkInitialized = false;
 let networkInstance = null;
-
 
 async function init() {
   if (!DATA.tables || DATA.tables.length === 0) {
@@ -32,8 +31,8 @@ function updateKPIs() {
   let totalPks = 0;
   let totalFks = 0;
 
-  tables.forEach(t => {
-    (t.columns || []).forEach(c => {
+  tables.forEach((t) => {
+    (t.columns || []).forEach((c) => {
       totalCols++;
       if (c.pk) totalPks++;
     });
@@ -53,9 +52,9 @@ function setupEvents() {
     render();
   });
 
-  document.querySelectorAll('.pills button[data-f]').forEach(btn => {
+  document.querySelectorAll('.pills button[data-f]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      document.querySelectorAll('.pills button[data-f]').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.pills button[data-f]').forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
       filter = btn.getAttribute('data-f');
       render();
@@ -101,40 +100,52 @@ function render() {
   emptyState.style.display = 'none';
   grid.style.display = 'grid';
 
-  const list = tables.filter(t => {
+  const list = tables.filter((t) => {
     if (filter === 'fks' && (!t.foreign_keys || t.foreign_keys.length === 0)) return false;
     if (filter === 'roots' && t.foreign_keys && t.foreign_keys.length > 0) return false;
     if (!query) return true;
     const hay = [
       t.name,
-      ...(t.columns || []).map(c => c.name),
-      ...(t.foreign_keys || []).map(fk => fk.target_table + ' ' + (fk.column || ''))
-    ].join(' ').toLowerCase();
+      ...(t.columns || []).map((c) => c.name),
+      ...(t.foreign_keys || []).map((fk) => fk.target_table + ' ' + (fk.column || '')),
+    ]
+      .join(' ')
+      .toLowerCase();
     return hay.includes(query);
   });
 
   if (list.length === 0) {
-    grid.innerHTML = '<div style="grid-column: 1/-1; text-align:center; padding:40px; color:var(--muted)">No tables match the search filters.</div>';
+    grid.innerHTML =
+      '<div style="grid-column: 1/-1; text-align:center; padding:40px; color:var(--muted)">No tables match the search filters.</div>';
     return;
   }
 
-  grid.innerHTML = list.map(t => {
-    const cols = t.columns || [];
-    const fks = t.foreign_keys || [];
-    const colListHtml = cols.map(c => `
+  grid.innerHTML = list
+    .map((t) => {
+      const cols = t.columns || [];
+      const fks = t.foreign_keys || [];
+      const colListHtml = cols
+        .map(
+          (c) => `
       <span class="col-item">
         ${c.pk ? '🔑 ' : ''}<span style="color:#fff">${Portal.esc.html(c.name)}</span>: <span style="color:var(--cyan)">${Portal.esc.html(c.type)}</span>
       </span>
-    `).join('');
+    `,
+        )
+        .join('');
 
-    const fkListHtml = fks.map(fk => `
+      const fkListHtml = fks
+        .map(
+          (fk) => `
       <div class="fk-row" data-action="filterTargetTable" data-arg="${Portal.esc.html(fk.target_table)}">
         <span><b>${Portal.esc.html(fk.column || 'FK')}</b> ➔ ${Portal.esc.html(fk.target_table)}</span>
         <span style="color:var(--muted);font-size:10px">Filtra target</span>
       </div>
-    `).join('');
+    `,
+        )
+        .join('');
 
-    return `
+      return `
       <div class="card" id="tbl-${Portal.esc.html(t.name)}">
         <div class="card-head">
           <div class="tname">🗄️ ${Portal.esc.html(t.name)}</div>
@@ -147,18 +158,23 @@ function render() {
           <div class="sec-title">Columns &amp; attributes</div>
           <div class="cols">${colListHtml || '<span style="color:var(--muted)">No columns defined</span>'}</div>
         </div>
-        ${fks.length ? `
+        ${
+          fks.length
+            ? `
         <div>
           <div class="sec-title">Foreign Keys in Uscita</div>
           <div class="fk-list">${fkListHtml}</div>
-        </div>` : ''}
+        </div>`
+            : ''
+        }
         <div style="display:flex; gap:6px; margin-top:4px; padding-top:8px; border-top:1px solid rgba(255,255,255,0.06);">
           <button class="pill" style="font-size:10.5px; padding:3px 9px; margin:0;" data-action="showDdlPreview" data-arg="${Portal.esc.html(t.name)}">📄 DDL SQL</button>
           <button class="pill" style="font-size:10.5px; padding:3px 9px; margin:0;" data-action="generateJoinQuery" data-arg="${Portal.esc.html(t.name)}">🔍 Query JOIN</button>
         </div>
       </div>
     `;
-  }).join('');
+    })
+    .join('');
 }
 
 function filterTargetTable(target) {
@@ -170,14 +186,16 @@ window.filterTargetTable = filterTargetTable;
 
 // ── SQL DDL & Query Generation Engine ──
 function showDdlPreview(tableName) {
-  const t = (DATA.tables || []).find(x => x.name === tableName);
+  const t = (DATA.tables || []).find((x) => x.name === tableName);
   if (!t) return;
   let ddl = `CREATE TABLE ${t.name} (\n`;
-  const colDefs = (t.columns || []).map(c => {
+  const colDefs = (t.columns || []).map((c) => {
     return `  ${c.name} ${c.type}${c.pk ? ' PRIMARY KEY' : ''}${!c.nullable && !c.pk ? ' NOT NULL' : ''}`;
   });
-  (t.foreign_keys || []).forEach(fk => {
-    colDefs.push(`  CONSTRAINT ${fk.name || 'fk_' + t.name + '_' + fk.target_table} FOREIGN KEY (${fk.column || 'id'}) REFERENCES ${fk.target_table}`);
+  (t.foreign_keys || []).forEach((fk) => {
+    colDefs.push(
+      `  CONSTRAINT ${fk.name || 'fk_' + t.name + '_' + fk.target_table} FOREIGN KEY (${fk.column || 'id'}) REFERENCES ${fk.target_table}`,
+    );
   });
   ddl += colDefs.join(',\n') + '\n);';
   document.getElementById('sql-modal-title').textContent = `📄 DDL SQL: ${t.name}`;
@@ -187,7 +205,7 @@ function showDdlPreview(tableName) {
 window.showDdlPreview = showDdlPreview;
 
 function generateJoinQuery(tableName) {
-  const t = (DATA.tables || []).find(x => x.name === tableName);
+  const t = (DATA.tables || []).find((x) => x.name === tableName);
   if (!t) return;
   let sql = `SELECT\n  t.*`;
   let joins = `FROM ${t.name} t`;
@@ -209,7 +227,9 @@ function copySqlCode() {
   const btn = document.getElementById('btn-copy-sql');
   if (btn) {
     btn.textContent = '✓ Copiato!';
-    setTimeout(() => { btn.textContent = '📋 Copia SQL'; }, 2000);
+    setTimeout(() => {
+      btn.textContent = '📋 Copia SQL';
+    }, 2000);
   }
 }
 window.copySqlCode = copySqlCode;
@@ -236,7 +256,7 @@ function initRelationalGraph() {
   const edges = [];
   const tables = DATA.tables || [];
 
-  tables.forEach(t => {
+  tables.forEach((t) => {
     nodes.push({
       id: t.name,
       label: t.name,
@@ -244,13 +264,13 @@ function initRelationalGraph() {
       color: {
         background: '#191919',
         border: '#ececec',
-        highlight: { background: '#101524', border: '#ececec' }
+        highlight: { background: '#101524', border: '#ececec' },
       },
       font: { color: '#f1f5f9', face: 'monospace', size: 12 },
-      margin: 9
+      margin: 9,
     });
 
-    (t.foreign_keys || []).forEach(fk => {
+    (t.foreign_keys || []).forEach((fk) => {
       if (fk.target_table) {
         edges.push({
           from: t.name,
@@ -258,7 +278,7 @@ function initRelationalGraph() {
           arrows: 'to',
           label: fk.column || '',
           font: { color: '#b4b4b4', size: 10, align: 'middle' },
-          color: { color: 'rgba(34, 211, 238, 0.5)', highlight: '#22d3ee' }
+          color: { color: 'rgba(34, 211, 238, 0.5)', highlight: '#22d3ee' },
         });
       }
     });
@@ -266,7 +286,7 @@ function initRelationalGraph() {
 
   const netData = {
     nodes: new vis.DataSet(nodes),
-    edges: new vis.DataSet(edges)
+    edges: new vis.DataSet(edges),
   };
 
   const options = {
@@ -276,19 +296,19 @@ function initRelationalGraph() {
         gravitationalConstant: -45,
         centralGravity: 0.005,
         springLength: 100,
-        springConstant: 0.16
+        springConstant: 0.16,
       },
-      stabilization: { iterations: 120 }
+      stabilization: { iterations: 120 },
     },
     interaction: {
       hover: true,
       zoomView: true,
-      dragView: true
-    }
+      dragView: true,
+    },
   };
 
   networkInstance = new vis.Network(container, netData, options);
-  networkInstance.on('click', params => {
+  networkInstance.on('click', (params) => {
     if (params.nodes.length > 0) {
       const tableName = params.nodes[0];
       switchDbView('grid');

@@ -42,7 +42,8 @@
     // Ctrl/Cmd+K: Omni-Search (toggle)
     if ((e.ctrlKey || e.metaKey) && key === 'k') {
       e.preventDefault();
-      if (KP.isOmniOpen()) KP.closeOmniSearch(); else KP.openOmniSearch();
+      if (KP.isOmniOpen()) KP.closeOmniSearch();
+      else KP.openOmniSearch();
       return;
     }
 

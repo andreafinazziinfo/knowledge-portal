@@ -4,12 +4,18 @@ let activeMethod = 'ALL';
 
 function openInReader(filePath) {
   if (!filePath) return;
-  try { window.parent.postMessage({ action: 'openFile', path: filePath }, '*'); } catch (_) {}
+  try {
+    window.parent.postMessage({ action: 'openFile', path: filePath }, '*');
+  } catch (_) {}
 }
-function selectTag(t) { activeTag = t; renderSidebar(); renderList(); }
+function selectTag(t) {
+  activeTag = t;
+  renderSidebar();
+  renderList();
+}
 function selectMethod(m, btn) {
   activeMethod = m;
-  document.querySelectorAll('#methodBar .m-chip').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('#methodBar .m-chip').forEach((b) => b.classList.remove('active'));
   if (btn) btn.classList.add('active');
   renderList();
 }
@@ -31,18 +37,22 @@ function downloadOpenApi() {
 function renderSidebar() {
   const eps = CATALOG.endpoints || [];
   const counts = {};
-  eps.forEach(e => { counts[e.tag || 'General'] = (counts[e.tag || 'General'] || 0) + 1; });
+  eps.forEach((e) => {
+    counts[e.tag || 'General'] = (counts[e.tag || 'General'] || 0) + 1;
+  });
   const sb = document.getElementById('tagSidebar');
   let html = `<div class="tag-item ${activeTag === 'ALL' ? 'active' : ''}" data-action="selectTag" data-arg="ALL"><span>All Tags</span><span>${eps.length}</span></div>`;
-  Object.keys(counts).sort().forEach(t => {
-    html += `<div class="tag-item ${activeTag === t ? 'active' : ''}" data-action="selectTag" data-arg="${Portal.esc.html(t)}"><span>${Portal.esc.html(t)}</span><span style="opacity:0.65;">${counts[t]}</span></div>`;
-  });
+  Object.keys(counts)
+    .sort()
+    .forEach((t) => {
+      html += `<div class="tag-item ${activeTag === t ? 'active' : ''}" data-action="selectTag" data-arg="${Portal.esc.html(t)}"><span>${Portal.esc.html(t)}</span><span style="opacity:0.65;">${counts[t]}</span></div>`;
+    });
   sb.innerHTML = html;
 }
 
 function renderList() {
   const q = (document.getElementById('searchInput').value || '').trim().toLowerCase();
-  const eps = (CATALOG.endpoints || []).filter(e => {
+  const eps = (CATALOG.endpoints || []).filter((e) => {
     if (activeTag !== 'ALL' && (e.tag || 'General') !== activeTag) return false;
     if (activeMethod !== 'ALL' && e.method !== activeMethod) return false;
     if (!q) return true;
@@ -53,7 +63,9 @@ function renderList() {
     el.innerHTML = '<div class="empty">No matching endpoints discovered.</div>';
     return;
   }
-  el.innerHTML = eps.map(e => `
+  el.innerHTML = eps
+    .map(
+      (e) => `
     <div class="ep-card">
       <div class="ep-top">
         <div class="ep-left">
@@ -71,7 +83,9 @@ function renderList() {
         <span>Stack: ${Portal.esc.html(e.framework || 'HTTP')}</span>
       </div>
     </div>
-  `).join('');
+  `,
+    )
+    .join('');
 }
 
 async function init() {
@@ -80,13 +94,20 @@ async function init() {
     for (const url of ['/api/endpoints', '../data/api-catalog.json', 'data/api-catalog.json']) {
       try {
         const res = await fetch(url);
-        if (res.ok) { const j = await res.json(); if (j && Array.isArray(j.endpoints)) { loaded = j; break; } }
+        if (res.ok) {
+          const j = await res.json();
+          if (j && Array.isArray(j.endpoints)) {
+            loaded = j;
+            break;
+          }
+        }
       } catch (_) {}
     }
   }
   if (loaded) CATALOG = loaded;
   const s = CATALOG.summary || {};
-  document.getElementById('ep-stats-badge').textContent = `${s.total_endpoints ?? (CATALOG.endpoints || []).length} ENDPOINTS · ${s.total_tags ?? (CATALOG.tags || []).length} TAGS`;
+  document.getElementById('ep-stats-badge').textContent =
+    `${s.total_endpoints ?? (CATALOG.endpoints || []).length} ENDPOINTS · ${s.total_tags ?? (CATALOG.tags || []).length} TAGS`;
   document.getElementById('openapiPre').textContent = JSON.stringify(CATALOG.openapi || {}, null, 2);
   renderSidebar();
   renderList();

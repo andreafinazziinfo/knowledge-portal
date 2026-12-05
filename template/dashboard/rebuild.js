@@ -7,12 +7,20 @@
   var pollCount = 0;
   var sawRebuilding = false;
 
-  function button() { return KP.$('rebuild-btn'); }
+  function button() {
+    return KP.$('rebuild-btn');
+  }
 
   function setIdle() {
     var btn = button();
-    if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
-    if (btn) { btn.disabled = false; btn.textContent = IDLE_LABEL; }
+    if (pollTimer) {
+      clearTimeout(pollTimer);
+      pollTimer = null;
+    }
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = IDLE_LABEL;
+    }
   }
 
   function refreshAfterRebuild() {
@@ -28,28 +36,30 @@
   function poll() {
     pollTimer = null;
     pollCount++;
-    KP.api('/api/rebuild/status').then(function (s) {
-      var btn = button();
-      if (s.rebuilding) {
-        sawRebuilding = true;
-        if (btn) btn.textContent = '🔄 ' + (s.percent || 0) + '%';
-      }
-      var finished = !s.rebuilding && (sawRebuilding || s.phase === 'done' || s.phase === 'error' || pollCount >= 10);
-      if (finished) {
-        setIdle();
-        if (s.phase === 'error') {
-          KP.toast(s.message || 'Rebuild failed', 'error');
-        } else {
-          KP.toast('Rebuild complete');
-          refreshAfterRebuild();
+    KP.api('/api/rebuild/status')
+      .then(function (s) {
+        var btn = button();
+        if (s.rebuilding) {
+          sawRebuilding = true;
+          if (btn) btn.textContent = '🔄 ' + (s.percent || 0) + '%';
         }
-        return;
-      }
-      pollTimer = setTimeout(poll, pollCount < 3 ? 500 : 1500);
-    }).catch(function () {
-      setIdle();
-      KP.toast('Lost contact with the server while rebuilding', 'error');
-    });
+        var finished = !s.rebuilding && (sawRebuilding || s.phase === 'done' || s.phase === 'error' || pollCount >= 10);
+        if (finished) {
+          setIdle();
+          if (s.phase === 'error') {
+            KP.toast(s.message || 'Rebuild failed', 'error');
+          } else {
+            KP.toast('Rebuild complete');
+            refreshAfterRebuild();
+          }
+          return;
+        }
+        pollTimer = setTimeout(poll, pollCount < 3 ? 500 : 1500);
+      })
+      .catch(function () {
+        setIdle();
+        KP.toast('Lost contact with the server while rebuilding', 'error');
+      });
   }
 
   function startPolling() {
@@ -66,18 +76,23 @@
     btn.disabled = true;
     btn.textContent = '🔄 Rebuilding...';
     // POST (never GET): mutating requests carry the API token and ask for it once on 401 (Portal.api)
-    KP.api('/api/rebuild', { method: 'POST', json: { llm: useLlm } }).then(function () {
-      startPolling();
-    }).catch(function (err) {
-      if (err && err.status === 409) { // a rebuild is already running: just follow it
-        KP.toast('A rebuild is already in progress');
+    KP.api('/api/rebuild', { method: 'POST', json: { llm: useLlm } })
+      .then(function () {
         startPolling();
-        return;
-      }
-      setIdle();
-      KP.toast('Could not start the rebuild: ' + KP.errorText(err), 'error');
-    });
+      })
+      .catch(function (err) {
+        if (err && err.status === 409) {
+          // a rebuild is already running: just follow it
+          KP.toast('A rebuild is already in progress');
+          startPolling();
+          return;
+        }
+        setIdle();
+        KP.toast('Could not start the rebuild: ' + KP.errorText(err), 'error');
+      });
   };
 
-  Portal.actions.register('rebuildKnowledge', function () { KP.rebuildKnowledge(); });
+  Portal.actions.register('rebuildKnowledge', function () {
+    KP.rebuildKnowledge();
+  });
 })();

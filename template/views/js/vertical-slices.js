@@ -3,7 +3,10 @@ let activeFeature = 'all';
 let selectedSliceId = null;
 
 function openInReader(p) {
-  if (p) try { window.parent.postMessage({ action: 'openFile', path: p }, '*'); } catch (_) {}
+  if (p)
+    try {
+      window.parent.postMessage({ action: 'openFile', path: p }, '*');
+    } catch (_) {}
 }
 function shortName(p) {
   const s = String(p || '');
@@ -19,7 +22,7 @@ function setFeature(f) {
 function selectSlice(id) {
   selectedSliceId = id;
   renderSwimlane();
-  document.querySelectorAll('#vs-body tr').forEach(tr => {
+  document.querySelectorAll('#vs-body tr').forEach((tr) => {
     tr.classList.toggle('row-sel', tr.dataset.id === id);
   });
 }
@@ -28,10 +31,11 @@ function renderSwimlane() {
   const box = document.getElementById('vs-swimlane');
   const lbl = document.getElementById('vs-selected-label');
   const slices = DATA.slices || [];
-  const sl = slices.find(s => s.id === selectedSliceId) || slices[0];
+  const sl = slices.find((s) => s.id === selectedSliceId) || slices[0];
   if (!sl) {
     lbl.textContent = 'No vertical slices detected';
-    box.innerHTML = '<div class="empty">Run a portal scan on a full-stack repository to populate 6-layer vertical slices.</div>';
+    box.innerHTML =
+      '<div class="empty">Run a portal scan on a full-stack repository to populate 6-layer vertical slices.</div>';
     return;
   }
   selectedSliceId = sl.id;
@@ -44,15 +48,39 @@ function renderSwimlane() {
 
   const cols = [
     { title: '1. UI Components', color: '#38bdf8', items: (L.components || []).slice(0, 5).map(shortName) },
-    { title: '2. State Stores', color: '#a78bfa', items: (L.stores || []).slice(0, 5).map(s => s.split(' ')[0]) },
+    { title: '2. State Stores', color: '#a78bfa', items: (L.stores || []).slice(0, 5).map((s) => s.split(' ')[0]) },
     { title: '3. API Clients', color: '#fbbf24', items: (L.api_clients || []).slice(0, 5).map(shortName) },
-    { title: '4. Backend Route', color: '#34d399', items: [`${sl.method} ${sl.endpoint}`, br.handler ? `fn: ${br.handler}` : '', br.file ? shortName(br.file) : ''].filter(Boolean) },
-    { title: '5. Services & Tasks', color: '#f97316', items: [...(st.celery_tasks || []).slice(0, 3).map(t => `task: ${t}`), ...(st.services || []).slice(0, 3).map(shortName)] },
-    { title: '6. Redis & DB', color: '#f43f5e', items: [...(stor.db_tables || []).slice(0, 4).map(t => `db: ${t}`), ...(stor.redis_keys || []).slice(0, 2).map(k => `redis: ${k}`)] },
+    {
+      title: '4. Backend Route',
+      color: '#34d399',
+      items: [
+        `${sl.method} ${sl.endpoint}`,
+        br.handler ? `fn: ${br.handler}` : '',
+        br.file ? shortName(br.file) : '',
+      ].filter(Boolean),
+    },
+    {
+      title: '5. Services & Tasks',
+      color: '#f97316',
+      items: [
+        ...(st.celery_tasks || []).slice(0, 3).map((t) => `task: ${t}`),
+        ...(st.services || []).slice(0, 3).map(shortName),
+      ],
+    },
+    {
+      title: '6. Redis & DB',
+      color: '#f43f5e',
+      items: [
+        ...(stor.db_tables || []).slice(0, 4).map((t) => `db: ${t}`),
+        ...(stor.redis_keys || []).slice(0, 2).map((k) => `redis: ${k}`),
+      ],
+    },
   ];
 
-  const colW = 205, gap = 18, pad = 16;
-  const maxItems = Math.max(2, ...cols.map(c => c.items.length));
+  const colW = 205,
+    gap = 18,
+    pad = 16;
+  const maxItems = Math.max(2, ...cols.map((c) => c.items.length));
   const h = 64 + maxItems * 34 + 18;
   const w = pad * 2 + cols.length * colW + (cols.length - 1) * gap;
 
@@ -82,8 +110,16 @@ function renderSwimlane() {
   });
   svg += '</svg>';
   box.innerHTML = svg;
-  if (window.PortalSVGViewport) window.PortalSVGViewport.attach(box, { minZoom: 0.3, maxZoom: 4, exportName: 'vertical-slices-swimlane.svg' });
-  else window.addEventListener('DOMContentLoaded', () => window.PortalSVGViewport && window.PortalSVGViewport.attach(box, { minZoom: 0.3, maxZoom: 4, exportName: 'vertical-slices-swimlane.svg' }), { once: true });
+  if (window.PortalSVGViewport)
+    window.PortalSVGViewport.attach(box, { minZoom: 0.3, maxZoom: 4, exportName: 'vertical-slices-swimlane.svg' });
+  else
+    window.addEventListener(
+      'DOMContentLoaded',
+      () =>
+        window.PortalSVGViewport &&
+        window.PortalSVGViewport.attach(box, { minZoom: 0.3, maxZoom: 4, exportName: 'vertical-slices-swimlane.svg' }),
+      { once: true },
+    );
 }
 
 function render() {
@@ -96,23 +132,30 @@ function render() {
     [s.stores_count || 0, 'State Stores'],
     [s.components_count || 0, 'UI Components'],
     [s.features_count || 0, 'Feature Domains'],
-  ].map(([v, l]) => `<div class="kpi"><div class="kpi-v">${Portal.esc.html(v)}</div><div class="kpi-l">${Portal.esc.html(l)}</div></div>`).join('');
+  ]
+    .map(
+      ([v, l]) =>
+        `<div class="kpi"><div class="kpi-v">${Portal.esc.html(v)}</div><div class="kpi-l">${Portal.esc.html(l)}</div></div>`,
+    )
+    .join('');
 
   const featMap = s.by_feature || {};
   const feats = ['all', ...Object.keys(featMap).slice(0, 12)];
-  document.getElementById('vs-features').innerHTML = feats.map(f => {
-    const cnt = f === 'all' ? (s.total_slices || 0) : featMap[f];
-    return `<button class="chip ${activeFeature === f ? 'active' : ''}" data-action="setFeature" data-arg="${Portal.esc.html(f)}">${Portal.esc.html(f)} (${cnt})</button>`;
-  }).join('');
+  document.getElementById('vs-features').innerHTML = feats
+    .map((f) => {
+      const cnt = f === 'all' ? s.total_slices || 0 : featMap[f];
+      return `<button class="chip ${activeFeature === f ? 'active' : ''}" data-action="setFeature" data-arg="${Portal.esc.html(f)}">${Portal.esc.html(f)} (${cnt})</button>`;
+    })
+    .join('');
 
   const q = (document.getElementById('vs-q').value || '').trim().toLowerCase();
-  const rows = (DATA.slices || []).filter(sl => {
+  const rows = (DATA.slices || []).filter((sl) => {
     if (activeFeature !== 'all' && sl.feature !== activeFeature) return false;
     if (!q) return true;
     return JSON.stringify(sl).toLowerCase().includes(q);
   });
 
-  if (!rows.some(r => r.id === selectedSliceId) && rows.length) {
+  if (!rows.some((r) => r.id === selectedSliceId) && rows.length) {
     selectedSliceId = rows[0].id;
   }
   renderSwimlane();
@@ -122,19 +165,31 @@ function render() {
     tbody.innerHTML = '<tr><td colspan="7" class="empty">No matching vertical slices.</td></tr>';
     return;
   }
-  tbody.innerHTML = rows.slice(0, 120).map(sl => {
-    const L = sl.layers || {};
-    const br = L.backend_route || {};
-    const st = L.services_and_tasks || {};
-    const stor = L.storage || {};
-    const comps = (L.components || []).slice(0, 3).map(c => `<span class="pill">${Portal.esc.html(shortName(c))}</span>`).join('');
-    const stores = (L.stores || []).slice(0, 2).map(x => `<span class="pill">${Portal.esc.html(x.split(' ')[0])}</span>`).join('');
-    const downstream = [
-      ...(st.celery_tasks || []).slice(0, 2).map(t => `<span class="pill" style="border-color:#f97316;">⚙ ${Portal.esc.html(t)}</span>`),
-      ...(stor.db_tables || []).slice(0, 3).map(t => `<span class="pill" style="border-color:#f43f5e;">🗄 ${Portal.esc.html(t)}</span>`),
-    ].join('');
-    const confCls = (sl.confidence || 0) >= 1 ? 'conf-hi' : 'conf-md';
-    return `<tr class="clickable ${sl.id === selectedSliceId ? 'row-sel' : ''}" data-id="${Portal.esc.html(sl.id)}" data-action="selectSlice" data-arg="${Portal.esc.html(sl.id)}">
+  tbody.innerHTML = rows
+    .slice(0, 120)
+    .map((sl) => {
+      const L = sl.layers || {};
+      const br = L.backend_route || {};
+      const st = L.services_and_tasks || {};
+      const stor = L.storage || {};
+      const comps = (L.components || [])
+        .slice(0, 3)
+        .map((c) => `<span class="pill">${Portal.esc.html(shortName(c))}</span>`)
+        .join('');
+      const stores = (L.stores || [])
+        .slice(0, 2)
+        .map((x) => `<span class="pill">${Portal.esc.html(x.split(' ')[0])}</span>`)
+        .join('');
+      const downstream = [
+        ...(st.celery_tasks || [])
+          .slice(0, 2)
+          .map((t) => `<span class="pill" style="border-color:#f97316;">⚙ ${Portal.esc.html(t)}</span>`),
+        ...(stor.db_tables || [])
+          .slice(0, 3)
+          .map((t) => `<span class="pill" style="border-color:#f43f5e;">🗄 ${Portal.esc.html(t)}</span>`),
+      ].join('');
+      const confCls = (sl.confidence || 0) >= 1 ? 'conf-hi' : 'conf-md';
+      return `<tr class="clickable ${sl.id === selectedSliceId ? 'row-sel' : ''}" data-id="${Portal.esc.html(sl.id)}" data-action="selectSlice" data-arg="${Portal.esc.html(sl.id)}">
       <td><span class="method m-${Portal.esc.html(sl.method)}">${Portal.esc.html(sl.method)}</span> <code style="font-size:11.5px;">${Portal.esc.html(sl.endpoint)}</code></td>
       <td><span class="pill">${Portal.esc.html(sl.feature)}</span></td>
       <td>${comps || '<span style="color:#9ca3af;">—</span>'}</td>
@@ -143,7 +198,8 @@ function render() {
       <td>${downstream || '<span style="color:#9ca3af;">—</span>'}</td>
       <td><span class="conf ${confCls}">${Portal.esc.html(sl.confidence)}</span></td>
     </tr>`;
-  }).join('');
+    })
+    .join('');
 }
 
 async function boot() {

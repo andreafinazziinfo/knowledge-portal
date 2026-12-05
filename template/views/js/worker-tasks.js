@@ -2,13 +2,15 @@ let DATA = { summary: {}, celery_tasks: [], beat_schedules: [] };
 let queueFilter = 'all';
 
 function openInReader(p) {
-  if (p) try { window.parent.postMessage({ action: 'openFile', path: p }, '*'); } catch (_) {}
+  if (p)
+    try {
+      window.parent.postMessage({ action: 'openFile', path: p }, '*');
+    } catch (_) {}
 }
 function setQueue(q) {
   queueFilter = q;
   render();
 }
-
 
 function parseBeatHours(sched) {
   const s = String(sched || '');
@@ -21,7 +23,10 @@ function parseBeatHours(sched) {
     const step = Math.max(1, parseInt(mEveryH[1], 10));
     for (let h = 0; h < 24; h += step) hours.push(h);
   } else if (mHour) {
-    mHour[1].split(',').forEach(v => { const n = parseInt(v, 10); if (!isNaN(n) && n >= 0 && n < 24) hours.push(n); });
+    mHour[1].split(',').forEach((v) => {
+      const n = parseInt(v, 10);
+      if (!isNaN(n) && n >= 0 && n < 24) hours.push(n);
+    });
   } else if (mSec) {
     const sec = parseFloat(mSec[1]);
     const step = Math.max(0.5, Math.min(24, sec / 3600));
@@ -37,14 +42,19 @@ function parseBeatHours(sched) {
 function renderBeatGantt(beats) {
   const box = document.getElementById('wt-gantt-svg');
   if (!box) return;
-  const W = 960, leftPad = 210, rightPad = 24, axisW = W - leftPad - rightPad;
+  const W = 960,
+    leftPad = 210,
+    rightPad = 24,
+    axisW = W - leftPad - rightPad;
   const shown = (beats || []).slice(0, 14);
   const rowH = 26;
   const H = Math.max(150, 72 + Math.max(1, shown.length) * rowH);
   const hourlyLoad = new Array(24).fill(0);
-  const parsed = shown.map(b => {
+  const parsed = shown.map((b) => {
     const hrs = parseBeatHours(b.schedule);
-    hrs.forEach(h => { hourlyLoad[Math.floor(h) % 24] += 1; });
+    hrs.forEach((h) => {
+      hourlyLoad[Math.floor(h) % 24] += 1;
+    });
     return { beat: b, hours: hrs };
   });
   const maxLoad = Math.max(1, ...hourlyLoad);
@@ -72,7 +82,7 @@ function renderBeatGantt(beats) {
       const label = String(item.beat.name || item.beat.task || 'beat').slice(0, 26);
       svg += `<text x="8" y="${y + 13}" fill="#e2e8f0" font-size="11" font-family="ui-monospace,monospace">${Portal.esc.html(label)}</text>`;
       svg += `<line x1="${leftPad}" y1="${y + 9}" x2="${W - rightPad}" y2="${y + 9}" stroke="#1e293b" stroke-width="4" stroke-linecap="round"/>`;
-      item.hours.forEach(h => {
+      item.hours.forEach((h) => {
         const cx = leftPad + (h / 24) * axisW;
         svg += `<circle cx="${cx.toFixed(1)}" cy="${y + 9}" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1"><title>${Portal.esc.html(label)} @ ${String(Math.floor(h)).padStart(2, '0')}:00 UTC (${Portal.esc.html(item.beat.schedule)})</title></circle>`;
       });
@@ -89,42 +99,62 @@ function render() {
   const queues = s.queues || [];
   document.getElementById('wt-ts').textContent = DATA.generated_at ? `Updated ${DATA.generated_at}` : '';
 
-  const withRetry = tasks.filter(t => t.max_retries != null || t.autoretry_for).length;
+  const withRetry = tasks.filter((t) => t.max_retries != null || t.autoretry_for).length;
   document.getElementById('wt-kpis').innerHTML = [
     [tasks.length, 'Worker Tasks'],
     [beats.length, 'Beat Schedules'],
     [queues.length, 'Queues'],
     [s.producers_count || 0, 'Producer Call Sites'],
     [withRetry, 'Tasks w/ Retry Policy'],
-  ].map(([v, l]) => `<div class="kpi"><div class="kpi-v">${Portal.esc.html(v)}</div><div class="kpi-l">${Portal.esc.html(l)}</div></div>`).join('');
+  ]
+    .map(
+      ([v, l]) =>
+        `<div class="kpi"><div class="kpi-v">${Portal.esc.html(v)}</div><div class="kpi-l">${Portal.esc.html(l)}</div></div>`,
+    )
+    .join('');
 
-  document.getElementById('wt-queues').innerHTML = ['all', ...queues].map(q =>
-    `<button class="chip ${queueFilter === q ? 'active' : ''}" data-action="setQueue" data-arg="${Portal.esc.html(q)}">${Portal.esc.html(q)}</button>`
-  ).join('');
+  document.getElementById('wt-queues').innerHTML = ['all', ...queues]
+    .map(
+      (q) =>
+        `<button class="chip ${queueFilter === q ? 'active' : ''}" data-action="setQueue" data-arg="${Portal.esc.html(q)}">${Portal.esc.html(q)}</button>`,
+    )
+    .join('');
 
   const q = (document.getElementById('wt-q').value || '').trim().toLowerCase();
-  const fTasks = tasks.filter(t => {
+  const fTasks = tasks.filter((t) => {
     if (queueFilter !== 'all' && (t.queue || 'default') !== queueFilter) return false;
     return !q || JSON.stringify(t).toLowerCase().includes(q);
   });
-  const fBeats = beats.filter(b => {
+  const fBeats = beats.filter((b) => {
     if (queueFilter !== 'all' && (b.queue || 'default') !== queueFilter) return false;
     return !q || JSON.stringify(b).toLowerCase().includes(q);
   });
 
-  document.getElementById('wt-tasks-body').innerHTML = fTasks.length ? fTasks.map(t => {
-    const prods = (t.producers || []).slice(0, 6).map(p =>
-      `<span class="pill"><span class="link" data-action="openInReader" data-arg="${Portal.esc.html(p.file)}">${Portal.esc.html(p.file.split('/').pop())}:${Portal.esc.html(p.line)}</span> (${Portal.esc.html(p.call)})</span>`
-    ).join('');
-    const retryStr = [
-      t.max_retries != null ? `max=${t.max_retries}` : '',
-      t.autoretry_for ? `auto=${JSON.stringify(t.autoretry_for)}` : '',
-    ].filter(Boolean).join(' · ') || '—';
-    const limStr = [
-      t.soft_time_limit != null ? `soft=${t.soft_time_limit}s` : '',
-      t.time_limit != null ? `hard=${t.time_limit}s` : '',
-    ].filter(Boolean).join(' / ') || '—';
-    return `<tr>
+  document.getElementById('wt-tasks-body').innerHTML = fTasks.length
+    ? fTasks
+        .map((t) => {
+          const prods = (t.producers || [])
+            .slice(0, 6)
+            .map(
+              (p) =>
+                `<span class="pill"><span class="link" data-action="openInReader" data-arg="${Portal.esc.html(p.file)}">${Portal.esc.html(p.file.split('/').pop())}:${Portal.esc.html(p.line)}</span> (${Portal.esc.html(p.call)})</span>`,
+            )
+            .join('');
+          const retryStr =
+            [
+              t.max_retries != null ? `max=${t.max_retries}` : '',
+              t.autoretry_for ? `auto=${JSON.stringify(t.autoretry_for)}` : '',
+            ]
+              .filter(Boolean)
+              .join(' · ') || '—';
+          const limStr =
+            [
+              t.soft_time_limit != null ? `soft=${t.soft_time_limit}s` : '',
+              t.time_limit != null ? `hard=${t.time_limit}s` : '',
+            ]
+              .filter(Boolean)
+              .join(' / ') || '—';
+          return `<tr>
       <td><div><strong>${Portal.esc.html(t.function || t.name)}</strong></div><div style="font-size:10px;color:#9ca3af;"><span class="link" data-action="openInReader" data-arg="${Portal.esc.html(t.file)}">${Portal.esc.html(t.file)}:${Portal.esc.html(t.line)}</span></div></td>
       <td><span class="q-badge">${Portal.esc.html(t.queue || 'default')}</span></td>
       <td><span style="font-family:ui-monospace,monospace;font-size:11px;">${Portal.esc.html(retryStr)}</span></td>
@@ -132,17 +162,25 @@ function render() {
       <td>${Portal.esc.html(t.rate_limit ?? '—')}</td>
       <td>${prods || '<span style="color:#9ca3af;">Beat / external only</span>'}</td>
     </tr>`;
-  }).join('') : '<tr><td colspan="6" class="empty">No worker tasks match the current filter.</td></tr>';
+        })
+        .join('')
+    : '<tr><td colspan="6" class="empty">No worker tasks match the current filter.</td></tr>';
 
   renderBeatGantt(fBeats);
 
-  document.getElementById('wt-beat-body').innerHTML = fBeats.length ? fBeats.map(b => `<tr>
+  document.getElementById('wt-beat-body').innerHTML = fBeats.length
+    ? fBeats
+        .map(
+          (b) => `<tr>
     <td><strong>${Portal.esc.html(b.name)}</strong></td>
     <td><code>${Portal.esc.html(b.task)}</code></td>
     <td><span class="pill">${Portal.esc.html(b.schedule)}</span></td>
     <td><span class="q-badge">${Portal.esc.html(b.queue || 'default')}</span></td>
     <td><span class="link" data-action="openInReader" data-arg="${Portal.esc.html(b.file)}">${Portal.esc.html(b.file)}:${Portal.esc.html(b.line)}</span></td>
-  </tr>`).join('') : '<tr><td colspan="5" class="empty">No Beat schedules match the current filter.</td></tr>';
+  </tr>`,
+        )
+        .join('')
+    : '<tr><td colspan="5" class="empty">No Beat schedules match the current filter.</td></tr>';
 }
 
 async function boot() {

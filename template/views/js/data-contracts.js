@@ -1,13 +1,25 @@
-let DC = { summary: {}, pydantic_models: [], ts_types: [], matched_schemas: [], schema_drift: [], untyped_routes: [], error_taxonomy: {}, db_rw_matrix: [] };
+let DC = {
+  summary: {},
+  pydantic_models: [],
+  ts_types: [],
+  matched_schemas: [],
+  schema_drift: [],
+  untyped_routes: [],
+  error_taxonomy: {},
+  db_rw_matrix: [],
+};
 let RM = { summary: {}, modes: [], feature_flags: [] };
 let activeTab = 'drift';
 
 function openInReader(p) {
-  if (p) try { window.parent.postMessage({ action: 'openFile', path: p.split(':')[0] }, '*'); } catch (_) {}
+  if (p)
+    try {
+      window.parent.postMessage({ action: 'openFile', path: p.split(':')[0] }, '*');
+    } catch (_) {}
 }
 function setTab(t) {
   activeTab = t;
-  document.querySelectorAll('.chip[data-tab]').forEach(el => el.classList.toggle('active', el.dataset.tab === t));
+  document.querySelectorAll('.chip[data-tab]').forEach((el) => el.classList.toggle('active', el.dataset.tab === t));
   render();
 }
 
@@ -24,34 +36,41 @@ function renderKpis() {
     { v: `${rs.modes_detected_count ?? 0}/${rs.modes_count ?? 5}`, l: 'Runtime Modes' },
     { v: rs.feature_flags_count ?? 0, l: 'Feature Flags' },
   ];
-  document.getElementById('dc-kpis').innerHTML = items.map(i =>
-    `<div class="kpi"><div class="kpi-v" style="${i.c ? 'color:' + i.c : ''}">${Portal.esc.html(i.v)}</div><div class="kpi-l">${Portal.esc.html(i.l)}</div></div>`
-  ).join('');
-  document.getElementById('dc-ts').textContent = DC.generated_at ? `Updated ${DC.generated_at.slice(0, 19).replace('T', ' ')} UTC` : '';
+  document.getElementById('dc-kpis').innerHTML = items
+    .map(
+      (i) =>
+        `<div class="kpi"><div class="kpi-v" style="${i.c ? 'color:' + i.c : ''}">${Portal.esc.html(i.v)}</div><div class="kpi-l">${Portal.esc.html(i.l)}</div></div>`,
+    )
+    .join('');
+  document.getElementById('dc-ts').textContent = DC.generated_at
+    ? `Updated ${DC.generated_at.slice(0, 19).replace('T', ' ')} UTC`
+    : '';
 }
-
 
 function renderSankey(q) {
   const box = document.getElementById('dc-sankey-svg');
   if (!box) return;
-  const matched = (DC.matched_schemas || []).filter(m => !q || JSON.stringify(m).toLowerCase().includes(q));
-  const drifts = (DC.schema_drift || []).filter(d => !q || JSON.stringify(d).toLowerCase().includes(q));
-  const dbRows = (DC.db_rw_matrix || []).filter(r => !q || JSON.stringify(r).toLowerCase().includes(q));
+  const matched = (DC.matched_schemas || []).filter((m) => !q || JSON.stringify(m).toLowerCase().includes(q));
+  const drifts = (DC.schema_drift || []).filter((d) => !q || JSON.stringify(d).toLowerCase().includes(q));
+  const dbRows = (DC.db_rw_matrix || []).filter((r) => !q || JSON.stringify(r).toLowerCase().includes(q));
   const rows = [];
   const seen = new Set();
-  drifts.slice(0, 10).forEach(d => {
+  drifts.slice(0, 10).forEach((d) => {
     const key = (d.pydantic_model || '') + '->' + (d.ts_type || '');
     if (!seen.has(key)) {
       seen.add(key);
       rows.push({
         left: d.pydantic_model || 'Schema',
-        mid: 'DRIFT (' + ((d.missing_in_ts || []).length + (d.missing_in_py || []).length + (d.type_mismatches || []).length) + ')',
+        mid:
+          'DRIFT (' +
+          ((d.missing_in_ts || []).length + (d.missing_in_py || []).length + (d.type_mismatches || []).length) +
+          ')',
         right: d.ts_type || 'TS Type',
-        drift: true
+        drift: true,
       });
     }
   });
-  matched.slice(0, 12).forEach(m => {
+  matched.slice(0, 12).forEach((m) => {
     const key = (m.pydantic_model || '') + '->' + (m.ts_type || '');
     if (!seen.has(key) && rows.length < 16) {
       seen.add(key);
@@ -60,17 +79,17 @@ function renderSankey(q) {
         left: m.pydantic_model || 'Schema',
         mid: isDrift ? 'API (DRIFT)' : 'API (SYNCED)',
         right: m.ts_type || 'TS Type',
-        drift: isDrift
+        drift: isDrift,
       });
     }
   });
   if (!rows.length && dbRows.length) {
-    dbRows.slice(0, 10).forEach(r => {
+    dbRows.slice(0, 10).forEach((r) => {
       rows.push({
         left: r.model || r.file || 'Backend Model',
         mid: (r.reads || 0) + 'R / ' + (r.writes || 0) + 'W',
         right: r.table || 'SQL Table',
-        drift: false
+        drift: false,
       });
     });
   }
@@ -102,8 +121,16 @@ function renderSankey(q) {
   }
   svg += '</svg>';
   box.innerHTML = svg;
-  if (window.PortalSVGViewport) window.PortalSVGViewport.attach(box, { minZoom: 0.3, maxZoom: 4, exportName: 'data-contracts-sankey.svg' });
-  else window.addEventListener('DOMContentLoaded', () => window.PortalSVGViewport && window.PortalSVGViewport.attach(box, { minZoom: 0.3, maxZoom: 4, exportName: 'data-contracts-sankey.svg' }), { once: true });
+  if (window.PortalSVGViewport)
+    window.PortalSVGViewport.attach(box, { minZoom: 0.3, maxZoom: 4, exportName: 'data-contracts-sankey.svg' });
+  else
+    window.addEventListener(
+      'DOMContentLoaded',
+      () =>
+        window.PortalSVGViewport &&
+        window.PortalSVGViewport.attach(box, { minZoom: 0.3, maxZoom: 4, exportName: 'data-contracts-sankey.svg' }),
+      { once: true },
+    );
 }
 
 function render() {
@@ -112,21 +139,30 @@ function render() {
   const box = document.getElementById('dc-content');
 
   if (activeTab === 'drift') {
-    const drifts = (DC.schema_drift || []).filter(d => !q || JSON.stringify(d).toLowerCase().includes(q));
-    const untyped = (DC.untyped_routes || []).filter(r => !q || JSON.stringify(r).toLowerCase().includes(q));
+    const drifts = (DC.schema_drift || []).filter((d) => !q || JSON.stringify(d).toLowerCase().includes(q));
+    const untyped = (DC.untyped_routes || []).filter((r) => !q || JSON.stringify(r).toLowerCase().includes(q));
     box.innerHTML = `
       <div class="panel" style="padding:0;overflow:hidden;">
         <table>
           <thead><tr><th>Pydantic Model</th><th>TypeScript Type</th><th>Missing in TS</th><th>Missing in Py</th><th>Type Mismatches</th></tr></thead>
           <tbody>
-            ${drifts.length ? drifts.slice(0, 150).map(d => `
+            ${
+              drifts.length
+                ? drifts
+                    .slice(0, 150)
+                    .map(
+                      (d) => `
               <tr>
                 <td><strong>${Portal.esc.html(d.pydantic_model)}</strong><br><span class="link" data-action="openInReader" data-arg="${Portal.esc.html(d.pydantic_file)}">${Portal.esc.html(d.pydantic_file)}</span></td>
                 <td><strong>${Portal.esc.html(d.ts_type)}</strong><br><span class="link" data-action="openInReader" data-arg="${Portal.esc.html(d.ts_file)}">${Portal.esc.html(d.ts_file)}</span></td>
-                <td>${(d.missing_in_ts || []).map(f => `<span class="pill">${Portal.esc.html(f)}</span>`).join('') || '—'}</td>
-                <td>${(d.missing_in_py || []).map(f => `<span class="pill">${Portal.esc.html(f)}</span>`).join('') || '—'}</td>
-                <td>${(d.type_mismatches || []).map(m => `<span class="badge b-err">${Portal.esc.html(m.field)}: ${Portal.esc.html(m.py_type)} ≠ ${Portal.esc.html(m.ts_type)}</span>`).join(' ') || '—'}</td>
-              </tr>`).join('') : '<tr><td colspan="5" class="empty">No schema drift detected.</td></tr>'}
+                <td>${(d.missing_in_ts || []).map((f) => `<span class="pill">${Portal.esc.html(f)}</span>`).join('') || '—'}</td>
+                <td>${(d.missing_in_py || []).map((f) => `<span class="pill">${Portal.esc.html(f)}</span>`).join('') || '—'}</td>
+                <td>${(d.type_mismatches || []).map((m) => `<span class="badge b-err">${Portal.esc.html(m.field)}: ${Portal.esc.html(m.py_type)} ≠ ${Portal.esc.html(m.ts_type)}</span>`).join(' ') || '—'}</td>
+              </tr>`,
+                    )
+                    .join('')
+                : '<tr><td colspan="5" class="empty">No schema drift detected.</td></tr>'
+            }
           </tbody>
         </table>
       </div>
@@ -135,14 +171,23 @@ function render() {
         <table>
           <thead><tr><th>Method</th><th>Path</th><th>Handler</th><th>Reason</th><th>File</th></tr></thead>
           <tbody>
-            ${untyped.length ? untyped.slice(0, 120).map(r => `
+            ${
+              untyped.length
+                ? untyped
+                    .slice(0, 120)
+                    .map(
+                      (r) => `
               <tr>
                 <td><span class="badge b-info">${Portal.esc.html(r.method)}</span></td>
                 <td style="font-family:ui-monospace,monospace;">${Portal.esc.html(r.path)}</td>
                 <td>${Portal.esc.html(r.handler)}</td>
                 <td><span class="badge b-warn">${Portal.esc.html(r.reason)}</span></td>
                 <td><span class="link" data-action="openInReader" data-arg="${Portal.esc.html(r.file)}">${Portal.esc.html(r.file)}:${Portal.esc.html(r.line)}</span></td>
-              </tr>`).join('') : '<tr><td colspan="5" class="empty">All scanned routes declare typed response models.</td></tr>'}
+              </tr>`,
+                    )
+                    .join('')
+                : '<tr><td colspan="5" class="empty">All scanned routes declare typed response models.</td></tr>'
+            }
           </tbody>
         </table>
       </div>`;
@@ -150,19 +195,28 @@ function render() {
   }
 
   if (activeTab === 'schemas') {
-    const matched = (DC.matched_schemas || []).filter(m => !q || JSON.stringify(m).toLowerCase().includes(q));
+    const matched = (DC.matched_schemas || []).filter((m) => !q || JSON.stringify(m).toLowerCase().includes(q));
     box.innerHTML = `
       <div class="panel" style="padding:0;overflow:hidden;">
         <table>
           <thead><tr><th>Status</th><th>Pydantic Model</th><th>TypeScript Type</th><th>Drift Summary</th></tr></thead>
           <tbody>
-            ${matched.length ? matched.slice(0, 200).map(m => `
+            ${
+              matched.length
+                ? matched
+                    .slice(0, 200)
+                    .map(
+                      (m) => `
               <tr>
                 <td><span class="badge ${m.status === 'SYNCED' ? 'b-ok' : 'b-warn'}">${Portal.esc.html(m.status)}</span></td>
                 <td><strong>${Portal.esc.html(m.pydantic_model)}</strong> <span class="link" data-action="openInReader" data-arg="${Portal.esc.html(m.pydantic_file)}">${Portal.esc.html(m.pydantic_file)}</span></td>
                 <td><strong>${Portal.esc.html(m.ts_type)}</strong> <span class="link" data-action="openInReader" data-arg="${Portal.esc.html(m.ts_file)}">${Portal.esc.html(m.ts_file)}</span></td>
                 <td>${m.status === 'SYNCED' ? 'Exact field parity' : `-${(m.missing_in_ts || []).length} TS / -${(m.missing_in_py || []).length} Py / ${(m.type_mismatches || []).length} type`}</td>
-              </tr>`).join('') : '<tr><td colspan="4" class="empty">No matched Pydantic ↔ TypeScript pairs for current filter.</td></tr>'}
+              </tr>`,
+                    )
+                    .join('')
+                : '<tr><td colspan="4" class="empty">No matched Pydantic ↔ TypeScript pairs for current filter.</td></tr>'
+            }
           </tbody>
         </table>
       </div>`;
@@ -171,21 +225,30 @@ function render() {
 
   if (activeTab === 'errors') {
     const err = DC.error_taxonomy || {};
-    const httpEx = (err.http_exceptions || []).filter(e => !q || JSON.stringify(e).toLowerCase().includes(q));
-    const customEx = (err.custom_exceptions || []).filter(e => !q || JSON.stringify(e).toLowerCase().includes(q));
+    const httpEx = (err.http_exceptions || []).filter((e) => !q || JSON.stringify(e).toLowerCase().includes(q));
+    const customEx = (err.custom_exceptions || []).filter((e) => !q || JSON.stringify(e).toLowerCase().includes(q));
     box.innerHTML = `
       <div class="panel" style="padding:0;overflow:hidden;">
         <div style="padding:10px 14px;border-bottom:1px solid #262626;font-size:12px;font-weight:700;">HTTPException Calls (${httpEx.length})</div>
         <table>
           <thead><tr><th>Status</th><th>Detail</th><th>Function</th><th>Location</th></tr></thead>
           <tbody>
-            ${httpEx.length ? httpEx.slice(0, 150).map(e => `
+            ${
+              httpEx.length
+                ? httpEx
+                    .slice(0, 150)
+                    .map(
+                      (e) => `
               <tr>
                 <td><span class="badge ${e.status_code >= 500 ? 'b-err' : 'b-warn'}">${Portal.esc.html(e.status_code)}</span></td>
                 <td>${Portal.esc.html(e.detail || '—')}</td>
                 <td style="font-family:ui-monospace,monospace;">${Portal.esc.html(e.function)}</td>
                 <td><span class="link" data-action="openInReader" data-arg="${Portal.esc.html(e.file)}">${Portal.esc.html(e.file)}:${Portal.esc.html(e.line)}</span></td>
-              </tr>`).join('') : '<tr><td colspan="4" class="empty">No HTTPException calls found.</td></tr>'}
+              </tr>`,
+                    )
+                    .join('')
+                : '<tr><td colspan="4" class="empty">No HTTPException calls found.</td></tr>'
+            }
           </tbody>
         </table>
       </div>
@@ -194,13 +257,22 @@ function render() {
         <table>
           <thead><tr><th>Class</th><th>Bases</th><th>Docstring</th><th>Location</th></tr></thead>
           <tbody>
-            ${customEx.length ? customEx.slice(0, 120).map(c => `
+            ${
+              customEx.length
+                ? customEx
+                    .slice(0, 120)
+                    .map(
+                      (c) => `
               <tr>
                 <td><strong>${Portal.esc.html(c.name)}</strong></td>
-                <td>${(c.bases || []).map(b => `<span class="pill">${Portal.esc.html(b)}</span>`).join('')}</td>
+                <td>${(c.bases || []).map((b) => `<span class="pill">${Portal.esc.html(b)}</span>`).join('')}</td>
                 <td>${Portal.esc.html(c.docstring || '—')}</td>
                 <td><span class="link" data-action="openInReader" data-arg="${Portal.esc.html(c.file)}">${Portal.esc.html(c.file)}:${Portal.esc.html(c.line)}</span></td>
-              </tr>`).join('') : '<tr><td colspan="4" class="empty">No custom exception classes found.</td></tr>'}
+              </tr>`,
+                    )
+                    .join('')
+                : '<tr><td colspan="4" class="empty">No custom exception classes found.</td></tr>'
+            }
           </tbody>
         </table>
       </div>`;
@@ -208,19 +280,48 @@ function render() {
   }
 
   if (activeTab === 'db_rw') {
-    const rows = (DC.db_rw_matrix || []).filter(r => !q || JSON.stringify(r).toLowerCase().includes(q));
+    const rows = (DC.db_rw_matrix || []).filter((r) => !q || JSON.stringify(r).toLowerCase().includes(q));
     box.innerHTML = `
       <div class="panel" style="padding:0;overflow:hidden;">
         <table>
           <thead><tr><th>Table</th><th>Readers</th><th>Writers</th><th>Migrations</th></tr></thead>
           <tbody>
-            ${rows.length ? rows.map(r => `
+            ${
+              rows.length
+                ? rows
+                    .map(
+                      (r) => `
               <tr>
                 <td><strong>${Portal.esc.html(r.table)}</strong> ${r.is_orphan ? '<span class="badge b-warn">ORPHAN</span>' : ''}</td>
-                <td>${(r.readers || []).slice(0, 6).map(x => `<span class="pill link" data-action="openInReader" data-arg="${Portal.esc.html(x)}">${Portal.esc.html(x)}</span>`).join('') || '—'}</td>
-                <td>${(r.writers || []).slice(0, 6).map(x => `<span class="pill link" data-action="openInReader" data-arg="${Portal.esc.html(x)}">${Portal.esc.html(x)}</span>`).join('') || '—'}</td>
-                <td>${(r.migrations || []).slice(0, 4).map(x => `<span class="pill">${Portal.esc.html(x)}</span>`).join('') || '—'}</td>
-              </tr>`).join('') : '<tr><td colspan="4" class="empty">No DB tables indexed yet.</td></tr>'}
+                <td>${
+                  (r.readers || [])
+                    .slice(0, 6)
+                    .map(
+                      (x) =>
+                        `<span class="pill link" data-action="openInReader" data-arg="${Portal.esc.html(x)}">${Portal.esc.html(x)}</span>`,
+                    )
+                    .join('') || '—'
+                }</td>
+                <td>${
+                  (r.writers || [])
+                    .slice(0, 6)
+                    .map(
+                      (x) =>
+                        `<span class="pill link" data-action="openInReader" data-arg="${Portal.esc.html(x)}">${Portal.esc.html(x)}</span>`,
+                    )
+                    .join('') || '—'
+                }</td>
+                <td>${
+                  (r.migrations || [])
+                    .slice(0, 4)
+                    .map((x) => `<span class="pill">${Portal.esc.html(x)}</span>`)
+                    .join('') || '—'
+                }</td>
+              </tr>`,
+                    )
+                    .join('')
+                : '<tr><td colspan="4" class="empty">No DB tables indexed yet.</td></tr>'
+            }
           </tbody>
         </table>
       </div>`;
@@ -228,32 +329,56 @@ function render() {
   }
 
   if (activeTab === 'modes') {
-    const modes = (RM.modes || []).filter(m => !q || JSON.stringify(m).toLowerCase().includes(q));
-    const flags = (RM.feature_flags || []).filter(f => !q || JSON.stringify(f).toLowerCase().includes(q));
+    const modes = (RM.modes || []).filter((m) => !q || JSON.stringify(m).toLowerCase().includes(q));
+    const flags = (RM.feature_flags || []).filter((f) => !q || JSON.stringify(f).toLowerCase().includes(q));
     box.innerHTML = `
       <div class="modes-grid" style="margin-bottom:16px;">
-        ${modes.map(m => `
+        ${modes
+          .map(
+            (m) => `
           <div class="mode-card">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
               <strong style="font-size:14px;">${Portal.esc.html(m.label)}</strong>
               <span class="badge ${m.risk_level === 'CRITICAL' ? 'b-err' : m.risk_level === 'HIGH' ? 'b-warn' : 'b-ok'}">${Portal.esc.html(m.risk_level)}</span>
             </div>
-            <div style="font-size:11px;color:#9ca3af;margin-bottom:8px;">Services: ${(m.required_services || []).map(s => `<span class="pill">${Portal.esc.html(s)}</span>`).join('')}</div>
-            <div style="font-size:11px;color:#9ca3af;margin-bottom:8px;">Guards (${m.active_guards_detected_count}/${(m.active_guards || []).length}): ${(m.active_guards || []).map(g => `<span class="badge ${g.detected_in_code ? 'b-ok' : 'b-warn'}" style="margin:2px;">${Portal.esc.html(g.guard)}</span>`).join('')}</div>
-            <div style="font-size:11px;color:#9ca3af;">Env Vars: ${(m.controlling_env_vars || []).slice(0, 6).map(v => `<span class="pill">${Portal.esc.html(v.name)}</span>`).join('') || '—'}</div>
-          </div>`).join('')}
+            <div style="font-size:11px;color:#9ca3af;margin-bottom:8px;">Services: ${(m.required_services || []).map((s) => `<span class="pill">${Portal.esc.html(s)}</span>`).join('')}</div>
+            <div style="font-size:11px;color:#9ca3af;margin-bottom:8px;">Guards (${m.active_guards_detected_count}/${(m.active_guards || []).length}): ${(m.active_guards || []).map((g) => `<span class="badge ${g.detected_in_code ? 'b-ok' : 'b-warn'}" style="margin:2px;">${Portal.esc.html(g.guard)}</span>`).join('')}</div>
+            <div style="font-size:11px;color:#9ca3af;">Env Vars: ${
+              (m.controlling_env_vars || [])
+                .slice(0, 6)
+                .map((v) => `<span class="pill">${Portal.esc.html(v.name)}</span>`)
+                .join('') || '—'
+            }</div>
+          </div>`,
+          )
+          .join('')}
       </div>
       <div class="panel" style="padding:0;overflow:hidden;">
         <div style="padding:10px 14px;border-bottom:1px solid #262626;font-size:12px;font-weight:700;">Feature Flags &amp; Mode Env Vars (${flags.length})</div>
         <table>
           <thead><tr><th>Env Var</th><th>Default (Sanitized)</th><th>Referenced In</th></tr></thead>
           <tbody>
-            ${flags.length ? flags.slice(0, 120).map(f => `
+            ${
+              flags.length
+                ? flags
+                    .slice(0, 120)
+                    .map(
+                      (f) => `
               <tr>
                 <td style="font-family:ui-monospace,monospace;font-weight:600;">${Portal.esc.html(f.name)}</td>
                 <td><span class="pill">${Portal.esc.html(f.default || '—')}</span></td>
-                <td>${(f.files || []).slice(0, 4).map(p => `<span class="link" data-action="openInReader" data-arg="${Portal.esc.html(p)}">${Portal.esc.html(p)}</span>`).join(', ')}</td>
-              </tr>`).join('') : '<tr><td colspan="3" class="empty">No feature flags detected.</td></tr>'}
+                <td>${(f.files || [])
+                  .slice(0, 4)
+                  .map(
+                    (p) =>
+                      `<span class="link" data-action="openInReader" data-arg="${Portal.esc.html(p)}">${Portal.esc.html(p)}</span>`,
+                  )
+                  .join(', ')}</td>
+              </tr>`,
+                    )
+                    .join('')
+                : '<tr><td colspan="3" class="empty">No feature flags detected.</td></tr>'
+            }
           </tbody>
         </table>
       </div>`;

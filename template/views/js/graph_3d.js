@@ -1,7 +1,19 @@
 const COMMUNITY_COLORS = [
-  "#4E79A7", "#F28E2B", "#E15759", "#76B7B2", "#59A14F", 
-  "#EDC948", "#B07AA1", "#FF9DA7", "#9C755F", "#BAB0AC",
-  "#ececec", "#fbbf24", "#f87171", "#ececec", "#a78bfa"
+  '#4E79A7',
+  '#F28E2B',
+  '#E15759',
+  '#76B7B2',
+  '#59A14F',
+  '#EDC948',
+  '#B07AA1',
+  '#FF9DA7',
+  '#9C755F',
+  '#BAB0AC',
+  '#ececec',
+  '#fbbf24',
+  '#f87171',
+  '#ececec',
+  '#a78bfa',
 ];
 
 function getVizData() {
@@ -17,16 +29,21 @@ let analyticsMode3D = null; // 'cycles' | 'orphans' | null
 
 window.addEventListener('DOMContentLoaded', () => {
   const raw = getVizData();
-  const labelsMap = raw.labels || (window.GRAPH_LABELS) || {};
+  const labelsMap = raw.labels || window.GRAPH_LABELS || {};
 
   const commCounts = {};
-  (raw.nodes || []).forEach(n => { const cid = n.community || 0; commCounts[cid] = (commCounts[cid] || 0) + 1; });
+  (raw.nodes || []).forEach((n) => {
+    const cid = n.community || 0;
+    commCounts[cid] = (commCounts[cid] || 0) + 1;
+  });
 
   const legendList = document.getElementById('legend-list');
   legendList.innerHTML = '';
-  const sortedCommIds = Object.keys(commCounts).map(Number).sort((a,b) => commCounts[b] - commCounts[a]);
+  const sortedCommIds = Object.keys(commCounts)
+    .map(Number)
+    .sort((a, b) => commCounts[b] - commCounts[a]);
 
-  sortedCommIds.slice(0, 25).forEach(cid => {
+  sortedCommIds.slice(0, 25).forEach((cid) => {
     const color = COMMUNITY_COLORS[cid % COMMUNITY_COLORS.length];
     const name = labelsMap[cid] || `Community ${cid}`;
     const item = document.createElement('div');
@@ -38,7 +55,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
   const goldenAngle = Math.PI * (3 - Math.sqrt(5));
   const totalComms = Math.max(1, sortedCommIds.length);
-  rawNodes = (raw.nodes || []).map(n => {
+  rawNodes = (raw.nodes || []).map((n) => {
     const cid = n.community || 0;
     const commIdx = Math.max(0, sortedCommIds.indexOf(cid));
     const cy = totalComms === 1 ? 0 : 1 - (commIdx / (totalComms - 1)) * 2;
@@ -65,41 +82,39 @@ window.addEventListener('DOMContentLoaded', () => {
       origVal: Math.min(14, (n.degree || 1) * 1.2),
       fx: cx + rad * sinT * Math.cos(phi),
       fy: cyPos + rad * u,
-      fz: cz + rad * sinT * Math.sin(phi)
+      fz: cz + rad * sinT * Math.sin(phi),
     };
   });
 
   const linksData = raw.links || raw.edges || [];
-  rawLinks = linksData.slice(0, 5000).map(l => ({
+  rawLinks = linksData.slice(0, 5000).map((l) => ({
     source: typeof l.source === 'object' ? l.source.id : l.source,
     target: typeof l.target === 'object' ? l.target.id : l.target,
     color: 'rgba(255, 255, 255, 0.22)',
-    origColor: 'rgba(255, 255, 255, 0.22)'
+    origColor: 'rgba(255, 255, 255, 0.22)',
   }));
 
-  const _validNodeIds3D = new Set(rawNodes.map(n => n.id));
-  rawLinks = rawLinks.filter(l => _validNodeIds3D.has(l.source) && _validNodeIds3D.has(l.target));
+  const _validNodeIds3D = new Set(rawNodes.map((n) => n.id));
+  rawLinks = rawLinks.filter((l) => _validNodeIds3D.has(l.source) && _validNodeIds3D.has(l.target));
 
-  document.getElementById('hud-stats').textContent = `${rawNodes.length.toLocaleString()} nodi WebGL 3D • ${sortedCommIds.length} Nebulose`;
+  document.getElementById('hud-stats').textContent =
+    `${rawNodes.length.toLocaleString()} nodi WebGL 3D • ${sortedCommIds.length} Nebulose`;
 
   const elem = document.getElementById('3d-graph');
-  graphInstance = window.__fpTransparent3D(ForceGraph3D({ rendererConfig: { alpha: true, antialias: true } })(elem))
+  graphInstance = window
+    .__fpTransparent3D(ForceGraph3D({ rendererConfig: { alpha: true, antialias: true } })(elem))
     .graphData({ nodes: rawNodes, links: rawLinks })
-    .nodeLabel(n => Portal.esc.html(n.name))
+    .nodeLabel((n) => Portal.esc.html(n.name))
     .nodeColor('color')
     .nodeVal('val')
     .linkColor('color')
     .linkOpacity(0.18)
-    .onNodeClick(node => {
+    .onNodeClick((node) => {
       currentSelected3DNode = node;
       // Camera smooth fly-to
       const distance = 140;
       const distRatio = 1 + distance / Math.hypot(node.x, node.y, node.z);
-      graphInstance.cameraPosition(
-        { x: node.x * distRatio, y: node.y * distRatio, z: node.z * distRatio },
-        node,
-        1000
-      );
+      graphInstance.cameraPosition({ x: node.x * distRatio, y: node.y * distRatio, z: node.z * distRatio }, node, 1000);
       showInspector(node);
     })
     .onBackgroundClick(() => {
@@ -145,15 +160,21 @@ function toggle3DEgoNetwork() {
   const neighborIds = new Set();
   neighborIds.add(targetId);
 
-  const filteredLinks = rawLinks.filter(l => {
+  const filteredLinks = rawLinks.filter((l) => {
     const srcId = typeof l.source === 'object' ? l.source.id : l.source;
     const dstId = typeof l.target === 'object' ? l.target.id : l.target;
-    if (srcId === targetId) { neighborIds.add(dstId); return true; }
-    if (dstId === targetId) { neighborIds.add(srcId); return true; }
+    if (srcId === targetId) {
+      neighborIds.add(dstId);
+      return true;
+    }
+    if (dstId === targetId) {
+      neighborIds.add(srcId);
+      return true;
+    }
     return false;
   });
 
-  const filteredNodes = rawNodes.filter(n => neighborIds.has(n.id));
+  const filteredNodes = rawNodes.filter((n) => neighborIds.has(n.id));
   graphInstance.graphData({ nodes: filteredNodes, links: filteredLinks });
   document.getElementById('btn-3d-ego').textContent = '↺ Show all';
 }
@@ -170,12 +191,16 @@ function reset3DCamera() {
 
 function focusCommunity(cid) {
   if (!graphInstance) return;
-  const commNodes = rawNodes.filter(n => n.community === cid);
+  const commNodes = rawNodes.filter((n) => n.community === cid);
   if (!commNodes.length) return;
   const avgX = commNodes.reduce((acc, n) => acc + n.x, 0) / commNodes.length;
   const avgY = commNodes.reduce((acc, n) => acc + n.y, 0) / commNodes.length;
   const avgZ = commNodes.reduce((acc, n) => acc + n.z, 0) / commNodes.length;
-  graphInstance.cameraPosition({ x: avgX * 1.5, y: avgY * 1.5, z: avgZ * 1.5 + 200 }, { x: avgX, y: avgY, z: avgZ }, 1000);
+  graphInstance.cameraPosition(
+    { x: avgX * 1.5, y: avgY * 1.5, z: avgZ * 1.5 + 200 },
+    { x: avgX, y: avgY, z: avgZ },
+    1000,
+  );
 }
 
 // ── 3D Cycles & Orphans Analytics Engine ──
@@ -189,8 +214,8 @@ function toggle3DCycles() {
   document.getElementById('btn-3d-cycles').classList.add('active-cycle');
 
   const adj = new Map();
-  rawNodes.forEach(n => adj.set(n.id, []));
-  rawLinks.forEach(l => {
+  rawNodes.forEach((n) => adj.set(n.id, []));
+  rawLinks.forEach((l) => {
     const src = typeof l.source === 'object' ? l.source.id : l.source;
     const dst = typeof l.target === 'object' ? l.target.id : l.target;
     if (adj.has(src)) adj.get(src).push(dst);
@@ -203,9 +228,12 @@ function toggle3DCycles() {
   function dfs(u) {
     visited.set(u, 1);
     recStack.add(u);
-    for (const v of (adj.get(u) || [])) {
+    for (const v of adj.get(u) || []) {
       if (!visited.has(v)) {
-        if (dfs(v)) { cycleNodes.add(u); return true; }
+        if (dfs(v)) {
+          cycleNodes.add(u);
+          return true;
+        }
       } else if (recStack.has(v)) {
         cycleNodes.add(u);
         cycleNodes.add(v);
@@ -220,7 +248,7 @@ function toggle3DCycles() {
     if (!visited.has(n.id)) dfs(n.id);
   }
 
-  rawNodes.forEach(n => {
+  rawNodes.forEach((n) => {
     if (cycleNodes.has(n.id)) {
       n.color = '#ef4444';
       n.val = n.origVal * 1.8;
@@ -230,7 +258,7 @@ function toggle3DCycles() {
     }
   });
 
-  rawLinks.forEach(l => {
+  rawLinks.forEach((l) => {
     const src = typeof l.source === 'object' ? l.source.id : l.source;
     const dst = typeof l.target === 'object' ? l.target.id : l.target;
     if (cycleNodes.has(src) && cycleNodes.has(dst)) {
@@ -254,13 +282,13 @@ function toggle3DOrphans() {
   document.getElementById('btn-3d-orphans').classList.add('active-orphan');
 
   const connectedNodes = new Set();
-  rawLinks.forEach(l => {
+  rawLinks.forEach((l) => {
     connectedNodes.add(typeof l.source === 'object' ? l.source.id : l.source);
     connectedNodes.add(typeof l.target === 'object' ? l.target.id : l.target);
   });
 
   let orphanCount = 0;
-  rawNodes.forEach(n => {
+  rawNodes.forEach((n) => {
     if (!connectedNodes.has(n.id)) {
       n.color = '#f59e0b';
       n.val = n.origVal * 1.5;
@@ -279,11 +307,11 @@ function reset3DAnalytics() {
   analyticsMode3D = null;
   document.getElementById('btn-3d-cycles').classList.remove('active-cycle');
   document.getElementById('btn-3d-orphans').classList.remove('active-orphan');
-  rawNodes.forEach(n => {
+  rawNodes.forEach((n) => {
     n.color = n.origColor;
     n.val = n.origVal;
   });
-  rawLinks.forEach(l => {
+  rawLinks.forEach((l) => {
     l.color = l.origColor;
   });
   if (graphInstance) {

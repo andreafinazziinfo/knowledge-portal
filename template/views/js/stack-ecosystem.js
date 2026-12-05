@@ -3,25 +3,28 @@ let activeFilter = 'all';
 
 function setFilter(cat, el) {
   activeFilter = cat;
-  document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+  document.querySelectorAll('.chip').forEach((c) => c.classList.remove('active'));
   if (el) el.classList.add('active');
   renderTable();
 }
 
-
 function renderTable() {
   const q = document.getElementById('searchInput').value.trim().toLowerCase();
   const tbody = document.getElementById('tableBody');
-  const filtered = allRows.filter(r => {
+  const filtered = allRows.filter((r) => {
     if (activeFilter !== 'all' && r.group !== activeFilter) return false;
     if (!q) return true;
     return (r.name + ' ' + r.category + ' ' + r.detail + ' ' + r.scope + ' ' + r.source).toLowerCase().includes(q);
   });
   if (!filtered.length) {
-    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:24px;">No matching items found.</td></tr>';
+    tbody.innerHTML =
+      '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:24px;">No matching items found.</td></tr>';
     return;
   }
-  tbody.innerHTML = filtered.slice(0, 400).map(r => `
+  tbody.innerHTML = filtered
+    .slice(0, 400)
+    .map(
+      (r) => `
     <tr>
       <td><strong>${Portal.esc.html(r.name)}</strong></td>
       <td><span class="badge ${r.badgeClass}">${Portal.esc.html(r.category)}</span></td>
@@ -30,7 +33,9 @@ function renderTable() {
       <td>${Portal.esc.html(r.scope)}</td>
       <td class="mono" style="color:var(--muted);">${Portal.esc.html(r.source)}</td>
     </tr>
-  `).join('');
+  `,
+    )
+    .join('');
 }
 
 function hydrate(data) {
@@ -45,11 +50,12 @@ function hydrate(data) {
   const licEl = document.getElementById('kpi-lic');
   if (licEl) licEl.textContent = `${data.project_license || 'Unknown'} (${s.copyleft_count ?? 0})`;
   if (data.project) {
-    document.getElementById('subtitle').textContent = `Project: ${data.project} — Unified inventory, CycloneDX 1.5 SBOM, licenses, containers, CI/CD, and repositories.`;
+    document.getElementById('subtitle').textContent =
+      `Project: ${data.project} — Unified inventory, CycloneDX 1.5 SBOM, licenses, containers, CI/CD, and repositories.`;
   }
 
   allRows = [];
-  (data.dependencies || []).forEach(d => {
+  (data.dependencies || []).forEach((d) => {
     const isPy = (d.ecosystem || '').includes('Python');
     allRows.push({
       group: isPy ? 'python' : 'node',
@@ -59,10 +65,10 @@ function hydrate(data) {
       detail: d.version || '*',
       license: d.license || 'Unknown',
       scope: d.scope || 'runtime',
-      source: d.source || ''
+      source: d.source || '',
     });
   });
-  (data.docker_services || []).forEach(svc => {
+  (data.docker_services || []).forEach((svc) => {
     allRows.push({
       group: 'docker',
       badgeClass: 'docker',
@@ -70,10 +76,10 @@ function hydrate(data) {
       category: 'Docker Service',
       detail: svc.image || 'custom-build',
       scope: 'container',
-      source: svc.source || ''
+      source: svc.source || '',
     });
   });
-  (data.tools || []).forEach(t => {
+  (data.tools || []).forEach((t) => {
     allRows.push({
       group: 'tools',
       badgeClass: 'tool',
@@ -81,10 +87,10 @@ function hydrate(data) {
       category: t.category || 'Tooling',
       detail: 'configured',
       scope: 'dev/ci',
-      source: t.source || ''
+      source: t.source || '',
     });
   });
-  (data.repositories || []).forEach(repo => {
+  (data.repositories || []).forEach((repo) => {
     allRows.push({
       group: 'repos',
       badgeClass: 'repo',
@@ -92,7 +98,7 @@ function hydrate(data) {
       category: repo.type || 'git-remote',
       detail: repo.url || '',
       scope: 'vcs',
-      source: '.git'
+      source: '.git',
     });
   });
   renderTable();

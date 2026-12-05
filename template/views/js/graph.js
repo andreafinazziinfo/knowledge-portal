@@ -1,8 +1,24 @@
 const COMMUNITY_COLORS = [
-  "#4E79A7", "#F28E2B", "#E15759", "#76B7B2", "#59A14F", 
-  "#EDC948", "#B07AA1", "#FF9DA7", "#9C755F", "#BAB0AC",
-  "#ececec", "#fbbf24", "#f87171", "#ececec", "#a78bfa",
-  "#f472b6", "#22d3ee", "#fb923c", "#818cf8", "#4ade80"
+  '#4E79A7',
+  '#F28E2B',
+  '#E15759',
+  '#76B7B2',
+  '#59A14F',
+  '#EDC948',
+  '#B07AA1',
+  '#FF9DA7',
+  '#9C755F',
+  '#BAB0AC',
+  '#ececec',
+  '#fbbf24',
+  '#f87171',
+  '#ececec',
+  '#a78bfa',
+  '#f472b6',
+  '#22d3ee',
+  '#fb923c',
+  '#818cf8',
+  '#4ade80',
 ];
 
 function getVizData() {
@@ -27,14 +43,16 @@ function resetAnalyticsView() {
 
   egoNodeId = null;
   if (visNodesDataSet && allNodesData.length > 0) {
-    visNodesDataSet.update(allNodesData.map(n => ({
-      id: n.id,
-      color: n.color,
-      opacity: 1.0,
-      hidden: false,
-      font: { color: '#f1f5f9' },
-      borderWidth: 1
-    })));
+    visNodesDataSet.update(
+      allNodesData.map((n) => ({
+        id: n.id,
+        color: n.color,
+        opacity: 1.0,
+        hidden: false,
+        font: { color: '#f1f5f9' },
+        borderWidth: 1,
+      })),
+    );
   }
   const info = document.getElementById('info-content');
   if (info) info.innerHTML = '<span style="color:#8b8b8b; font-style:italic;">Click a node to inspect details</span>';
@@ -58,8 +76,8 @@ function toggleCycles() {
 
   // Costruisci adiacenze dirette
   const adj = new Map();
-  nodes.forEach(n => adj.set(n.id, []));
-  links.forEach(l => {
+  nodes.forEach((n) => adj.set(n.id, []));
+  links.forEach((l) => {
     const u = typeof l.source === 'object' ? l.source.id : l.source;
     const v = typeof l.target === 'object' ? l.target.id : l.target;
     if (adj.has(u)) adj.get(u).push(v);
@@ -93,21 +111,22 @@ function toggleCycles() {
     path.pop();
   }
 
-  nodes.forEach(n => {
+  nodes.forEach((n) => {
     if (!visited.has(n.id)) dfs(n.id, []);
   });
 
   const info = document.getElementById('info-content');
   if (cycleNodes.size === 0) {
     if (info) {
-      info.innerHTML = '<div style="color:#ececec; font-weight:700; font-size:13px;">✅ No cycles detected</div><div style="font-size:12px; color:#b4b4b4; margin-top:4px;">Il grafo delle dipendenze è un <strong>DAG aciclico perfetto</strong> (zero accoppiamenti circolari).</div>';
+      info.innerHTML =
+        '<div style="color:#ececec; font-weight:700; font-size:13px;">✅ No cycles detected</div><div style="font-size:12px; color:#b4b4b4; margin-top:4px;">Il grafo delle dipendenze è un <strong>DAG aciclico perfetto</strong> (zero accoppiamenti circolari).</div>';
     }
   } else {
     if (info) {
       info.innerHTML = `<div style="color:#ef4444; font-weight:700; font-size:13px;">⚠️ ${cycleNodes.size} Nodi in Dipendenze Cicliche</div><div style="font-size:12px; color:#b4b4b4; margin-top:4px;">I nodi ciclici sono evidenziati in <strong>rosso brillante</strong>. Gli altri nodi sono attenuati.</div>`;
     }
     if (visNodesDataSet) {
-      const updates = allNodesData.map(n => {
+      const updates = allNodesData.map((n) => {
         if (cycleNodes.has(n.id)) {
           return { id: n.id, color: '#ef4444', font: { color: '#fca5a5' }, borderWidth: 3, opacity: 1.0 };
         } else {
@@ -136,7 +155,7 @@ function toggleOrphans() {
   const links = raw.links || [];
 
   const connectedNodes = new Set();
-  links.forEach(l => {
+  links.forEach((l) => {
     const u = typeof l.source === 'object' ? l.source.id : l.source;
     const v = typeof l.target === 'object' ? l.target.id : l.target;
     connectedNodes.add(u);
@@ -144,7 +163,7 @@ function toggleOrphans() {
   });
 
   const orphanNodes = new Set();
-  nodes.forEach(n => {
+  nodes.forEach((n) => {
     if (!connectedNodes.has(n.id)) orphanNodes.add(n.id);
   });
 
@@ -154,7 +173,7 @@ function toggleOrphans() {
   }
 
   if (visNodesDataSet) {
-    const updates = allNodesData.map(n => {
+    const updates = allNodesData.map((n) => {
       if (orphanNodes.has(n.id)) {
         return { id: n.id, color: '#f59e0b', font: { color: '#fef08a' }, borderWidth: 3, opacity: 1.0 };
       } else {
@@ -165,29 +184,32 @@ function toggleOrphans() {
   }
 }
 
-
 function initGraph() {
   const raw = getVizData();
   const rawNodes = raw.nodes || [];
   const rawLinks = raw.links || [];
-  const labelsMap = raw.labels || (window.GRAPH_LABELS) || {};
+  const labelsMap = raw.labels || window.GRAPH_LABELS || {};
 
   if (rawNodes.length === 0) return;
 
   let maxDeg = 1;
-  rawNodes.forEach(n => { if ((n.degree || 1) > maxDeg) maxDeg = n.degree; });
+  rawNodes.forEach((n) => {
+    if ((n.degree || 1) > maxDeg) maxDeg = n.degree;
+  });
 
   const commCounts = {};
-  rawNodes.forEach(n => {
+  rawNodes.forEach((n) => {
     const cid = n.community || 0;
     commCounts[cid] = (commCounts[cid] || 0) + 1;
   });
 
   const legendList = document.getElementById('legend-list');
   legendList.innerHTML = '';
-  const sortedCommIds = Object.keys(commCounts).map(Number).sort((a,b) => commCounts[b] - commCounts[a]);
+  const sortedCommIds = Object.keys(commCounts)
+    .map(Number)
+    .sort((a, b) => commCounts[b] - commCounts[a]);
 
-  sortedCommIds.slice(0, 20).forEach(cid => {
+  sortedCommIds.slice(0, 20).forEach((cid) => {
     const color = COMMUNITY_COLORS[cid % COMMUNITY_COLORS.length];
     const name = labelsMap[cid] || `Community ${cid}`;
     const count = commCounts[cid];
@@ -201,16 +223,21 @@ function initGraph() {
   // build already bounds this (see NODE_CAP in bin/graphify-portal).
   // Compute fast Radial Community Galaxy Layout (prevents vertical grid barcode from static AST coords)
   const _commBuckets = {};
-  rawNodes.forEach(n => { const c = n.community || 0; (_commBuckets[c] = _commBuckets[c] || []).push(n); });
+  rawNodes.forEach((n) => {
+    const c = n.community || 0;
+    (_commBuckets[c] = _commBuckets[c] || []).push(n);
+  });
   const _commCenter = {};
-  const _sortedComms = Object.keys(_commBuckets).map(Number).sort((a, b) => _commBuckets[b].length - _commBuckets[a].length);
+  const _sortedComms = Object.keys(_commBuckets)
+    .map(Number)
+    .sort((a, b) => _commBuckets[b].length - _commBuckets[a].length);
   _sortedComms.forEach((c, idx) => {
     const a = idx * 2.3999632;
     const dist = idx === 0 ? 0 : 280 + Math.sqrt(idx) * 290;
     _commCenter[c] = { cx: Math.cos(a) * dist, cy: Math.sin(a) * dist, count: 0, total: _commBuckets[c].length };
   });
 
-  allNodesData = rawNodes.map(n => {
+  allNodesData = rawNodes.map((n) => {
     const cid = n.community || 0;
     const color = n.color || COMMUNITY_COLORS[cid % COMMUNITY_COLORS.length];
     const deg = n.degree || 1;
@@ -225,7 +252,7 @@ function initGraph() {
       title: `${name}\nCommunity: ${labelsMap[cid] || cid}`,
       color: { background: color, border: color, highlight: { background: '#ffffff', border: color } },
       size: size,
-      font: { color: "#f8fafc", size: deg > maxDeg * 0.1 ? 11 : 0 },
+      font: { color: '#f8fafc', size: deg > maxDeg * 0.1 ? 11 : 0 },
       community: cid,
       path: path,
       deg: deg,
@@ -235,21 +262,27 @@ function initGraph() {
         const radius = 35 + Math.sqrt(idxIn / Math.max(1, b.total)) * Math.min(260, 60 + Math.sqrt(b.total) * 14);
         const theta = idxIn * 2.3999632;
         return { x: Math.round(b.cx + Math.cos(theta) * radius), y: Math.round(b.cy + Math.sin(theta) * radius) };
-      })()
+      })(),
     };
   });
 
-  const nodeSet = new Set(allNodesData.map(n => n.id));
-  const edgesData = rawLinks.filter(l => nodeSet.has(l.source) && nodeSet.has(l.target)).map((l, idx) => ({
-    id: 'e_' + idx,
-    from: l.source,
-    to: l.target,
-    color: { color: 'rgba(51, 65, 85, 0.35)', highlight: '#ececec' },
-    width: 1
-  }));
+  const nodeSet = new Set(allNodesData.map((n) => n.id));
+  const edgesData = rawLinks
+    .filter((l) => nodeSet.has(l.source) && nodeSet.has(l.target))
+    .map((l, idx) => ({
+      id: 'e_' + idx,
+      from: l.source,
+      to: l.target,
+      color: { color: 'rgba(51, 65, 85, 0.35)', highlight: '#ececec' },
+      width: 1,
+    }));
 
   const _seenVisIds = new Set();
-  allNodesData = allNodesData.filter(n => { if (_seenVisIds.has(n.id)) return false; _seenVisIds.add(n.id); return true; });
+  allNodesData = allNodesData.filter((n) => {
+    if (_seenVisIds.has(n.id)) return false;
+    _seenVisIds.add(n.id);
+    return true;
+  });
   visNodesDataSet = new vis.DataSet(allNodesData);
   const container = document.getElementById('graph');
 
@@ -257,7 +290,7 @@ function initGraph() {
   // in-browser physics entirely when every node already carries x/y. Falls back
   // to the old 120-iteration Barnes-Hut stabilization for older graph_viz.js
   // bundles built before this was wired in.
-  const hasPrecomputedLayout = allNodesData.length > 0 && allNodesData.every(n => n.x !== undefined);
+  const hasPrecomputedLayout = allNodesData.length > 0 && allNodesData.every((n) => n.x !== undefined);
   const options = {
     nodes: { shape: 'dot' },
     edges: { smooth: { type: 'continuous' } },
@@ -266,8 +299,8 @@ function initGraph() {
       : {
           enabled: true,
           stabilization: { enabled: true, iterations: 120 },
-          barnesHut: { gravitationalConstant: -2500, springLength: 85, springConstant: 0.04 }
-        }
+          barnesHut: { gravitationalConstant: -2500, springLength: 85, springConstant: 0.04 },
+        },
   };
 
   network = new vis.Network(container, { nodes: visNodesDataSet, edges: new vis.DataSet(edgesData) }, options);
@@ -277,13 +310,14 @@ function initGraph() {
     network.setOptions({ physics: { enabled: false } });
   });
 
-  document.getElementById('stats').textContent = `${allNodesData.length} organic nodes • ${hasPrecomputedLayout ? 'Radial Community Galaxy' : 'Stabilized static layout'} • 2D Network`;
+  document.getElementById('stats').textContent =
+    `${allNodesData.length} organic nodes • ${hasPrecomputedLayout ? 'Radial Community Galaxy' : 'Stabilized static layout'} • 2D Network`;
 
-  network.on('selectNode', p => {
+  network.on('selectNode', (p) => {
     if (p.nodes.length) {
-      const n = allNodesData.find(x => x.id === p.nodes[0]);
+      const n = allNodesData.find((x) => x.id === p.nodes[0]);
       if (n) {
-        const isEgoActive = (egoNodeId === n.id);
+        const isEgoActive = egoNodeId === n.id;
         document.getElementById('info-content').innerHTML = `
           <strong style="color:#f8fafc; font-size:13px;">${Portal.esc.html(n.label)}</strong>
           <div style="font-size:11px; color:#8b8b8b; margin-top:4px; font-family:monospace; word-break:break-all;">${Portal.esc.html(n.path)}</div>
@@ -316,7 +350,7 @@ function toggleEgoNetwork(nodeId) {
   if (egoNodeId === nodeId) {
     // Restore all
     egoNodeId = null;
-    const updates = allNodesData.map(n => ({ id: n.id, hidden: false, opacity: 1.0 }));
+    const updates = allNodesData.map((n) => ({ id: n.id, hidden: false, opacity: 1.0 }));
     visNodesDataSet.update(updates);
     document.getElementById('btn-reset-analytics').style.display = 'none';
     network.fit({ animation: { duration: 400 } });
@@ -327,16 +361,16 @@ function toggleEgoNetwork(nodeId) {
   const connected = new Set(network.getConnectedNodes(nodeId));
   connected.add(nodeId);
 
-  const updates = allNodesData.map(n => ({
+  const updates = allNodesData.map((n) => ({
     id: n.id,
-    hidden: !connected.has(n.id)
+    hidden: !connected.has(n.id),
   }));
   visNodesDataSet.update(updates);
   document.getElementById('btn-reset-analytics').style.display = 'inline-flex';
   network.fit({ nodes: Array.from(connected), animation: { duration: 500 } });
 
   // Update button text in inspector
-  const n = allNodesData.find(x => x.id === nodeId);
+  const n = allNodesData.find((x) => x.id === nodeId);
   if (n) {
     network.selectNodes([nodeId]);
   }
@@ -356,8 +390,11 @@ let minimapBounds = null;
 
 function computeMinimapBounds() {
   if (!allNodesData.length) return { minX: -500, maxX: 500, minY: -500, maxY: 500 };
-  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-  allNodesData.forEach(n => {
+  let minX = Infinity,
+    maxX = -Infinity,
+    minY = Infinity,
+    maxY = -Infinity;
+  allNodesData.forEach((n) => {
     if (typeof n.x === 'number' && typeof n.y === 'number') {
       if (n.x < minX) minX = n.x;
       if (n.x > maxX) maxX = n.x;
@@ -382,11 +419,11 @@ function drawMinimap() {
     minimapBounds = computeMinimapBounds();
   }
   const b = minimapBounds;
-  const spanX = (b.maxX - b.minX) || 1;
-  const spanY = (b.maxY - b.minY) || 1;
+  const spanX = b.maxX - b.minX || 1;
+  const spanY = b.maxY - b.minY || 1;
 
   // Draw all nodes as small dots
-  allNodesData.forEach(n => {
+  allNodesData.forEach((n) => {
     if (typeof n.x === 'number' && typeof n.y === 'number') {
       const mx = ((n.x - b.minX) / spanX) * w;
       const my = ((n.y - b.minY) / spanY) * h;
@@ -404,8 +441,8 @@ function drawMinimap() {
     const viewW = network.canvas.frame.canvas.clientWidth;
     const viewH = network.canvas.frame.canvas.clientHeight;
 
-    const halfWorldW = (viewW / 2) / scale;
-    const halfWorldH = (viewH / 2) / scale;
+    const halfWorldW = viewW / 2 / scale;
+    const halfWorldH = viewH / 2 / scale;
 
     const camMinX = pos.x - halfWorldW;
     const camMaxX = pos.x + halfWorldW;
@@ -429,7 +466,7 @@ function setupMinimapInteraction() {
   const canvas = document.getElementById('minimap');
   if (!canvas) return;
 
-  canvas.addEventListener('click', e => {
+  canvas.addEventListener('click', (e) => {
     if (!minimapBounds || !network) return;
     const rect = canvas.getBoundingClientRect();
     const clickX = e.clientX - rect.left;
@@ -441,14 +478,14 @@ function setupMinimapInteraction() {
 
     network.moveTo({
       position: { x: worldX, y: worldY },
-      animation: { duration: 350, easingFunction: 'easeInOutQuad' }
+      animation: { duration: 350, easingFunction: 'easeInOutQuad' },
     });
   });
 }
 
 function filterGraphNodes(q) {
   if (!network || !visNodesDataSet || !q) return;
-  const match = allNodesData.find(n => n.label.toLowerCase().includes(q.toLowerCase()));
+  const match = allNodesData.find((n) => n.label.toLowerCase().includes(q.toLowerCase()));
   if (match) {
     network.selectNodes([match.id]);
     network.focus(match.id, { scale: 1.2, animation: false });

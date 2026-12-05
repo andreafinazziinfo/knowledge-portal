@@ -3,19 +3,58 @@
  * Requires views/portal-core.js (Portal.esc / Portal.html / Portal.api / Portal.actions). */
 (function () {
   'use strict';
-  var KP = window.KP = window.KP || {};
+  var KP = (window.KP = window.KP || {});
 
   // Purge legacy un-namespaced storage keys to prevent cross-project contamination
   try {
     localStorage.removeItem('wikiRecentFiles');
     localStorage.removeItem('wiki_Knowledge_Base_recentFiles');
-  } catch (e) { /* storage unavailable */ }
+  } catch (e) {
+    /* storage unavailable */
+  }
 
   if (!window.PROJECT_CONFIG) {
     window.PROJECT_CONFIG = { projectName: 'Knowledge Base', apiPort: 18115 };
   }
 
-  KP.TAB_IDS = ['home', 'mission-control', 'git-pr-dag', 'adr-runbook-hub', 'ai-mission-launcher', 'vertical-slices', 'test-oracle', 'data-contracts', 'reader', 'graph', 'canvas', 'tree', 'graph-studio', 'arch-health', 'sequence-tracer', 'impact-simulator', 'config-matrix', 'iac-topology', 'ai-registry', 'floorplan', 'stack-ecosystem', 'data-explorer', 'db-lineage', 'async-topology', 'visual-explainer', 'api-catalog', 'adr-governance', 'quant-codex', 'runbook-ops', 'framework-constitution', 'frontend-state', 'worker-tasks', 'threat-matrix', 'data-ingestion', 'live-telemetry', 'console'];
+  KP.TAB_IDS = [
+    'home',
+    'mission-control',
+    'git-pr-dag',
+    'adr-runbook-hub',
+    'ai-mission-launcher',
+    'vertical-slices',
+    'test-oracle',
+    'data-contracts',
+    'reader',
+    'graph',
+    'canvas',
+    'tree',
+    'graph-studio',
+    'arch-health',
+    'sequence-tracer',
+    'impact-simulator',
+    'config-matrix',
+    'iac-topology',
+    'ai-registry',
+    'floorplan',
+    'stack-ecosystem',
+    'data-explorer',
+    'db-lineage',
+    'async-topology',
+    'visual-explainer',
+    'api-catalog',
+    'adr-governance',
+    'quant-codex',
+    'runbook-ops',
+    'framework-constitution',
+    'frontend-state',
+    'worker-tasks',
+    'threat-matrix',
+    'data-ingestion',
+    'live-telemetry',
+    'console',
+  ];
 
   KP.state = { currentFilePath: null, currentFileName: null, activeTab: 'home' };
 
@@ -29,10 +68,20 @@
     return Portal.api(path, opts);
   };
 
-  KP.$ = function (id) { return document.getElementById(id); };
+  KP.$ = function (id) {
+    return document.getElementById(id);
+  };
 
-  KP.fileName = function (p) { return String(p || '').split('/').pop().split('\\').pop(); };
-  KP.stripMd = function (n) { return String(n || '').replace(/\.md$/i, ''); };
+  KP.fileName = function (p) {
+    return String(p || '')
+      .split('/')
+      .pop()
+      .split('\\')
+      .pop();
+  };
+  KP.stripMd = function (n) {
+    return String(n || '').replace(/\.md$/i, '');
+  };
 
   /** Polite screen-reader announcement + short visible toast. */
   KP.toast = function (message, kind) {
@@ -48,7 +97,9 @@
     t.className = 'kp-toast show' + (kind === 'error' ? ' error' : '');
     t.textContent = message;
     clearTimeout(KP._toastTimer);
-    KP._toastTimer = setTimeout(function () { t.className = 'kp-toast'; }, 5000);
+    KP._toastTimer = setTimeout(function () {
+      t.className = 'kp-toast';
+    }, 5000);
   };
 
   KP.errorText = function (err) {
@@ -58,7 +109,8 @@
   };
 
   KP.storageKey = function (key) {
-    var pName = (window.PROJECT_CONFIG && window.PROJECT_CONFIG.projectName) ? window.PROJECT_CONFIG.projectName : 'default';
+    var pName =
+      window.PROJECT_CONFIG && window.PROJECT_CONFIG.projectName ? window.PROJECT_CONFIG.projectName : 'default';
     return 'wiki_' + pName.replace(/[^a-zA-Z0-9]/g, '_') + '_' + key;
   };
 
@@ -79,9 +131,18 @@
     return new Promise(function (resolve) {
       var s = document.createElement('script');
       s.src = 'data/graph_data.js';
-      s.onload = function () { resolve(window.GRAPH_DATA || {}); };
+      s.onload = function () {
+        resolve(window.GRAPH_DATA || {});
+      };
       s.onerror = function () {
-        fetch('data/graph.json').then(function (r) { return r.json(); }).then(resolve).catch(function () { resolve({}); });
+        fetch('data/graph.json')
+          .then(function (r) {
+            return r.json();
+          })
+          .then(resolve)
+          .catch(function () {
+            resolve({});
+          });
       };
       document.head.appendChild(s);
     });

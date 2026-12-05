@@ -1,9 +1,39 @@
 const LAYERS = [
-  { id: 4, name: 'Presentation / UI', z: 260, color: '#38bdf8', match: /frontend|vue|\.tsx?$|\.jsx?$|store|component|view|ui|dashboard/i },
-  { id: 3, name: 'API / Gateway / WS', z: 130, color: '#a855f7', match: /api|router|route|ws|websocket|endpoint|gateway|server/i },
-  { id: 2, name: 'Domain / Services', z: 0, color: '#10b981', match: /service|quant|engine|core|domain|logic|scanner|generator/i },
-  { id: 1, name: 'Workers / Tasks / CLI', z: -130, color: '#f59e0b', match: /task|worker|celery|cli|script|watcher|job|beat/i },
-  { id: 0, name: 'Data / DB / Infra', z: -260, color: '#ef4444', match: /sql|db|alembic|model|schema|redis|docker|infra|config|yaml/i },
+  {
+    id: 4,
+    name: 'Presentation / UI',
+    z: 260,
+    color: '#38bdf8',
+    match: /frontend|vue|\.tsx?$|\.jsx?$|store|component|view|ui|dashboard/i,
+  },
+  {
+    id: 3,
+    name: 'API / Gateway / WS',
+    z: 130,
+    color: '#a855f7',
+    match: /api|router|route|ws|websocket|endpoint|gateway|server/i,
+  },
+  {
+    id: 2,
+    name: 'Domain / Services',
+    z: 0,
+    color: '#10b981',
+    match: /service|quant|engine|core|domain|logic|scanner|generator/i,
+  },
+  {
+    id: 1,
+    name: 'Workers / Tasks / CLI',
+    z: -130,
+    color: '#f59e0b',
+    match: /task|worker|celery|cli|script|watcher|job|beat/i,
+  },
+  {
+    id: 0,
+    name: 'Data / DB / Infra',
+    z: -260,
+    color: '#ef4444',
+    match: /sql|db|alembic|model|schema|redis|docker|infra|config|yaml/i,
+  },
 ];
 
 let fg = null;
@@ -25,16 +55,22 @@ function classifyLayer(node) {
 
 function filterLayer(lid) {
   activeLayer = lid;
-  document.querySelectorAll('#layer-btns .btn').forEach(b => b.classList.toggle('active', b.dataset.lid === String(lid)));
+  document
+    .querySelectorAll('#layer-btns .btn')
+    .forEach((b) => b.classList.toggle('active', b.dataset.lid === String(lid)));
   if (!fg) return;
   if (lid === 'ALL') {
     fg.graphData({ nodes: allNodes, links: allLinks });
     fg.cameraPosition({ x: 420, y: 240, z: 620 }, { x: 0, y: 0, z: 0 }, 700);
   } else {
-    const targetL = LAYERS.find(l => l.id === Number(lid));
-    const subNodes = allNodes.filter(n => n.layerId === Number(lid));
-    const ids = new Set(subNodes.map(n => n.id));
-    const subLinks = allLinks.filter(l => ids.has(typeof l.source === 'object' ? l.source.id : l.source) && ids.has(typeof l.target === 'object' ? l.target.id : l.target));
+    const targetL = LAYERS.find((l) => l.id === Number(lid));
+    const subNodes = allNodes.filter((n) => n.layerId === Number(lid));
+    const ids = new Set(subNodes.map((n) => n.id));
+    const subLinks = allLinks.filter(
+      (l) =>
+        ids.has(typeof l.source === 'object' ? l.source.id : l.source) &&
+        ids.has(typeof l.target === 'object' ? l.target.id : l.target),
+    );
     fg.graphData({ nodes: subNodes, links: subLinks });
     if (targetL) fg.cameraPosition({ x: 0, y: 220, z: targetL.z + 360 }, { x: 0, y: 0, z: targetL.z }, 700);
   }
@@ -45,8 +81,8 @@ window.addEventListener('DOMContentLoaded', () => {
   const nodesIn = raw.nodes || [];
   const linksIn = raw.links || raw.edges || [];
 
-  const layerCounts = new Map(LAYERS.map(l => [l.id, 0]));
-  const layerBuckets = new Map(LAYERS.map(l => [l.id, []]));
+  const layerCounts = new Map(LAYERS.map((l) => [l.id, 0]));
+  const layerBuckets = new Map(LAYERS.map((l) => [l.id, []]));
 
   // Collapse symbols into file-level module nodes so edges connect cleanly without 23k floating symbol dots
   const fileNodesMap = new Map();
@@ -83,7 +119,7 @@ window.addEventListener('DOMContentLoaded', () => {
   allNodes = Array.from(fileNodesMap.values());
 
   // Arrange each layer as an organized 2D disc on its Z plane
-  LAYERS.forEach(l => {
+  LAYERS.forEach((l) => {
     const bucket = layerBuckets.get(l.id) || [];
     const count = Math.max(1, bucket.length);
     bucket.forEach((nd, i) => {
@@ -144,25 +180,35 @@ window.addEventListener('DOMContentLoaded', () => {
     filterLayer(activeLayer);
   };
 
-  document.getElementById('hud-sub').textContent = `${allNodes.length.toLocaleString()} modules across 5 Z-planes • ${fastLinks.length} animated / ${fullLinks.length} total links`;
+  document.getElementById('hud-sub').textContent =
+    `${allNodes.length.toLocaleString()} modules across 5 Z-planes • ${fastLinks.length} animated / ${fullLinks.length} total links`;
 
   const btnWrap = document.getElementById('layer-btns');
-  btnWrap.innerHTML = `<button class="btn active" data-lid="ALL" data-action="filterLayer" data-arg="ALL">All 5 Planes</button>` +
-    LAYERS.map(l => `<button class="btn" data-lid="${l.id}" data-action="filterLayer" data-arg="${l.id}">${Portal.esc.html(l.name.split('/')[0].trim())}</button>`).join('') +
+  btnWrap.innerHTML =
+    `<button class="btn active" data-lid="ALL" data-action="filterLayer" data-arg="ALL">All 5 Planes</button>` +
+    LAYERS.map(
+      (l) =>
+        `<button class="btn" data-lid="${l.id}" data-action="filterLayer" data-arg="${l.id}">${Portal.esc.html(l.name.split('/')[0].trim())}</button>`,
+    ).join('') +
     `<button class="btn active" id="btn-perf" data-action="toggleFastMode">60 FPS (${fastLinks.length})</button>`;
 
-  document.getElementById('legend-list').innerHTML = LAYERS.map(l => `
+  document.getElementById('legend-list').innerHTML = LAYERS.map(
+    (l) => `
     <div class="legend-item" role="button" tabindex="0" data-action="filterLayer" data-arg="${l.id}">
       <div class="legend-dot" style="background:${l.color};"></div>
       <div class="legend-label">${Portal.esc.html(l.name)}</div>
       <div class="legend-count">${layerCounts.get(l.id) || 0}</div>
     </div>
-  `).join('');
+  `,
+  ).join('');
 
   const el = document.getElementById('3d-canvas');
-  fg = window.__fpTransparent3D(ForceGraph3D({ rendererConfig: { alpha: true, antialias: false, powerPreference: 'high-performance' } })(el))
+  fg = window
+    .__fpTransparent3D(
+      ForceGraph3D({ rendererConfig: { alpha: true, antialias: false, powerPreference: 'high-performance' } })(el),
+    )
     .graphData({ nodes: allNodes, links: allLinks })
-    .nodeLabel(n => `${Portal.esc.html(n.name)} [${Portal.esc.html(n.layerName)}]`)
+    .nodeLabel((n) => `${Portal.esc.html(n.name)} [${Portal.esc.html(n.layerName)}]`)
     .nodeColor('color')
     .nodeVal('val')
     .nodeResolution(6)

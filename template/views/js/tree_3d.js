@@ -41,9 +41,11 @@ function buildDag(nodes) {
       if (!dagNodes.has(id)) {
         const isLeaf = idx === parts.length - 1;
         dagNodes.set(id, {
-          id, name: part, leaf: isLeaf,
+          id,
+          name: part,
+          leaf: isLeaf,
           path: isLeaf ? p : undefined,
-          color: isLeaf ? meta[p].color : undefined
+          color: isLeaf ? meta[p].color : undefined,
         });
         links.push({ source: parentId, target: id });
       }
@@ -59,15 +61,17 @@ window.addEventListener('DOMContentLoaded', () => {
 
   const commCounts = {};
   const commColor = {};
-  (raw.nodes || []).forEach(n => {
+  (raw.nodes || []).forEach((n) => {
     const cid = n.community || 0;
     commCounts[cid] = (commCounts[cid] || 0) + 1;
     if (!commColor[cid] && n.color) commColor[cid] = n.color;
   });
-  const sortedCommIds = Object.keys(commCounts).map(Number).sort((a, b) => commCounts[b] - commCounts[a]);
+  const sortedCommIds = Object.keys(commCounts)
+    .map(Number)
+    .sort((a, b) => commCounts[b] - commCounts[a]);
   const legendList = document.getElementById('legend-list');
   legendList.innerHTML = '';
-  sortedCommIds.slice(0, 20).forEach(cid => {
+  sortedCommIds.slice(0, 20).forEach((cid) => {
     const item = document.createElement('div');
     item.className = 'legend-item';
     item.innerHTML = `<div class="legend-dot" style="background:${Portal.esc.attr(commColor[cid] || '#8b8b8b')};"></div><div class="legend-label">${Portal.esc.html(labelsMap[cid] || `Community ${cid}`)}</div>`;
@@ -77,15 +81,18 @@ window.addEventListener('DOMContentLoaded', () => {
   const { nodes, links } = buildDag(raw.nodes || []);
   document.getElementById('hud').textContent = `🌲 3D Directory Tree — ${nodes.length.toLocaleString()} entries`;
 
-  window.__fpTransparent3D(ForceGraph3D({ rendererConfig: { alpha: true, antialias: true } })(document.getElementById('3d-tree')))
+  window
+    .__fpTransparent3D(
+      ForceGraph3D({ rendererConfig: { alpha: true, antialias: true } })(document.getElementById('3d-tree')),
+    )
     .graphData({ nodes, links })
     .dagMode('td')
     .dagLevelDistance(60)
-    .nodeLabel(n => Portal.esc.html(n.name))
-    .nodeColor(n => n.leaf ? (n.color || '#b4b4b4') : '#f59e0b')
-    .nodeVal(n => n.leaf ? 2 : 4)
+    .nodeLabel((n) => Portal.esc.html(n.name))
+    .nodeColor((n) => (n.leaf ? n.color || '#b4b4b4' : '#f59e0b'))
+    .nodeVal((n) => (n.leaf ? 2 : 4))
     .linkColor(() => 'rgba(255, 255, 255, 0.22)')
-    .onNodeClick(node => {
+    .onNodeClick((node) => {
       if (node.path && window.parent && typeof window.parent.loadFile === 'function') {
         window.parent.loadFile(node.path);
       }

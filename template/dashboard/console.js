@@ -28,10 +28,15 @@
   function appendLine(term, line) {
     var matches = [];
     var m;
-    REL_PATH.lastIndex = 0; FILE_LINE.lastIndex = 0;
-    while ((m = REL_PATH.exec(line))) matches.push({ i: m.index, len: m[0].length, text: m[0], path: m[1], line: m[2] });
-    while ((m = FILE_LINE.exec(line))) matches.push({ i: m.index, len: m[0].length, text: m[1], path: m[1], line: m[2], file: true, full: m[0] });
-    matches.sort(function (a, b) { return a.i - b.i; });
+    REL_PATH.lastIndex = 0;
+    FILE_LINE.lastIndex = 0;
+    while ((m = REL_PATH.exec(line)))
+      matches.push({ i: m.index, len: m[0].length, text: m[0], path: m[1], line: m[2] });
+    while ((m = FILE_LINE.exec(line)))
+      matches.push({ i: m.index, len: m[0].length, text: m[1], path: m[1], line: m[2], file: true, full: m[0] });
+    matches.sort(function (a, b) {
+      return a.i - b.i;
+    });
     var pos = 0;
     matches.forEach(function (x) {
       if (x.i < pos) return;
@@ -48,7 +53,12 @@
     term.appendChild(document.createTextNode(line.slice(pos) + '\n'));
   }
 
-  function stop() { if (source) { source.close(); source = null; } }
+  function stop() {
+    if (source) {
+      source.close();
+      source = null;
+    }
+  }
 
   function runConsoleCommand(cmdId) {
     stop();
@@ -62,7 +72,9 @@
       if (line.indexOf('[PROCESS_COMPLETED_WITH_EXIT_CODE:') === 0) {
         var code = String(line.split(':')[1] || '').replace(/[^0-9-]/g, '');
         term.appendChild(document.createTextNode('\n'));
-        term.appendChild(span('> Process completed with exit code: ' + code, code === '0' ? 'console-ok' : 'console-err'));
+        term.appendChild(
+          span('> Process completed with exit code: ' + code, code === '0' ? 'console-ok' : 'console-err'),
+        );
         term.appendChild(document.createTextNode('\n'));
         stop();
       } else {
@@ -78,7 +90,9 @@
     };
   }
 
-  Portal.actions.register('runConsoleCommand', function (arg) { runConsoleCommand(arg); });
+  Portal.actions.register('runConsoleCommand', function (arg) {
+    runConsoleCommand(arg);
+  });
   Portal.actions.register('clearConsole', function () {
     var term = KP.$('console-terminal');
     term.textContent = '';

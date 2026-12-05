@@ -1,22 +1,48 @@
-const COMMUNITY_COLORS = ['#38bdf8','#34d399','#fbbf24','#f87171','#a78bfa','#22d3ee','#f472b6','#a3e635','#fb923c','#818cf8','#2dd4bf','#facc15','#fb7185','#c084fc','#60a5fa'];
+const COMMUNITY_COLORS = [
+  '#38bdf8',
+  '#34d399',
+  '#fbbf24',
+  '#f87171',
+  '#a78bfa',
+  '#22d3ee',
+  '#f472b6',
+  '#a3e635',
+  '#fb923c',
+  '#818cf8',
+  '#2dd4bf',
+  '#facc15',
+  '#fb7185',
+  '#c084fc',
+  '#60a5fa',
+];
 let fgInstance = null;
 let currentMode = 'flow';
 let connectedOnly = true;
 let lockedChordIdx = null;
-let rawNodes = [], rawLinks = [], commIds = [], labelsMap = {}, commCounts = {};
+let rawNodes = [],
+  rawLinks = [],
+  commIds = [],
+  labelsMap = {},
+  commCounts = {};
 
 function getVizData() {
-  return window.GRAPH_VIZ || window.GRAPH_DATA || (window.parent && window.parent.GRAPH_VIZ) || { nodes: [], edges: [], links: [] };
+  return (
+    window.GRAPH_VIZ ||
+    window.GRAPH_DATA ||
+    (window.parent && window.parent.GRAPH_VIZ) || { nodes: [], edges: [], links: [] }
+  );
 }
 
 function deriveCommunityLabels(nodes) {
   const folderFreq = {};
   for (const n of nodes) {
     const cid = n.community;
-    const p = String(n.path || '').replace(/\\/g, '/').replace(/^\/+/, '');
+    const p = String(n.path || '')
+      .replace(/\\/g, '/')
+      .replace(/^\/+/, '');
     if (!p) continue;
     const parts = p.split('/').filter(Boolean);
-    const bucket = parts.length >= 2 ? `${parts[0]}/${parts[1]}` : (parts[0] || '');
+    const bucket = parts.length >= 2 ? `${parts[0]}/${parts[1]}` : parts[0] || '';
     if (!bucket) continue;
     if (!folderFreq[cid]) folderFreq[cid] = {};
     folderFreq[cid][bucket] = (folderFreq[cid][bucket] || 0) + 1;
@@ -39,7 +65,8 @@ function setMode(mode) {
   document.getElementById('chord-wrap').style.display = mode === 'chord' ? 'flex' : 'none';
   document.getElementById('btn-fit').style.display = mode === 'flow' ? 'inline-flex' : 'none';
   document.getElementById('btn-connected').style.display = mode === 'flow' ? 'inline-flex' : 'none';
-  document.getElementById('hud-title').textContent = mode === 'flow' ? '2D Animated Particle Flow' : 'Community Coupling Chord Matrix';
+  document.getElementById('hud-title').textContent =
+    mode === 'flow' ? '2D Animated Particle Flow' : 'Community Coupling Chord Matrix';
   if (mode === 'chord') {
     renderChord();
   } else if (!fgInstance) {
@@ -66,12 +93,14 @@ function renderFlow() {
     return;
   }
   if (fgInstance && typeof fgInstance._destructor === 'function') {
-    try { fgInstance._destructor(); } catch (_) {}
+    try {
+      fgInstance._destructor();
+    } catch (_) {}
     fgInstance = null;
   }
   el.innerHTML = '';
 
-  const linksSubset = rawLinks.slice(0, connectedOnly ? 420 : 2500).map(l => ({
+  const linksSubset = rawLinks.slice(0, connectedOnly ? 420 : 2500).map((l) => ({
     source: typeof l.source === 'object' ? l.source.id : l.source,
     target: typeof l.target === 'object' ? l.target.id : l.target,
     type: l.type || 'link',
@@ -80,8 +109,11 @@ function renderFlow() {
   let displayNodes = rawNodes;
   if (connectedOnly && linksSubset.length > 0) {
     const activeIds = new Set();
-    for (const l of linksSubset) { activeIds.add(l.source); activeIds.add(l.target); }
-    displayNodes = rawNodes.filter(n => activeIds.has(n.id));
+    for (const l of linksSubset) {
+      activeIds.add(l.source);
+      activeIds.add(l.target);
+    }
+    displayNodes = rawNodes.filter((n) => activeIds.has(n.id));
   }
 
   document.getElementById('hud-stats').textContent =
@@ -89,10 +121,12 @@ function renderFlow() {
 
   fgInstance = ForceGraph()(el)
     .backgroundColor('rgba(0,0,0,0)')
-    .graphData({ nodes: displayNodes.map(n => ({ ...n })), links: linksSubset })
-    .nodeLabel(n => [n.name, n.path || '', labelsMap[n.community] || ('Community ' + n.community)].map(Portal.esc.html).join('<br>'))
-    .nodeColor(n => n.color)
-    .nodeVal(n => Math.min(10, Math.max(2.5, Math.sqrt((n.degree || 1) * 2))))
+    .graphData({ nodes: displayNodes.map((n) => ({ ...n })), links: linksSubset })
+    .nodeLabel((n) =>
+      [n.name, n.path || '', labelsMap[n.community] || 'Community ' + n.community].map(Portal.esc.html).join('<br>'),
+    )
+    .nodeColor((n) => n.color)
+    .nodeVal((n) => Math.min(10, Math.max(2.5, Math.sqrt((n.degree || 1) * 2))))
     .linkColor(() => 'rgba(255, 255, 255, 0.22)')
     .linkWidth(1.1)
     .linkDirectionalParticles(1)
@@ -101,7 +135,9 @@ function renderFlow() {
     .linkDirectionalParticleColor(() => '#ffffff')
     .d3VelocityDecay(0.35)
     .cooldownTicks(80)
-    .onEngineStop(() => { if (fgInstance) fgInstance.zoomToFit(450, 50); });
+    .onEngineStop(() => {
+      if (fgInstance) fgInstance.zoomToFit(450, 50);
+    });
 
   document.addEventListener('visibilitychange', () => {
     if (!fgInstance) return;
@@ -109,7 +145,9 @@ function renderFlow() {
     else if (!document.hidden && typeof fgInstance.resumeAnimation === 'function') fgInstance.resumeAnimation();
   });
 
-  setTimeout(() => { if (fgInstance) fgInstance.zoomToFit(500, 50); }, 700);
+  setTimeout(() => {
+    if (fgInstance) fgInstance.zoomToFit(500, 50);
+  }, 700);
 }
 
 function renderChord() {
@@ -119,15 +157,18 @@ function renderChord() {
   const size = Math.min((wrap.clientWidth || 720) - 40, (wrap.clientHeight || 720) - 70, 700);
   const outerRadius = size * 0.36;
   const innerRadius = outerRadius - 20;
-  svg.attr('width', size).attr('height', size).attr('viewBox', `${-size / 2} ${-size / 2} ${size} ${size}`);
+  svg
+    .attr('width', size)
+    .attr('height', size)
+    .attr('viewBox', `${-size / 2} ${-size / 2} ${size} ${size}`);
 
   const n = Math.max(1, commIds.length);
   const idxMap = new Map(commIds.map((c, i) => [c, i]));
-  const nodeComm = new Map(rawNodes.map(nd => [nd.id, nd.community]));
+  const nodeComm = new Map(rawNodes.map((nd) => [nd.id, nd.community]));
   const matrix = Array.from({ length: n }, () => Array(n).fill(0));
   let crossEdges = 0;
 
-  rawLinks.forEach(l => {
+  rawLinks.forEach((l) => {
     const s = typeof l.source === 'object' ? l.source.id : l.source;
     const t = typeof l.target === 'object' ? l.target.id : l.target;
     const ci = idxMap.get(nodeComm.get(s));
@@ -150,26 +191,31 @@ function renderChord() {
   const ribbon = d3.ribbon().radius(innerRadius - 3);
   const tip = document.getElementById('chord-tooltip');
   const guide = document.getElementById('chord-guide');
-  guide.textContent = crossEdges > 0
-    ? `${crossEdges} cross-community couplings detected · Hover any arc/ribbon to isolate · Click arc to lock`
-    : `Showing module cluster sizes · Hover any arc to inspect`;
+  guide.textContent =
+    crossEdges > 0
+      ? `${crossEdges} cross-community couplings detected · Hover any arc/ribbon to isolate · Click arc to lock`
+      : `Showing module cluster sizes · Hover any arc to inspect`;
 
   const g = svg.append('g');
-  const ribbonsSel = g.append('g')
+  const ribbonsSel = g
+    .append('g')
     .selectAll('path')
     .data(chord)
     .join('path')
     .attr('d', ribbon)
-    .attr('fill', d => COMMUNITY_COLORS[commIds[d.source.index] % COMMUNITY_COLORS.length])
-    .attr('fill-opacity', d => d.source.index === d.target.index ? 0.25 : 0.65)
+    .attr('fill', (d) => COMMUNITY_COLORS[commIds[d.source.index] % COMMUNITY_COLORS.length])
+    .attr('fill-opacity', (d) => (d.source.index === d.target.index ? 0.25 : 0.65))
     .attr('stroke', 'rgba(255,255,255,0.12)')
     .style('cursor', 'pointer');
 
   function applyHighlight(focusIdx) {
-    ribbonsSel.transition().duration(140).attr('fill-opacity', d => {
-      if (focusIdx === null) return d.source.index === d.target.index ? 0.25 : 0.65;
-      return (d.source.index === focusIdx || d.target.index === focusIdx) ? 0.88 : 0.05;
-    });
+    ribbonsSel
+      .transition()
+      .duration(140)
+      .attr('fill-opacity', (d) => {
+        if (focusIdx === null) return d.source.index === d.target.index ? 0.25 : 0.65;
+        return d.source.index === focusIdx || d.target.index === focusIdx ? 0.88 : 0.05;
+      });
   }
 
   ribbonsSel
@@ -177,27 +223,33 @@ function renderChord() {
       const a = labelsMap[commIds[d.source.index]] || `C${commIds[d.source.index]}`;
       const b = labelsMap[commIds[d.target.index]] || `C${commIds[d.target.index]}`;
       tip.style.display = 'block';
-      tip.style.left = (ev.clientX + 14) + 'px';
-      tip.style.top = (ev.clientY - 12) + 'px';
-      tip.textContent = d.source.index === d.target.index
-        ? `${a} (internal links: ${d.source.value})`
-        : `${a} ↔ ${b}: ${d.source.value} cross-module imports`;
+      tip.style.left = ev.clientX + 14 + 'px';
+      tip.style.top = ev.clientY - 12 + 'px';
+      tip.textContent =
+        d.source.index === d.target.index
+          ? `${a} (internal links: ${d.source.value})`
+          : `${a} ↔ ${b}: ${d.source.value} cross-module imports`;
     })
-    .on('mouseleave', () => { tip.style.display = 'none'; });
+    .on('mouseleave', () => {
+      tip.style.display = 'none';
+    });
 
   const group = g.append('g').selectAll('g').data(chord.groups).join('g');
 
-  group.append('path')
-    .attr('fill', d => COMMUNITY_COLORS[commIds[d.index] % COMMUNITY_COLORS.length])
+  group
+    .append('path')
+    .attr('fill', (d) => COMMUNITY_COLORS[commIds[d.index] % COMMUNITY_COLORS.length])
     .attr('stroke', 'rgba(255,255,255,0.22)')
     .attr('d', arc)
     .style('cursor', 'pointer')
-    .on('mouseenter', (_, d) => { if (lockedChordIdx === null) applyHighlight(d.index); })
+    .on('mouseenter', (_, d) => {
+      if (lockedChordIdx === null) applyHighlight(d.index);
+    })
     .on('mousemove', (ev, d) => {
       const cid = commIds[d.index];
       tip.style.display = 'block';
-      tip.style.left = (ev.clientX + 14) + 'px';
-      tip.style.top = (ev.clientY - 12) + 'px';
+      tip.style.left = ev.clientX + 14 + 'px';
+      tip.style.top = ev.clientY - 12 + 'px';
       tip.textContent = `${labelsMap[cid] || 'Community ' + cid} — ${d.value} links (${commCounts[cid] || 0} symbols)`;
     })
     .on('mouseleave', () => {
@@ -209,15 +261,22 @@ function renderChord() {
       applyHighlight(lockedChordIdx);
     });
 
-  group.append('text')
-    .each(d => { d.angle = (d.startAngle + d.endAngle) / 2; })
+  group
+    .append('text')
+    .each((d) => {
+      d.angle = (d.startAngle + d.endAngle) / 2;
+    })
     .attr('dy', '0.35em')
-    .attr('transform', d => `rotate(${(d.angle * 180 / Math.PI - 90)}) translate(${outerRadius + 10})${d.angle > Math.PI ? ' rotate(180)' : ''}`)
-    .attr('text-anchor', d => d.angle > Math.PI ? 'end' : null)
+    .attr(
+      'transform',
+      (d) =>
+        `rotate(${(d.angle * 180) / Math.PI - 90}) translate(${outerRadius + 10})${d.angle > Math.PI ? ' rotate(180)' : ''}`,
+    )
+    .attr('text-anchor', (d) => (d.angle > Math.PI ? 'end' : null))
     .attr('fill', '#d4d4d8')
     .attr('font-size', '11px')
     .attr('font-weight', '500')
-    .text(d => {
+    .text((d) => {
       const cid = commIds[d.index];
       const lbl = labelsMap[cid] || `C${cid}`;
       return lbl.length > 22 ? lbl.slice(0, 21) + '…' : lbl;
@@ -240,7 +299,7 @@ window.addEventListener('DOMContentLoaded', () => {
   for (const n of nodesIn) {
     const cid = Number.isFinite(Number(n.community)) ? Number(n.community) : 0;
     const rawPath = String(n.path || n.label || n.id).replace(/\\/g, '/');
-    const key = (rawPath.includes('/') || rawPath.includes('.')) ? rawPath : String(n.id);
+    const key = rawPath.includes('/') || rawPath.includes('.') ? rawPath : String(n.id);
     if (!fileMap.has(key)) {
       commCounts[cid] = (commCounts[cid] || 0) + 1;
       fileMap.set(key, {
@@ -257,7 +316,9 @@ window.addEventListener('DOMContentLoaded', () => {
     if (!pathToId.has(p)) pathToId.set(p, key);
     const noExt = p.replace(/\.[^/.]+$/, '');
     if (!stemToId.has(noExt)) stemToId.set(noExt, key);
-    const lbl = String(n.label || n.name || '').toLowerCase().replace(/\(\)$/, '');
+    const lbl = String(n.label || n.name || '')
+      .toLowerCase()
+      .replace(/\(\)$/, '');
     if (lbl && !labelToId.has(lbl)) labelToId.set(lbl, key);
   }
   rawNodes = Array.from(fileMap.values());
@@ -290,17 +351,19 @@ window.addEventListener('DOMContentLoaded', () => {
     rawLinks.push({ source: s, target: t, type: l.type || 'link' });
   }
 
-  commIds = Object.keys(commCounts).map(Number).sort((a, b) => (commCounts[b] - commCounts[a]));
+  commIds = Object.keys(commCounts)
+    .map(Number)
+    .sort((a, b) => commCounts[b] - commCounts[a]);
 
   const leg = document.getElementById('legend-list');
-  commIds.forEach(cid => {
+  commIds.forEach((cid) => {
     const item = document.createElement('div');
     item.className = 'legend-item';
     item.innerHTML = `<div class="legend-dot" style="background:${COMMUNITY_COLORS[Math.abs(cid) % COMMUNITY_COLORS.length]}"></div><div class="legend-label" title="${Portal.esc.html(labelsMap[cid] || 'Community ' + cid)}">${Portal.esc.html(labelsMap[cid] || 'Community ' + cid)}</div><div class="legend-count">${Portal.esc.html(commCounts[cid])}</div>`;
     item.onclick = () => {
       if (currentMode === 'flow' && fgInstance) {
         const gd = fgInstance.graphData();
-        const match = (gd.nodes || []).find(n => n.community === cid);
+        const match = (gd.nodes || []).find((n) => n.community === cid);
         if (match && typeof match.x === 'number') fgInstance.centerAt(match.x, match.y, 600);
       }
     };

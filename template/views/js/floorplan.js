@@ -3,7 +3,7 @@ const STATUS_COLORS = {
   active: '#10b981',
   dev: '#f59e0b',
   frozen: '#a855f7',
-  deprecated: '#f43f5e'
+  deprecated: '#f43f5e',
 };
 
 function zoom(factor) {
@@ -16,7 +16,9 @@ function resetZoom() {
 }
 function selectService(id, el) {
   const ds = (el && el.dataset) || {};
-  const name = ds.title || id, desc = ds.text, status = ds.state;
+  const name = ds.title || id,
+    desc = ds.text,
+    status = ds.state;
   document.getElementById('side-id').textContent = id;
   document.getElementById('side-name').textContent = name;
   document.getElementById('side-desc').textContent = desc || 'No description provided.';
@@ -37,7 +39,7 @@ function closeSidebar() {
 function filterServices(q) {
   const query = (q || '').trim().toLowerCase();
   const nodes = document.querySelectorAll('.service-node');
-  nodes.forEach(node => {
+  nodes.forEach((node) => {
     if (!query) {
       node.style.opacity = '1';
       node.style.filter = 'none';

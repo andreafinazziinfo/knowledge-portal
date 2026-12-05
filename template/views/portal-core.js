@@ -20,7 +20,9 @@
   var MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' };
   function escHtml(v) {
     if (v === null || v === undefined) return '';
-    return String(v).replace(/[&<>"'`]/g, function (c) { return MAP[c]; });
+    return String(v).replace(/[&<>"'`]/g, function (c) {
+      return MAP[c];
+    });
   }
   function htmlTag(strings) {
     var out = strings[0];
@@ -30,16 +32,34 @@
 
   var TOKEN_KEY = 'portal.apiToken';
   var token = {
-    get: function () { try { return sessionStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } },
-    set: function (t) { try { sessionStorage.setItem(TOKEN_KEY, String(t || '')); } catch (e) { /* storage unavailable */ } },
-    clear: function () { try { sessionStorage.removeItem(TOKEN_KEY); } catch (e) { /* storage unavailable */ } },
+    get: function () {
+      try {
+        return sessionStorage.getItem(TOKEN_KEY) || '';
+      } catch (e) {
+        return '';
+      }
+    },
+    set: function (t) {
+      try {
+        sessionStorage.setItem(TOKEN_KEY, String(t || ''));
+      } catch (e) {
+        /* storage unavailable */
+      }
+    },
+    clear: function () {
+      try {
+        sessionStorage.removeItem(TOKEN_KEY);
+      } catch (e) {
+        /* storage unavailable */
+      }
+    },
   };
 
   function ApiError(status, body) {
     this.name = 'ApiError';
     this.status = status;
     this.body = body;
-    this.message = (body && body.error) || ('HTTP ' + status);
+    this.message = (body && body.error) || 'HTTP ' + status;
   }
   ApiError.prototype = Object.create(Error.prototype);
 
@@ -48,11 +68,19 @@
   var pendingAsk = null;
   function askToken() {
     if (!pendingAsk) {
-      pendingAsk = Promise.resolve().then(function () {
-        var entered = window.prompt('The portal API token is required (printed by "knowledge-portal serve" at startup):');
-        if (entered) token.set(entered.trim());
-        return entered ? entered.trim() : '';
-      }).finally(function () { setTimeout(function () { pendingAsk = null; }, 0); });
+      pendingAsk = Promise.resolve()
+        .then(function () {
+          var entered = window.prompt(
+            'The portal API token is required (printed by "knowledge-portal serve" at startup):',
+          );
+          if (entered) token.set(entered.trim());
+          return entered ? entered.trim() : '';
+        })
+        .finally(function () {
+          setTimeout(function () {
+            pendingAsk = null;
+          }, 0);
+        });
     }
     return pendingAsk;
   }
@@ -71,7 +99,11 @@
     return fetch(path, init).then(function (r) {
       return r.text().then(function (txt) {
         var body = null;
-        try { body = txt ? JSON.parse(txt) : null; } catch (e) { body = { raw: txt }; }
+        try {
+          body = txt ? JSON.parse(txt) : null;
+        } catch (e) {
+          body = { raw: txt };
+        }
         if (r.status === 401 && !opts._retried) {
           return askToken().then(function (entered) {
             if (!entered) throw new ApiError(r.status, body);
@@ -97,8 +129,13 @@
   }
   document.addEventListener('click', dispatch);
   document.addEventListener('keydown', function (e) {
-    if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.getAttribute &&
-        e.target.getAttribute('role') === 'button' && e.target.hasAttribute('data-action')) {
+    if (
+      (e.key === 'Enter' || e.key === ' ') &&
+      e.target &&
+      e.target.getAttribute &&
+      e.target.getAttribute('role') === 'button' &&
+      e.target.hasAttribute('data-action')
+    ) {
       dispatch(e);
     }
   });

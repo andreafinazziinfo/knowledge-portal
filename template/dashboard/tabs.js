@@ -5,8 +5,13 @@
   var KP = window.KP;
 
   var STUDIO_REDIRECT = {
-    graph: 'graph', graph_3d: 'graph_3d', graph_full: 'particle-flow',
-    canvas: 'canvas', canvas_3d: 'canvas_3d', tree: 'tree', tree_3d: 'tree_3d',
+    graph: 'graph',
+    graph_3d: 'graph_3d',
+    graph_full: 'particle-flow',
+    canvas: 'canvas',
+    canvas_3d: 'canvas_3d',
+    tree: 'tree',
+    tree_3d: 'tree_3d',
   };
 
   // ── Sidebar ──
@@ -48,11 +53,14 @@
     btn.setAttribute('aria-expanded', wasOpen ? 'false' : 'true');
   }
   function syncNavGroupActive(tabId) {
-    document.querySelectorAll('.nav-dd-btn').forEach(function (b) { b.classList.remove('active'); });
+    document.querySelectorAll('.nav-dd-btn').forEach(function (b) {
+      b.classList.remove('active');
+    });
     document.querySelectorAll('.nav-dd-item').forEach(function (i) {
       var on = i.getAttribute('data-tab') === tabId;
       i.classList.toggle('active', on);
-      if (on) i.setAttribute('aria-current', 'page'); else i.removeAttribute('aria-current');
+      if (on) i.setAttribute('aria-current', 'page');
+      else i.removeAttribute('aria-current');
     });
     var activeItem = document.querySelector('.nav-dd-item[data-tab="' + tabId + '"]');
     var grp = activeItem && activeItem.closest('.nav-dd');
@@ -105,7 +113,9 @@
     }
     syncNavGroupActive(tabId);
 
-    document.querySelectorAll('.tab-pane').forEach(function (p) { p.classList.remove('active'); });
+    document.querySelectorAll('.tab-pane').forEach(function (p) {
+      p.classList.remove('active');
+    });
     pane.classList.add('active');
 
     var iframe = pane.querySelector('iframe');
@@ -115,7 +125,11 @@
     // Auto-center / fit visual panels when tabs are shown
     if (iframe && iframe.contentWindow) {
       var triggerFit = function () {
-        try { iframe.contentWindow.postMessage({ type: 'fitTab', tabId: tabId }, '*'); } catch (e) { /* ignore */ }
+        try {
+          iframe.contentWindow.postMessage({ type: 'fitTab', tabId: tabId }, '*');
+        } catch (e) {
+          /* ignore */
+        }
       };
       triggerFit();
       setTimeout(triggerFit, 150);
@@ -155,7 +169,10 @@
     var iframe = KP.$(cfg.iframe);
     var btn = document.querySelector('[data-dim="' + name + '"]');
     var url = KP.dim[name] ? cfg.d3 : cfg.d2;
-    if (iframe) { iframe.dataset.src = url; iframe.src = url; }
+    if (iframe) {
+      iframe.dataset.src = url;
+      iframe.src = url;
+    }
     if (btn) btn.textContent = KP.dim[name] ? '🔗 Switch to 2D' : '🌐 Switch to 3D';
   };
 
@@ -204,35 +221,79 @@
           if (txt.length < 3) return;
           for (var i = 0; i < HOTSPOTS.length; i++) {
             var m = HOTSPOTS[i];
-            if (m.match.some(function (k) { return txt.indexOf(k) !== -1; })) {
+            if (
+              m.match.some(function (k) {
+                return txt.indexOf(k) !== -1;
+              })
+            ) {
               el.style.cursor = 'pointer';
               el.setAttribute('title', 'Click to open tab: ' + m.tab);
-              el.addEventListener('click', function (e) { e.stopPropagation(); KP.switchTab(m.tab); });
+              el.addEventListener('click', function (e) {
+                e.stopPropagation();
+                KP.switchTab(m.tab);
+              });
               break;
             }
           }
         });
-      } catch (e) { /* cross-origin or not loaded */ }
+      } catch (e) {
+        /* cross-origin or not loaded */
+      }
     };
     iframe.addEventListener('load', hook);
     hook();
   }
 
   // ── Adaptive views: hide tabs/cards/options for views the scan did not produce ──
-  var ALWAYS = ['home', 'reader', 'console', 'graph-studio', 'live-telemetry', 'arch-health', 'sequence-tracer', 'impact-simulator', 'config-matrix', 'iac-topology', 'ai-registry', 'mission-control', 'git-pr-dag', 'adr-runbook-hub', 'ai-mission-launcher', 'vertical-slices', 'test-oracle', 'data-contracts', 'async-topology', 'worker-tasks', 'frontend-state', 'data-ingestion'];
+  var ALWAYS = [
+    'home',
+    'reader',
+    'console',
+    'graph-studio',
+    'live-telemetry',
+    'arch-health',
+    'sequence-tracer',
+    'impact-simulator',
+    'config-matrix',
+    'iac-topology',
+    'ai-registry',
+    'mission-control',
+    'git-pr-dag',
+    'adr-runbook-hub',
+    'ai-mission-launcher',
+    'vertical-slices',
+    'test-oracle',
+    'data-contracts',
+    'async-topology',
+    'worker-tasks',
+    'frontend-state',
+    'data-ingestion',
+  ];
   function applyAdaptiveViews() {
-    var manifestP = window.VIEWS_MANIFEST ? Promise.resolve(window.VIEWS_MANIFEST) :
-      fetch('data/views-manifest.json').then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+    var manifestP = window.VIEWS_MANIFEST
+      ? Promise.resolve(window.VIEWS_MANIFEST)
+      : fetch('data/views-manifest.json')
+          .then(function (r) {
+            return r.ok ? r.json() : null;
+          })
+          .catch(function () {
+            return null;
+          });
     return manifestP.then(function (manifest) {
       if (!manifest || !manifest.available_views) return;
       var available = new Set(manifest.available_views.concat(ALWAYS));
-      ['graph', 'graph_3d', 'canvas', 'canvas_3d', 'tree', 'tree_3d', 'graph_full'].forEach(function (k) { available.delete(k); });
+      ['graph', 'graph_3d', 'canvas', 'canvas_3d', 'tree', 'tree_3d', 'graph_full'].forEach(function (k) {
+        available.delete(k);
+      });
       document.querySelectorAll('.tabs-left [data-tab]').forEach(function (btn) {
         var id = btn.getAttribute('data-tab');
-        if (id && id !== 'home' && id !== 'reader' && id !== 'console') btn.style.display = available.has(id) ? '' : 'none';
+        if (id && id !== 'home' && id !== 'reader' && id !== 'console')
+          btn.style.display = available.has(id) ? '' : 'none';
       });
       document.querySelectorAll('.nav-dd').forEach(function (g) {
-        var any = Array.prototype.some.call(g.querySelectorAll('.nav-dd-item'), function (i) { return i.style.display !== 'none'; });
+        var any = Array.prototype.some.call(g.querySelectorAll('.nav-dd-item'), function (i) {
+          return i.style.display !== 'none';
+        });
         g.style.display = any ? '' : 'none';
       });
       document.querySelectorAll('.view-hub-card[data-view-id]').forEach(function (card) {
@@ -257,22 +318,32 @@
   }
 
   // ── Actions ──
-  Portal.actions.register('switchTab', function (arg) { KP.switchTab(arg); });
+  Portal.actions.register('switchTab', function (arg) {
+    KP.switchTab(arg);
+  });
   Portal.actions.register('switchTabFromMenu', switchTabFromMenu);
   Portal.actions.register('toggleNavDropdown', toggleNavDropdown);
-  Portal.actions.register('toggleSidebar', function () { KP.toggleSidebar(); });
+  Portal.actions.register('toggleSidebar', function () {
+    KP.toggleSidebar();
+  });
   Portal.actions.register('toggleMobileSidebar', toggleMobileSidebar);
   Portal.actions.register('closeMobileSidebar', closeMobileSidebar);
-  Portal.actions.register('toggleFullscreen', function (arg) { KP.toggleFullscreen(arg); });
+  Portal.actions.register('toggleFullscreen', function (arg) {
+    KP.toggleFullscreen(arg);
+  });
   ['graph', 'canvas', 'tree'].forEach(function (n) {
-    Portal.actions.register('toggle' + n.charAt(0).toUpperCase() + n.slice(1) + 'Dimension', function () { KP.toggleDimension(n); });
+    Portal.actions.register('toggle' + n.charAt(0).toUpperCase() + n.slice(1) + 'Dimension', function () {
+      KP.toggleDimension(n);
+    });
   });
 
   Portal.onReady(function () {
     // Roving-tabindex keyboard support for the main tablist (WAI-ARIA tabs pattern, automatic activation)
     var tablist = document.querySelector('.main-tablist');
     tablist.addEventListener('keydown', function (e) {
-      var tabs = Array.prototype.filter.call(tablist.querySelectorAll('[role="tab"]'), function (t) { return t.style.display !== 'none'; });
+      var tabs = Array.prototype.filter.call(tablist.querySelectorAll('[role="tab"]'), function (t) {
+        return t.style.display !== 'none';
+      });
       var idx = tabs.indexOf(document.activeElement);
       if (idx === -1) return;
       var next = -1;
@@ -290,14 +361,18 @@
     document.querySelectorAll('.nav-dd').forEach(function (grp) {
       var btn = grp.querySelector('.nav-dd-btn');
       var items = function () {
-        return Array.prototype.filter.call(grp.querySelectorAll('.nav-dd-item'), function (i) { return i.style.display !== 'none'; });
+        return Array.prototype.filter.call(grp.querySelectorAll('.nav-dd-item'), function (i) {
+          return i.style.display !== 'none';
+        });
       };
       grp.addEventListener('keydown', function (e) {
         var list = items();
         var idx = list.indexOf(document.activeElement);
         if (e.key === 'Escape' && grp.classList.contains('open')) {
-          e.preventDefault(); e.stopPropagation();
-          closeDropdowns(); btn.focus();
+          e.preventDefault();
+          e.stopPropagation();
+          closeDropdowns();
+          btn.focus();
         } else if (e.key === 'ArrowDown') {
           e.preventDefault();
           if (!grp.classList.contains('open')) toggleNavDropdown(null, btn);
@@ -306,9 +381,11 @@
           e.preventDefault();
           if (list.length) list[idx <= 0 ? list.length - 1 : idx - 1].focus();
         } else if (e.key === 'Home' && idx !== -1) {
-          e.preventDefault(); list[0].focus();
+          e.preventDefault();
+          list[0].focus();
         } else if (e.key === 'End' && idx !== -1) {
-          e.preventDefault(); list[list.length - 1].focus();
+          e.preventDefault();
+          list[list.length - 1].focus();
         }
       });
     });
@@ -318,7 +395,10 @@
 
     KP.$('mobile-view-picker').addEventListener('change', function () {
       var v = this.value;
-      if (v) { KP.switchTab(v); this.value = ''; }
+      if (v) {
+        KP.switchTab(v);
+        this.value = '';
+      }
     });
 
     // Same-origin portal views can ask the shell to switch tab / open a note
