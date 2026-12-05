@@ -16,411 +16,87 @@ Writes:
 
 from __future__ import annotations
 
-import ast
 import json
-import os
-import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from knowledge_portal.core.log import get_logger
+from knowledge_portal.generators.vertical_slices_backend import (
+    _CELERY_CALL_RE as _CELERY_CALL_RE,
+)
+from knowledge_portal.generators.vertical_slices_backend import (
+    _REDIS_KEY_RE as _REDIS_KEY_RE,
+)
+from knowledge_portal.generators.vertical_slices_backend import (
+    _SEND_TASK_RE as _SEND_TASK_RE,
+)
+from knowledge_portal.generators.vertical_slices_backend import (
+    _SQL_STOPWORDS as _SQL_STOPWORDS,
+)
+from knowledge_portal.generators.vertical_slices_backend import (
+    _SQL_TABLE_RE as _SQL_TABLE_RE,
+)
+from knowledge_portal.generators.vertical_slices_backend import (
+    _extract_backend_downstream as _extract_backend_downstream,
+)
+from knowledge_portal.generators.vertical_slices_fe import (
+    _API_HELPER_RE as _API_HELPER_RE,
+)
+from knowledge_portal.generators.vertical_slices_fe import (
+    _API_URL_LITERAL_RE as _API_URL_LITERAL_RE,
+)
+from knowledge_portal.generators.vertical_slices_fe import (
+    _AXIOS_CALL_RE as _AXIOS_CALL_RE,
+)
+from knowledge_portal.generators.vertical_slices_fe import (
+    _DEFINE_STORE_RE as _DEFINE_STORE_RE,
+)
+from knowledge_portal.generators.vertical_slices_fe import (
+    _IMPORT_RE as _IMPORT_RE,
+)
+from knowledge_portal.generators.vertical_slices_fe import (
+    _METHOD_OPT_RE as _METHOD_OPT_RE,
+)
+from knowledge_portal.generators.vertical_slices_fe import (
+    _REDUX_SLICE_RE as _REDUX_SLICE_RE,
+)
+from knowledge_portal.generators.vertical_slices_fe import (
+    _WS_URL_LITERAL_RE as _WS_URL_LITERAL_RE,
+)
+from knowledge_portal.generators.vertical_slices_fe import (
+    _ZUSTAND_STORE_RE as _ZUSTAND_STORE_RE,
+)
+from knowledge_portal.generators.vertical_slices_fe import (
+    COMPONENT_EXTENSIONS as COMPONENT_EXTENSIONS,
+)
+from knowledge_portal.generators.vertical_slices_fe import (
+    FE_EXTENSIONS as FE_EXTENSIONS,
+)
+from knowledge_portal.generators.vertical_slices_fe import (
+    SKIP_DIRS as SKIP_DIRS,
+)
+from knowledge_portal.generators.vertical_slices_fe import (
+    _extract_fe_calls as _extract_fe_calls,
+)
+from knowledge_portal.generators.vertical_slices_fe import (
+    _extract_store_info as _extract_store_info,
+)
+from knowledge_portal.generators.vertical_slices_fe import (
+    _should_skip_file as _should_skip_file,
+)
+from knowledge_portal.generators.vertical_slices_fe import (
+    _walk_files as _walk_files,
+)
+from knowledge_portal.generators.vertical_slices_fe import (
+    normalize_api_path as normalize_api_path,
+)
+from knowledge_portal.generators.vertical_slices_fe import (
+    strip_api_prefix as strip_api_prefix,
+)
 
 logger = get_logger(__name__)
-
-SKIP_DIRS = {
-    ".git",
-    ".venv",
-    "venv",
-    "node_modules",
-    "__pycache__",
-    ".pytest_cache",
-    "dist",
-    "dev-dist",
-    "build",
-    "coverage",
-    "vendor",
-    "graphify-out",
-    "knowledge_portal",
-    ".next",
-    ".nuxt",
-    "out",
-    "htmlcov",
-}
-
-FE_EXTENSIONS = {".vue", ".ts", ".tsx", ".js", ".jsx"}
-COMPONENT_EXTENSIONS = {".vue", ".tsx", ".jsx"}
-
-# Patterns for store definitions (Pinia, Redux Toolkit, Zustand)
-_DEFINE_STORE_RE = re.compile(
-    r"""(?:export\s+const\s+(?P<export>\w+)\s*=\s*)?defineStore\s*\(\s*['"](?P<id>[^'"]+)['"]""",
-    re.MULTILINE,
-)
-_REDUX_SLICE_RE = re.compile(
-    r"""(?:export\s+const\s+(?P<export>\w+)\s*=\s*)?createSlice\s*\(\s*\{\s*name\s*:\s*['"](?P<id>[^'"]+)['"]""",
-    re.MULTILINE,
-)
-_ZUSTAND_STORE_RE = re.compile(
-    r"""export\s+const\s+(?P<export>use\w+Store)\s*=\s*create\s*(?:<[^>]+>)?\s*\(""",
-    re.MULTILINE,
-)
-
-# Local API prefix helper: const api = (p: string) => `${baseUrl}/api/v1/dataops${p}`
-_API_HELPER_RE = re.compile(
-    r"""const\s+(?P<fn>\w+)\s*=\s*\([^)]*\)\s*=>\s*`[^`]*?(?P<prefix>/api(?:/v\d+)?/[a-zA-Z0-9_\-/]+)\$\{[^}]+\}""",
-)
-
-# Direct URL literals in TS/JS/Vue
-_API_URL_LITERAL_RE = re.compile(
-    r"""(?P<quote>['"`])(?P<url>(?:https?://[^'"`\s]+|\$\{[^}]+\})?/api(?:/v\d+)?/[^'"`\s?#]+(?:\?[^'"`\s]*)?)(?P=quote)"""
-)
-_WS_URL_LITERAL_RE = re.compile(
-    r"""(?P<quote>['"`])(?P<url>(?:wss?://[^'"`\s]+|\$\{[^}]+\})?(?:/api(?:/v\d+)?)?/ws/[^'"`\s?#]+)(?P=quote)"""
-)
-_AXIOS_CALL_RE = re.compile(
-    r"""\b(?:axios|api|apiClient|http|client)\.(?P<method>get|post|put|patch|delete)\s*(?:<[^>]+>)?\s*\(\s*(?P<quote>['"`])(?P<url>[^'"`\s]+)(?P=quote)""",
-    re.IGNORECASE,
-)
-_METHOD_OPT_RE = re.compile(r"""method\s*:\s*['"](GET|POST|PUT|PATCH|DELETE)['"]""", re.IGNORECASE)
-_IMPORT_RE = re.compile(r"""import\s+(?P<spec>[\s\S]{1,300}?)\s+from\s+['"](?P<mod>[^'"]+)['"]""")
-
-# Backend SQL / Redis / Celery lightweight extractors
-_SQL_TABLE_RE = re.compile(
-    r"""\b(?:FROM|JOIN|INTO|UPDATE)\s+(?:ONLY\s+)?(?:public\.)?([a-z_][a-z0-9_]{2,})\b""",
-    re.IGNORECASE,
-)
-_SQL_STOPWORDS = {
-    "select",
-    "where",
-    "values",
-    "set",
-    "table",
-    "index",
-    "view",
-    "dual",
-    "lateral",
-    "unnest",
-    "generate_series",
-    "json_each",
-    "jsonb_each",
-    "excluded",
-    "information_schema",
-    "pg_catalog",
-    "pg_class",
-}
-_REDIS_KEY_RE = re.compile(
-    r"""\b(?:redis|redis_client|cache|rc|r)\.(?:get|set|setex|setnx|hget|hset|hgetall|delete|expire|lock|publish)\s*\(\s*(?:f)?['"]([^'"]{2,80})['"]"""
-)
-_CELERY_CALL_RE = re.compile(r"""\b([a-zA-Z_][a-zA-Z0-9_]*)\.(?:delay|apply_async)\s*\(""")
-_SEND_TASK_RE = re.compile(r"""\.send_task\s*\(\s*['"]([^'"]+)['"]""")
-
-
-def normalize_api_path(raw: str) -> str:
-    """Normalize dynamic frontend/backend URLs into a canonical `{param}` template."""
-    s = raw.strip()
-    s = re.sub(r"""^(?:https?|wss?)://[^/]+""", "", s)
-    s = re.sub(r"""^\$\{[^}]+\}""", "", s)
-    s = s.split("?", 1)[0].split("#", 1)[0]
-    s = re.sub(r"""\$\{[^}]+\}""", "{param}", s)
-    s = re.sub(r"""\{[^}]+\}""", "{param}", s)
-    s = re.sub(r"""/:[a-zA-Z_][a-zA-Z0-9_]*""", "/{param}", s)
-    s = re.sub(r"""<[^>]+>""", "{param}", s)
-    s = re.sub(r"""/{2,}""", "/", s)
-    if not s.startswith("/"):
-        s = "/" + s
-    if len(s) > 1 and s.endswith("/"):
-        s = s[:-1]
-    return s
-
-
-def strip_api_prefix(norm_path: str) -> str:
-    """Strip common `/api/v1` or `/api` prefixes so mounted routers match cleanly."""
-    stripped = re.sub(r"""^/api(?:/v\d+)?(?=/|$)""", "", norm_path)
-    return stripped if stripped else "/"
-
-
-def _should_skip_file(rel: str) -> bool:
-    """True for files that never get indexed (tests, declarations, minified bundles)."""
-    low = rel.lower()
-    if any(
-        low.endswith(suf)
-        for suf in (
-            ".d.ts",
-            ".generated.ts",
-            ".min.js",
-            ".spec.ts",
-            ".spec.js",
-            ".test.ts",
-            ".test.js",
-            ".test.tsx",
-            ".spec.tsx",
-        )
-    ):
-        return True
-    parts = set(Path(rel).parts)
-    return bool(parts & SKIP_DIRS)
-
-
-def _walk_files(project_dir: Path, extensions: set[str]) -> list[Path]:
-    """Frontend/backend files with the given extensions, skipping ignored directories."""
-    results: list[Path] = []
-    for root, dirs, files in os.walk(project_dir):
-        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not d.startswith(".")]
-        for fname in files:
-            p = Path(root) / fname
-            if p.suffix.lower() not in extensions:
-                continue
-            rel = p.relative_to(project_dir).as_posix()
-            if _should_skip_file(rel):
-                continue
-            results.append(p)
-    return sorted(results)
-
-
-def _extract_fe_calls(content: str, rel_path: str) -> list[dict[str, Any]]:
-    """Extract normalized HTTP/WS calls from a single frontend file."""
-    calls: list[dict[str, Any]] = []
-    seen: set[tuple[str, str, int]] = set()
-
-    # 1. Detect helper functions like `const api = (p: string) => `${base}/api/v1/dataops${p}``
-    helper_prefixes: dict[str, str] = {}
-    for m in _API_HELPER_RE.finditer(content):
-        helper_prefixes[m.group("fn")] = m.group("prefix").rstrip("/")
-
-    for fn_name, prefix in helper_prefixes.items():
-        call_re = re.compile(rf"""\b{re.escape(fn_name)}\s*\(\s*(?P<q>['"`])(?P<subpath>/[^'"`]*)(?P=q)""")
-        for m in call_re.finditer(content):
-            line = content.count("\n", 0, m.start()) + 1
-            raw_url = prefix + m.group("subpath")
-            norm = normalize_api_path(raw_url)
-            window = content[max(0, m.start() - 40) : min(len(content), m.end() + 180)]
-            mm = _METHOD_OPT_RE.search(window)
-            method = mm.group(1).upper() if mm else "ANY"
-            key = (method, norm, line)
-            if key not in seen:
-                seen.add(key)
-                calls.append(
-                    {
-                        "file": rel_path,
-                        "line": line,
-                        "method": method,
-                        "raw_url": raw_url,
-                        "norm_path": norm,
-                        "kind": "http",
-                    }
-                )
-
-    # 2. Explicit axios/api.get/post/put/patch/delete calls
-    for m in _AXIOS_CALL_RE.finditer(content):
-        raw_url = m.group("url")
-        if not raw_url.startswith("/") and "/api" not in raw_url:
-            continue
-        line = content.count("\n", 0, m.start()) + 1
-        norm = normalize_api_path(raw_url)
-        method = m.group("method").upper()
-        key = (method, norm, line)
-        if key not in seen:
-            seen.add(key)
-            calls.append(
-                {
-                    "file": rel_path,
-                    "line": line,
-                    "method": method,
-                    "raw_url": raw_url,
-                    "norm_path": norm,
-                    "kind": "http",
-                }
-            )
-
-    # 3. Any string/template literal containing `/api/...`
-    for m in _API_URL_LITERAL_RE.finditer(content):
-        raw_url = m.group("url")
-        tail = content[m.end() : m.end() + 30]
-        if re.match(r"""^\s*\+\s*[a-zA-Z_]""", tail):
-            raw_url = raw_url.rstrip("/") + "/{param}"
-        line = content.count("\n", 0, m.start()) + 1
-        norm = normalize_api_path(raw_url)
-        line_start = content.rfind("\n", 0, m.start()) + 1
-        line_prefix = content[line_start : m.start()].lstrip()
-        if line_prefix.startswith("//") or line_prefix.startswith("*"):
-            continue
-        window = content[max(0, m.start() - 60) : min(len(content), m.end() + 200)]
-        mm = _METHOD_OPT_RE.search(window)
-        method = mm.group(1).upper() if mm else "ANY"
-        key = (method, norm, line)
-        if key not in seen:
-            seen.add(key)
-            calls.append(
-                {
-                    "file": rel_path,
-                    "line": line,
-                    "method": method,
-                    "raw_url": raw_url,
-                    "norm_path": norm,
-                    "kind": "http",
-                }
-            )
-
-    # 4. WebSocket literals
-    for m in _WS_URL_LITERAL_RE.finditer(content):
-        raw_url = m.group("url")
-        line = content.count("\n", 0, m.start()) + 1
-        norm = normalize_api_path(raw_url)
-        key = ("WS", norm, line)
-        if key not in seen:
-            seen.add(key)
-            calls.append(
-                {
-                    "file": rel_path,
-                    "line": line,
-                    "method": "WS",
-                    "raw_url": raw_url,
-                    "norm_path": norm,
-                    "kind": "ws",
-                }
-            )
-
-    return calls
-
-
-def _extract_store_info(content: str, rel_path: str, calls: list[dict[str, Any]]) -> dict[str, Any] | None:
-    """Detect Pinia, Redux Toolkit, or Zustand store definitions and compute hygiene metrics."""
-    store_id = ""
-    export_name = ""
-    framework = ""
-
-    m = _DEFINE_STORE_RE.search(content)
-    if m:
-        store_id = m.group("id")
-        export_name = m.group("export") or Path(rel_path).stem
-        framework = "pinia"
-    else:
-        m = _REDUX_SLICE_RE.search(content)
-        if m:
-            store_id = m.group("id")
-            export_name = m.group("export") or Path(rel_path).stem
-            framework = "redux"
-        else:
-            m = _ZUSTAND_STORE_RE.search(content)
-            if m:
-                export_name = m.group("export")
-                store_id = export_name
-                framework = "zustand"
-
-    if not store_id:
-        return None
-
-    loc = content.count("\n") + 1
-    state_refs = len(re.findall(r"""\b(?:ref|shallowRef|reactive|computed)\s*(?:<[^>]+>)?\s*\(""", content))
-    actions = len(
-        re.findall(
-            r"""\b(?:async\s+)?function\s+\w+\s*\(|\bconst\s+\w+\s*=\s*(?:async\s*)?\([^)]*\)\s*=>""",
-            content,
-        )
-    )
-    cross_store_deps: list[str] = []
-    for im in _IMPORT_RE.finditer(content):
-        mod = im.group("mod")
-        if "/stores/" in mod or (mod.startswith("./") and "store" in mod.lower()):
-            cross_store_deps.append(Path(mod).stem)
-
-    is_god_store = loc >= 300 or state_refs >= 15 or actions >= 15
-    return {
-        "id": store_id,
-        "name": export_name,
-        "framework": framework,
-        "file": rel_path,
-        "loc": loc,
-        "state_refs": state_refs,
-        "actions": actions,
-        "cross_store_deps": sorted(set(cross_store_deps)),
-        "api_calls_count": len(calls),
-        "endpoints": sorted({c["norm_path"] for c in calls}),
-        "consumers": [],
-        "is_god_store": is_god_store,
-    }
-
-
-def _extract_backend_downstream(
-    project_dir: Path,
-    handler_file: str,
-    handler_name: str,
-    call_graph_chains: dict[str, dict[str, Any]],
-    db_tables_by_file: dict[str, set[str]],
-    known_tables: set[str],
-    backend_cache: dict[str, dict[str, Any]],
-) -> dict[str, Any]:
-    """Resolve Layer 5 (services & Celery tasks) and Layer 6 (Redis keys & DB tables)."""
-    if handler_file in backend_cache:
-        base = backend_cache[handler_file]
-    else:
-        services: set[str] = set()
-        celery_tasks: set[str] = set()
-        redis_keys: set[str] = set()
-        db_tables: set[str] = set(db_tables_by_file.get(handler_file, set()))
-
-        fpath = project_dir / handler_file
-        if fpath.exists() and fpath.suffix == ".py":
-            try:
-                text = fpath.read_text(encoding="utf-8", errors="replace")
-            except OSError:
-                text = ""
-            for tm in _CELERY_CALL_RE.finditer(text):
-                celery_tasks.add(tm.group(1))
-            for sm in _SEND_TASK_RE.finditer(text):
-                celery_tasks.add(sm.group(1))
-            for rm in _REDIS_KEY_RE.finditer(text):
-                redis_keys.add(rm.group(1))
-            for qm in _SQL_TABLE_RE.finditer(text):
-                tbl = qm.group(1).lower()
-                if tbl not in _SQL_STOPWORDS and (not known_tables or tbl in known_tables):
-                    db_tables.add(tbl)
-            try:
-                tree = ast.parse(text)
-                for node in ast.walk(tree):
-                    if isinstance(node, ast.ImportFrom) and node.module:
-                        mod = node.module
-                        if any(
-                            k in mod for k in (".services", ".workers", ".repositories", ".db", ".domain", ".ingestion")
-                        ):
-                            services.add(mod)
-            except SyntaxError:
-                pass
-
-        base = {
-            "services": sorted(services)[:12],
-            "celery_tasks": sorted(celery_tasks)[:10],
-            "redis_keys": sorted(redis_keys)[:10],
-            "db_tables": sorted(db_tables)[:12],
-        }
-        backend_cache[handler_file] = base
-
-    chain_key = f"{handler_file}::{handler_name}"
-    chain = call_graph_chains.get(chain_key)
-    if not chain:
-        return base
-
-    services_set = set(base["services"])
-    tables_set = set(base["db_tables"])
-    for t in chain.get("db_tables", []) or []:
-        tables_set.add(str(t))
-    for step in chain.get("steps", []) or []:
-        if not isinstance(step, dict):
-            continue
-        sfile = str(step.get("file", ""))
-        if sfile and sfile != handler_file:
-            services_set.add(sfile)
-            tables_set.update(db_tables_by_file.get(sfile, set()))
-        for t in step.get("db_tables", []) or []:
-            tables_set.add(str(t))
-
-    return {
-        "services": sorted(services_set)[:12],
-        "celery_tasks": base["celery_tasks"],
-        "redis_keys": base["redis_keys"],
-        "db_tables": sorted(tables_set)[:12],
-    }
 
 
 def _match_endpoint(
