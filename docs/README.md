@@ -12,6 +12,7 @@
 | [MANUALE_OPERATIVO.md](MANUALE_OPERATIVO.md) | Italian | Operators | Installation, server configuration, Docker, CI/CD. |
 | [MANUALE_UTENTE_E_AI.md](MANUALE_UTENTE_E_AI.md) | Italian | Users, AI agents | User guide and JSON query protocol for agents. |
 | [FOLLOWUP_MANUALE.md](FOLLOWUP_MANUALE.md) | Italian | Maintainers | Follow-up notes on the manuals. |
+| [CONTINUAZIONE_LAVORI.md](CONTINUAZIONE_LAVORI.md) | Italiano | Stato del piano di audit e prompt per riprendere il lavoro in una nuova sessione |
 | [GALLERY.md](GALLERY.md) | Language-neutral | Everyone | Screenshots of every view. |
 
 Generated files ([API_HTTP.md](API_HTTP.md), [openapi.json](openapi.json), [MCP_TOOLS.md](MCP_TOOLS.md))
