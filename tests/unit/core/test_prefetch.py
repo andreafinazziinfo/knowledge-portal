@@ -83,7 +83,10 @@ def test_rebuild_output_identical_with_and_without_prefetch(tmp_path: object, mo
 
     from knowledge_portal.orchestrator import run_portal_rebuild
 
-    root = Path(__file__).resolve().parent.parent / "knowledge_portal" / "core"
+    from unit._helpers import REPO_ROOT
+
+    root = REPO_ROOT / "knowledge_portal" / "core"
+    assert root.is_dir()
     out = Path(str(tmp_path))
     run_portal_rebuild(root, out / "a", use_cache=False)
     monkeypatch.setenv("KP_NO_PREFETCH", "1")
