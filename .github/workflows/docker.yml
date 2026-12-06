@@ -49,21 +49,34 @@ jobs:
           tags: test-image:latest
       - name: Container Smoke Test
         run: |
-          # Generated data lives in the /portal-data volume: scan once, then serve read-only.
+          # Mirrors docker-compose.yml: read-only root fs + tmpfs /tmp, no-new-privileges, read-only project mount,
+          # generated data in the /portal-data volume (owned by uid 1000 in the image): scan once, then serve.
           docker volume create portal-data
-          docker run --rm -v "$PWD/sample_project:/project:ro" -v portal-data:/portal-data \
+          docker run --rm --read-only --tmpfs /tmp --security-opt no-new-privileges:true \
+            -v "$PWD/sample_project:/project:ro" -v portal-data:/portal-data \
             test-image:latest scan /project
-          docker run -d --name test-portal -p 8000:8000 \
+          docker run -d --name test-portal -p 127.0.0.1:8000:8000 \
+            --read-only --tmpfs /tmp --security-opt no-new-privileges:true \
             -v "$PWD/sample_project:/project:ro" -v portal-data:/portal-data \
             -e PORTAL_ALLOWED_HOSTS=localhost,127.0.0.1 test-image:latest
-          for i in $(seq 1 20); do curl -fs http://localhost:8000/healthz && break; sleep 1; done
-          curl -f http://localhost:8000/readyz || exit 1
-          curl -f http://localhost:8000/dashboard.html || exit 1
-          curl -f http://localhost:8000/views/floorplan.html || exit 1
-          curl -f http://localhost:8000/views/db-lineage.html || exit 1
-          curl -f http://localhost:8000/data/views-manifest.json || exit 1
+          up=0
+          for _ in $(seq 1 30); do
+            if curl -fs http://localhost:8000/healthz >/dev/null; then up=1; break; fi
+            sleep 1
+          done
+          if [ "$up" != 1 ]; then docker logs test-portal; exit 1; fi
+          for path in readyz dashboard.html views/floorplan.html views/db-lineage.html data/views-manifest.json; do
+            curl -f -s -o /dev/null -w "%{http_code} /$path\n" "http://localhost:8000/$path" || { docker logs test-portal; exit 1; }
+          done
+          # the same command as the image HEALTHCHECK, run inside the container (python urllib, no curl in alpine)
+          docker exec test-portal python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"
           test "$(docker inspect --format '{{.State.Health.Status}}' test-portal)" != "unhealthy"
-          docker stop test-portal
+          test "$(docker exec test-portal id -u)" = "1000"
+      - name: Container logs and cleanup
+        if: always()
+        run: |
+          docker logs test-portal || true
+          docker rm -f test-portal || true
       - name: Build & Push Multi-Arch Image to GHCR
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:

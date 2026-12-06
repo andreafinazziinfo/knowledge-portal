@@ -17,6 +17,7 @@ from knowledge_portal.generators.audit._common import (
     _is_ignored_path,
     _is_test_rel,
 )
+from knowledge_portal.core import prefetch
 from knowledge_portal.generators.audit.clones import analyze_semantic_clones
 from knowledge_portal.generators.audit.health_v4_sections import (
     _SEV_ORDER,
@@ -300,6 +301,6 @@ def analyze_health_v4(
             "context_bombs": acc.context_bombs[:20],
             "llms_txt_drift": llms_drift,
         },
-        "semantic_clones": analyze_semantic_clones(project_dir),
+        "semantic_clones": prefetch.take(f"clones:{project_dir}", lambda: analyze_semantic_clones(project_dir)),
         "severity_summary": _severity_summary(acc, sev_counts, fe_sev, rule_groups, unreferenced_tables),
     }

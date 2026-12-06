@@ -7,13 +7,17 @@ configuration and reports the median wall time in seconds:
   - warm / cache:    first run populates .portal-cache.json, then 3 timed runs
 for sample_project/ and for the repository itself.
 
-Usage: python scripts/bench/bench_scan.py [--json out.json]
+With --big, also scans a synthetic corpus made of 3 copies of this repository's
+knowledge_portal/, tests/ and scripts/ trees (~850 Python files), cold and warm.
+
+Usage: python scripts/bench/bench_scan.py [--json out.json] [--big]
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import statistics
 import subprocess
 import sys
@@ -39,9 +43,19 @@ def run(path: Path, out: Path, extra: list[str]) -> float:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--json")
+    ap.add_argument("--big", action="store_true", help="also scan a 3x-repository synthetic corpus")
     a = ap.parse_args()
     res = {}
-    for label, path in (("sample_project", ROOT / "sample_project"), ("repository", ROOT)):
+    big = tempfile.TemporaryDirectory() if a.big else None
+    targets = [("sample_project", ROOT / "sample_project"), ("repository", ROOT)]
+    if big is not None:
+        for i in (1, 2, 3):
+            for sub in ("knowledge_portal", "tests", "scripts"):
+                shutil.copytree(
+                    ROOT / sub, Path(big.name) / f"p{i}" / sub, ignore=shutil.ignore_patterns("__pycache__", ".*")
+                )
+        targets.append(("synthetic_3x_repo", Path(big.name)))
+    for label, path in targets:
         with tempfile.TemporaryDirectory() as td:
             nocache = [run(path, Path(td) / "nc", ["--no-cache"]) for _ in range(3)]
             run(path, Path(td) / "c", [])  # populate cache
@@ -52,6 +66,8 @@ def main():
             "cache_median_s": round(statistics.median(cached), 2),
             "cache_runs": [round(x, 2) for x in cached],
         }
+    if big is not None:
+        big.cleanup()
     print(json.dumps(res, indent=2))
     if a.json:
         Path(a.json).write_text(json.dumps(res, indent=2) + "\n", encoding="utf-8")

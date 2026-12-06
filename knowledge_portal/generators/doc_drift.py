@@ -30,6 +30,8 @@ def _git_diff_names(project_dir: Path, ref_arg: str) -> list[str] | None:
             ["git", "-C", str(project_dir), "diff", "--name-only", "--end-of-options", ref_arg],  # noqa: S607
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=8,
             check=False,
         )

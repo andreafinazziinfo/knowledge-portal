@@ -20,14 +20,14 @@ volta la CI verde su `main`:
 | 5 | #15 | Test: ~1.000 test, copertura 88% con branch, matrice multi-OS |
 | 6 | #16 | Operatività e release: healthz/readyz, auth sulle letture, rate limit, pool Code Mode |
 | 7 | #17 | Qualità: ruff esteso, mypy strict, docstring, `http/` e `codemode/` modulari, docs generate |
-| 8 | #18 | Ultimo giro: generatori divisi, performance, lint frontend, portabilità |
+| 8 | #18 | Ultimo giro: scan 2× più veloce, portabilità Windows/macOS (bozza: architettura e lint frontend da completare, vedi `docs/CONTINUAZIONE_LAVORI.md`) |
 
 - [ ] Usare **"Create a merge commit"** (non squash né rebase): le PR successive contengono i commit delle
       precedenti, e con lo squash GitHub mostrerebbe conflitti.
 - [ ] Dopo ogni merge GitHub sposta da solo la base della PR successiva su `main`. Se non succede, cambiarla
       a mano ("Edit" accanto al titolo).
 - [ ] **Prima esecuzione della CI**: nessun workflow è mai girato su GitHub, tranne il controllo delle
-      prestazioni. Cosa guardare e come riprodurre ogni job in locale è in `docs/CI_FIRST_RUN.md`.
+      prestazioni. Cosa guardare e come riprodurre ogni job in locale è in `docs/CI_FIRST_RUN.md`, con i comandi PowerShell e Docker per riprodurre ogni job.
       I punti più a rischio sono i job Windows e macOS e il workflow Docker. Se qualcosa fallisce, basta
       chiedere: i log si possono leggere e correggere da qui.
 
@@ -66,7 +66,7 @@ La matrice CI include Windows, ma una prova reale prima del merge riduce le sorp
 
 ```powershell
 git clone https://github.com/andreafinazziinfo/knowledge-portal; cd knowledge-portal
-git checkout quality/wave-b        # oppure il branch della PR #18 quando c'è
+git checkout final/wave-c          # branch della PR #18 (o main dopo il merge)
 py -3.12 -m venv .venv; .\.venv\Scripts\Activate.ps1
 pip install -e ".[test]"
 pytest tests --ignore=tests/e2e -q -n auto
@@ -74,6 +74,9 @@ knowledge-portal scan sample_project
 knowledge-portal serve --dir sample_project     # poi apri http://127.0.0.1:8000/dashboard.html
 ```
 
+- [ ] **Clone Windows già esistente**: la PR #18 aggiunge `.gitattributes` con fine riga LF. Se in un clone
+      vecchio, dopo il pull, compaiono file modificati solo per i fine riga:
+      `git rm -r --cached . -q; git reset --hard` (scarta le modifiche locali non salvate).
 - [ ] Nel browser controllare a vista: dashboard (tutte le schede, tema chiaro e scuro), lettore Markdown con
       diagrammi Mermaid, `views/data-explorer.html` (Perspective/WASM), catalogo API (Scalar), grafi 2D e 3D,
       floorplan. Gli E2E automatici controllano errori, XSS e accessibilità, non l'aspetto.
@@ -122,7 +125,7 @@ knowledge-portal serve --dir sample_project     # poi apri http://127.0.0.1:8000
       precedenti e in fork o clone: considerala pubblica. Riscrivere la storia (`git filter-repo` più force
       push) è possibile, ma rompe i clone esistenti e non cancella le copie già scaricate.
 - [ ] **Facciate deprecate** (`audit_analyzers`, `mcp_budget`, `codemode_sandbox`, parti di `server` e
-      `mcp_server`): dalla PR #18 emettono un `DeprecationWarning` per chi le importa dall'esterno. Decidere
+      `mcp_server`): quando il lavoro sull'architettura sarà completato (PR #18) emetteranno un `DeprecationWarning` per chi le importa dall'esterno. Decidere
       se rimuoverle in una 2.0 (l'API pubblica stabile è documentata in `docs/ARCHITECTURE.md`).
 
 ## 7. Cambi di comportamento da comunicare a chi usa il portale

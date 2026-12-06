@@ -50,6 +50,12 @@ def _worker_execute(req: dict[str, Any], engines: dict[tuple[str, str], tuple[An
         return {"t": "error", "v": f"{type(exc).__name__}: {exc}"}
 
 
+def _is_cpu_limit_exit(exitcode: int | None) -> bool:
+    """True when a worker died from SIGXCPU (RLIMIT_CPU); False where that signal does not exist (Windows)."""
+    sigxcpu = getattr(signal, "SIGXCPU", None)
+    return sigxcpu is not None and exitcode == -int(sigxcpu)
+
+
 def _worker_main(conn: Any) -> None:
     """Worker loop: one JSON request in, one JSON payload out; exits on limit breach (recycled)."""
     with contextlib.suppress(ValueError, OSError):
@@ -214,7 +220,7 @@ class _WorkerPool:
                 raw = worker.conn.recv_bytes()
             except (EOFError, OSError):
                 worker.proc.join(2)
-                if worker.proc.exitcode == -signal.SIGXCPU:
+                if _is_cpu_limit_exit(worker.proc.exitcode):
                     raise CodeModeLimitError("Code Mode execution timed out") from None
                 raise CodeModeLimitError(
                     f"Code Mode worker terminated unexpectedly (exit code {worker.proc.exitcode})"

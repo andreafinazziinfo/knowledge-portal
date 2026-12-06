@@ -102,6 +102,8 @@ def _check_llms_txt_drift(project_dir: Path, data_dir: Path | None) -> dict[str,
                 ["git", "-C", str(project_dir), "log", "-1", "--format=%ct"],  # noqa: S607
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=5,
                 check=False,
             )

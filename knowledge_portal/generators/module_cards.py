@@ -8,6 +8,7 @@ Outputs `data/module-cards.json` and `data/module_cards.js`.
 
 from __future__ import annotations
 
+from knowledge_portal.core import astcache
 import ast
 import json
 import math
@@ -185,7 +186,7 @@ def _extract_python_card(fpath: Path, rel: str) -> dict[str, Any]:
             break
 
     try:
-        tree = ast.parse(text, filename=rel)
+        tree = astcache.parse(text, filename=rel)
         doc = ast.get_docstring(tree)
         if doc:
             purpose = doc.strip().splitlines()[0].strip()[:120]
@@ -213,12 +214,12 @@ def _extract_python_card(fpath: Path, rel: str) -> dict[str, Any]:
             ):
                 imports_internal.append(node.module)
 
-        for walked in ast.walk(tree):
+        for walked in astcache.walk(tree):
             if isinstance(walked, ast.ExceptHandler):
                 if len(walked.body) == 1 and isinstance(walked.body[0], ast.Pass):
                     swallowed += 1
             elif isinstance(walked, ast.AsyncFunctionDef):
-                for sub in ast.walk(walked):
+                for sub in astcache.walk(walked):
                     if (
                         isinstance(sub, ast.Call)
                         and isinstance(sub.func, ast.Attribute)

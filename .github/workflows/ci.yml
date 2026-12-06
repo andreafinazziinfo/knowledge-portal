@@ -79,7 +79,7 @@ jobs:
         run: |
           python -m venv /tmp/audit-venv
           /tmp/audit-venv/bin/python -m pip install -q --upgrade pip setuptools
-          /tmp/audit-venv/bin/python -m pip install -q -e .[test]
+          /tmp/audit-venv/bin/python -m pip install -q -e ".[test]"
           /tmp/audit-venv/bin/python -m pip_audit --skip-editable
       - name: Run Polyglot Unit Tests & Coverage
         # Line+branch coverage (see [tool.coverage.*] in pyproject.toml). Windows and macOS run the same suite
@@ -117,6 +117,7 @@ jobs:
           test -f /tmp/static-dist/views/floorplan.html
           test -f /tmp/static-dist/.nojekyll
       - name: Working tree must stay clean (generated data is never versioned)
+        shell: bash  # windows-latest defaults to pwsh, which has no `test`
         run: |
           git diff --exit-code
           test -z "$(git status --porcelain)"
@@ -145,8 +146,8 @@ jobs:
           python -m knowledge_portal.cli scan sample_project
           PORTAL_ACCESS_LOG=0 python -m knowledge_portal.cli serve --host 127.0.0.1 --port 18999 --dir sample_project &
           SERVER_PID=$!
-          trap "kill $SERVER_PID 2>/dev/null || true" EXIT
-          for i in $(seq 1 20); do
+          trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
+          for _ in $(seq 1 20); do
             if curl -sf http://127.0.0.1:18999/api/telemetry >/dev/null; then break; fi
             sleep 0.5
           done
@@ -190,7 +191,7 @@ jobs:
           PORTAL_ACCESS_LOG=0 "$WORK/venv/bin/knowledge-portal" serve --port 18999 --dir "$WORK/project" &
           SERVER_PID=$!
           trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
-          for i in $(seq 1 40); do
+          for _ in $(seq 1 40); do
             if curl -sf http://127.0.0.1:18999/api/telemetry >/dev/null; then break; fi
             sleep 0.5
           done
