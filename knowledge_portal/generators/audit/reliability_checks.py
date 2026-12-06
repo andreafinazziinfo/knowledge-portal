@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from knowledge_portal.core import astcache
 import ast
 from typing import Any
 
@@ -131,7 +132,7 @@ def collect_routers(tree: ast.Module) -> tuple[set[str], set[str]]:
 
 def scan_test_smells(tree: ast.Module, rel: str, test_smells: list[dict[str, Any]]) -> None:
     """Test-file smells: skipped tests, ``time.sleep`` and tests without assertions."""
-    for node in ast.walk(tree):
+    for node in astcache.walk(tree):
         if not (isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_")):
             continue
         lineno = getattr(node, "lineno", 1)
@@ -142,7 +143,7 @@ def scan_test_smells(tree: ast.Module, rel: str, test_smells: list[dict[str, Any
                 )
                 break
         has_assertion = False
-        for sub in ast.walk(node):
+        for sub in astcache.walk(node):
             if isinstance(sub, ast.Assert):
                 has_assertion = True
             elif isinstance(sub, ast.Call):

@@ -11,6 +11,7 @@ Strictly enforces P4 Gate (excludes frozen/).
 
 from __future__ import annotations
 
+from knowledge_portal.core import astcache
 import ast
 import json
 import os
@@ -222,12 +223,12 @@ def _extract_py_env_vars(src: str) -> tuple[list[tuple[str, int, str | None]], l
     found: list[tuple[str, int, str | None]] = []
     flags: list[tuple[str, int]] = []
     try:
-        tree = ast.parse(src)
+        tree = astcache.parse(src)
     except (SyntaxError, ValueError, RecursionError) as exc:
         logger.debug("env-var scan: source not parsable: %s", exc)
         return found, flags
 
-    for node in ast.walk(tree):
+    for node in astcache.walk(tree):
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
             hit = _env_call(node)
             if hit is not None:

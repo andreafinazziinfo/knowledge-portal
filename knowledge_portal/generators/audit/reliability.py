@@ -6,7 +6,7 @@ historical import surface (``_scan_python_ast_v4`` plus every constant/helper) s
 
 from __future__ import annotations
 
-import ast
+from knowledge_portal.core import astcache
 from collections import Counter
 from typing import Any
 
@@ -80,7 +80,7 @@ def _scan_python_ast_v4(
 ) -> None:
     """Single-pass Python AST scanner for all ADR-075 + ADR-080 P0.1/P0.2 checks."""
     try:
-        tree = ast.parse(src)
+        tree = astcache.parse(src)
     except (SyntaxError, ValueError, RecursionError) as exc:
         logger.debug("skip unparsable %s: %s", rel, exc)
         return

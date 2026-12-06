@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 from collections.abc import Callable
 
+from knowledge_portal.core import astcache, prefetch
 from knowledge_portal.core.log import get_logger
 from knowledge_portal.core.paths import portal_dir_for
 from knowledge_portal.core.freshness import (
@@ -328,6 +329,36 @@ class _RebuildRun:
         self._stamp(req_out, cache_hit=False)
         return name, True, round(time.perf_counter() - st0, 4)
 
+    def _prefetch_audit(self) -> None:
+        """Compute the heavy, project-only audit analyzers in a forked child while Waves A/B run.
+
+        Only started when ``arch_health`` will really run (cold scan or dirty cache), so warm scans pay nothing.
+        Results are consumed through ``prefetch.take`` and are identical to inline computation.
+        """
+        d, h_code = self.data_dir, self.h_code
+        outputs = [d / "arch-health.json", d / "arch-diff.json"]
+        will_run = (
+            self.scan_dirty
+            or not self.use_cache
+            or self.cache.is_dirty("arch_health", f"{h_code}:{self.git_sha}", outputs)
+        )
+        if not will_run or self.workers < 2 or not self.project_dir.exists():
+            return
+        from knowledge_portal.generators.audit.clones import analyze_semantic_clones
+        from knowledge_portal.generators.audit.metrics import analyze_code_complexity_and_ai_readiness
+        from knowledge_portal.generators.audit.security import analyze_extended_health_checks
+        from knowledge_portal.generators.migration_sre import analyze_migration_and_sre
+
+        pdir = self.project_dir.resolve()
+        prefetch.start(
+            {
+                f"complexity:{pdir}": lambda: analyze_code_complexity_and_ai_readiness(pdir),
+                f"extended:{pdir}": lambda: analyze_extended_health_checks(pdir),
+                f"migration_sre:{pdir}": lambda: analyze_migration_and_sre(pdir),
+                f"clones:{pdir}": lambda: analyze_semantic_clones(pdir),
+            }
+        )
+
     def wave_b(self) -> None:
         """Run the independent generators (in parallel when ``workers > 1``) and record their results."""
         specs = self._wave_b_specs()
@@ -462,9 +493,15 @@ def run_portal_rebuild(
         workers=workers,
         project_name=project_name,
     )
-    run.wave_a()
-    run.wave_b()
-    run.wave_c()
+    astcache.clear()  # shared AST cache is scan-scoped: files may have changed since the last run
+    try:
+        run.wave_a()
+        run._prefetch_audit()
+        run.wave_b()
+        run.wave_c()
+    finally:
+        prefetch.shutdown()
+        astcache.clear()
 
     pruned_js = 0
     if not emit_js:
