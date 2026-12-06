@@ -48,11 +48,9 @@ def _fix_item(priority: str, category: str, target: str, action: str) -> dict[st
     return {"priority": priority, "category": category, "target": target, "action": action}
 
 
-def build_actionable_fix_queue(report: dict[str, Any]) -> list[dict[str, Any]]:
-    """Build Top 12 prioritized engineering actions ordered by ROI (Health Engine 4.0)."""
+def _p0_fixes(report: dict[str, Any], hv4: dict[str, Any]) -> list[dict[str, Any]]:
+    """P0 actions: cycles, layer violations, critical OWASP findings, async blocking I/O."""
     queue: list[dict[str, Any]] = []
-    hv4 = report.get("health_v4") or {}
-
     for idx, cyc in enumerate((report.get("cycles") or [])[:3], 1):
         queue.append(
             _fix_item(
@@ -95,7 +93,12 @@ def build_actionable_fix_queue(report: dict[str, Any]) -> list[dict[str, Any]]:
         )
         for ab in (rel_ast.get("async_blocking") or [])[:2]
     )
+    return queue
 
+
+def _p1_fixes(report: dict[str, Any], hv4: dict[str, Any]) -> list[dict[str, Any]]:
+    """P1 actions: risky hotspots, unprotected routes, N+1 queries, complex files."""
+    queue: list[dict[str, Any]] = []
     cs_risk = hv4.get("codescene_risk") or {}
     queue.extend(
         _fix_item(
@@ -153,7 +156,13 @@ def build_actionable_fix_queue(report: dict[str, Any]) -> list[dict[str, Any]]:
         for h in (git_info.get("hotspots") or [])[:2]
         if h.get("commits", 0) >= 5
     )
+    return queue
 
+
+def _p2_fixes(report: dict[str, Any], hv4: dict[str, Any]) -> list[dict[str, Any]]:
+    """P2 actions: ``SELECT *`` queries and oversized context-bomb files."""
+    queue: list[dict[str, Any]] = []
+    comp = report.get("complexity") or {}
     perf = comp.get("perf_bloat") or {}
     queue.extend(
         _fix_item(
@@ -175,5 +184,11 @@ def build_actionable_fix_queue(report: dict[str, Any]) -> list[dict[str, Any]]:
         )
         for bomb in (sc_ai.get("context_bombs") or [])[:2]
     )
+    return queue
 
+
+def build_actionable_fix_queue(report: dict[str, Any]) -> list[dict[str, Any]]:
+    """Build Top 12 prioritized engineering actions ordered by ROI (Health Engine 4.0)."""
+    hv4 = report.get("health_v4") or {}
+    queue = _p0_fixes(report, hv4) + _p1_fixes(report, hv4) + _p2_fixes(report, hv4)
     return queue[:12]

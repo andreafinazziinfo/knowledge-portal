@@ -35,33 +35,28 @@ _LOCKFILE_NAMES = (
 )
 
 
-def _check_pyproject_and_lockfiles(project_dir: Path) -> dict[str, Any]:
-    """Check pyproject.toml dependency pinning (via tomllib or regex fallback) and lockfile presence."""
-    unpinned: list[dict[str, str]] = []
-    for cand in (project_dir / "pyproject.toml", project_dir / "backend" / "pyproject.toml"):
-        if not cand.is_file():
-            continue
-        rel_f = str(cand.relative_to(project_dir)).replace("\\", "/")
-        raw_deps: list[str] = []
-        if tomllib is not None:
-            try:
-                parsed = tomllib.loads(cand.read_text(encoding="utf-8", errors="ignore"))
-                proj = parsed.get("project") or {}
-                raw_deps.extend(d for d in proj.get("dependencies") or [] if isinstance(d, str))
-                for grp_deps in (proj.get("optional-dependencies") or {}).values():
-                    if isinstance(grp_deps, list):
-                        raw_deps.extend(d for d in grp_deps if isinstance(d, str))
-            except (OSError, ValueError, TypeError, AttributeError) as exc:
-                logger.debug("skip unparsable %s: %s", cand, exc)
-        else:
-            text = cand.read_text(encoding="utf-8", errors="ignore")
-            for m_blk in re.finditer(r"(?m)^\s*dependencies\s*=\s*\[(.*?)\]", text, re.DOTALL):
-                raw_deps.extend(m_dep.group(1) for m_dep in re.finditer(r"""["']([^"']+)["']""", m_blk.group(1)))
-        for dep in raw_deps:
-            clean = dep.strip()
-            if clean and "==" not in clean and "@ " not in clean:
-                unpinned.append({"file": rel_f, "dep": clean[:70]})
+def _read_pyproject_deps(cand: Path) -> list[str]:
+    """Raw dependency specifiers of a pyproject.toml (via tomllib, or a regex fallback on Python 3.10)."""
+    raw_deps: list[str] = []
+    if tomllib is not None:
+        try:
+            parsed = tomllib.loads(cand.read_text(encoding="utf-8", errors="ignore"))
+            proj = parsed.get("project") or {}
+            raw_deps.extend(d for d in proj.get("dependencies") or [] if isinstance(d, str))
+            for grp_deps in (proj.get("optional-dependencies") or {}).values():
+                if isinstance(grp_deps, list):
+                    raw_deps.extend(d for d in grp_deps if isinstance(d, str))
+        except (OSError, ValueError, TypeError, AttributeError) as exc:
+            logger.debug("skip unparsable %s: %s", cand, exc)
+    else:
+        text = cand.read_text(encoding="utf-8", errors="ignore")
+        for m_blk in re.finditer(r"(?m)^\s*dependencies\s*=\s*\[(.*?)\]", text, re.DOTALL):
+            raw_deps.extend(m_dep.group(1) for m_dep in re.finditer(r"""["']([^"']+)["']""", m_blk.group(1)))
+    return raw_deps
 
+
+def _find_lockfiles(project_dir: Path) -> list[str]:
+    """Relative paths of known lockfiles in the project root, ``backend/`` and ``frontend/``."""
     lockfiles: list[str] = []
     for base in (project_dir, project_dir / "backend", project_dir / "frontend"):
         if not base.is_dir():
@@ -70,7 +65,22 @@ def _check_pyproject_and_lockfiles(project_dir: Path) -> dict[str, Any]:
             p = base / lf
             if p.is_file():
                 lockfiles.append(str(p.relative_to(project_dir)).replace("\\", "/"))
+    return lockfiles
 
+
+def _check_pyproject_and_lockfiles(project_dir: Path) -> dict[str, Any]:
+    """Check pyproject.toml dependency pinning (via tomllib or regex fallback) and lockfile presence."""
+    unpinned: list[dict[str, str]] = []
+    for cand in (project_dir / "pyproject.toml", project_dir / "backend" / "pyproject.toml"):
+        if not cand.is_file():
+            continue
+        rel_f = str(cand.relative_to(project_dir)).replace("\\", "/")
+        for dep in _read_pyproject_deps(cand):
+            clean = dep.strip()
+            if clean and "==" not in clean and "@ " not in clean:
+                unpinned.append({"file": rel_f, "dep": clean[:70]})
+
+    lockfiles = _find_lockfiles(project_dir)
     return {
         "pyproject_unpinned_count": len(unpinned),
         "pyproject_unpinned": unpinned[:25],

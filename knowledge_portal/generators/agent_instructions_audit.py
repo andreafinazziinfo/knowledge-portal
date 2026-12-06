@@ -121,6 +121,67 @@ def _extract_dead_paths(project_dir: Path, text: str) -> list[str]:
     return dead
 
 
+def _bloat_level(tok: int) -> str:
+    """Token-bloat level (``OK`` / ``WARN`` / ``HIGH``) of an instruction file."""
+    return "HIGH" if tok > _BLOAT_HIGH_TOKENS else ("WARN" if tok > _BLOAT_WARN_TOKENS else "OK")
+
+
+def _normalized_rule_lines(lines: list[str]) -> list[str]:
+    """Normalised rule-like lines (bullets, headings, NEVER/ALWAYS statements) used for duplicate detection."""
+    out: list[str] = []
+    for ln in lines:
+        s = ln.strip()
+        if len(s) >= 35 and (s.startswith(("- ", "* ", "# ")) or "NEVER " in s.upper() or "ALWAYS " in s.upper()):
+            out.append(re.sub(r"\s+", " ", s.lower()))
+    return out
+
+
+def _file_suggestions(rel: str, tok: int, bloat: str, dead: list[str]) -> list[str]:
+    """Human-readable fix suggestions for one instruction file."""
+    suggestions: list[str] = []
+    if bloat == "HIGH":
+        suggestions.append(f"Split {rel} (~{tok} tok) into concise root rules (<= 2,500 tok) + linked domain docs.")
+    elif bloat == "WARN":
+        suggestions.append(f"Trim {rel} (~{tok} tok) under 2,500 tok to save context on every agent turn.")
+    if dead:
+        suggestions.append(f"Remove or update {len(dead)} stale file path reference(s).")
+    return suggestions
+
+
+def _find_duplications(norm_lines_map: dict[str, list[str]]) -> list[dict[str, Any]]:
+    """Rule lines repeated across (or within) instruction files, most frequent first."""
+    duplications: list[dict[str, Any]] = []
+    for norm_line, origins in norm_lines_map.items():
+        if len(origins) >= 2:
+            duplications.append(
+                {
+                    "line": norm_line[:140],
+                    "occurrences": len(origins),
+                    "files": sorted(set(origins)),
+                }
+            )
+    duplications.sort(key=lambda d: (-int(d["occurrences"]), str(d["line"])))
+    return duplications
+
+
+def _find_contradictions(full_corpus: list[tuple[str, str]]) -> list[dict[str, Any]]:
+    """Known contradictory instruction pairs that both appear in the corpus."""
+    contradictions: list[dict[str, Any]] = []
+    for cid, pat_a, pat_b, desc in _CONTRADICTION_PAIRS:
+        hit_a = [rel for rel, txt in full_corpus if pat_a.search(txt)]
+        hit_b = [rel for rel, txt in full_corpus if pat_b.search(txt)]
+        if hit_a and hit_b:
+            contradictions.append(
+                {
+                    "id": cid,
+                    "description": desc,
+                    "side_a_files": hit_a,
+                    "side_b_files": hit_b,
+                }
+            )
+    return contradictions
+
+
 def generate_agent_instructions_audit(project_dir: Path, data_dir: Path) -> dict[str, Any]:
     """Audit agent instruction files for dead paths, duplications, contradictions, and token bloat."""
     project_dir = Path(project_dir).resolve()
@@ -145,28 +206,19 @@ def generate_agent_instructions_audit(project_dir: Path, data_dir: Path) -> dict
         tok = _est_tokens(text)
         total_tokens += tok
         lines = text.splitlines()
-        bloat = "HIGH" if tok > _BLOAT_HIGH_TOKENS else ("WARN" if tok > _BLOAT_WARN_TOKENS else "OK")
+        bloat = _bloat_level(tok)
         if bloat != "OK":
             bloat_files_count += 1
 
         dead = _extract_dead_paths(project_dir, text)
         dead_paths_all.extend({"file": rel, "missing_path": dp} for dp in dead[:30])
 
-        for ln in lines:
-            s = ln.strip()
-            if len(s) >= 35 and (s.startswith(("- ", "* ", "# ")) or "NEVER " in s.upper() or "ALWAYS " in s.upper()):
-                norm = re.sub(r"\s+", " ", s.lower())
-                norm_lines_map[norm].append(rel)
+        for norm in _normalized_rule_lines(lines):
+            norm_lines_map[norm].append(rel)
 
         full_corpus.append((rel, text))
 
-        suggestions: list[str] = []
-        if bloat == "HIGH":
-            suggestions.append(f"Split {rel} (~{tok} tok) into concise root rules (<= 2,500 tok) + linked domain docs.")
-        elif bloat == "WARN":
-            suggestions.append(f"Trim {rel} (~{tok} tok) under 2,500 tok to save context on every agent turn.")
-        if dead:
-            suggestions.append(f"Remove or update {len(dead)} stale file path reference(s).")
+        suggestions = _file_suggestions(rel, tok, bloat, dead)
 
         files_report.append(
             {
@@ -181,31 +233,8 @@ def generate_agent_instructions_audit(project_dir: Path, data_dir: Path) -> dict
             }
         )
 
-    duplications: list[dict[str, Any]] = []
-    for norm_line, origins in norm_lines_map.items():
-        if len(origins) >= 2:
-            duplications.append(
-                {
-                    "line": norm_line[:140],
-                    "occurrences": len(origins),
-                    "files": sorted(set(origins)),
-                }
-            )
-    duplications.sort(key=lambda d: (-int(d["occurrences"]), str(d["line"])))
-
-    contradictions: list[dict[str, Any]] = []
-    for cid, pat_a, pat_b, desc in _CONTRADICTION_PAIRS:
-        hit_a = [rel for rel, txt in full_corpus if pat_a.search(txt)]
-        hit_b = [rel for rel, txt in full_corpus if pat_b.search(txt)]
-        if hit_a and hit_b:
-            contradictions.append(
-                {
-                    "id": cid,
-                    "description": desc,
-                    "side_a_files": hit_a,
-                    "side_b_files": hit_b,
-                }
-            )
+    duplications = _find_duplications(norm_lines_map)
+    contradictions = _find_contradictions(full_corpus)
 
     penalty = (
         min(40, len(dead_paths_all) * 3)

@@ -80,6 +80,47 @@ def _python_complexity(source: str) -> dict[str, Any]:
     }
 
 
+def _file_complexity(ext: str, src: str) -> dict[str, Any] | None:
+    """Complexity figures of one source file; None for extensions without a complexity model (SQL)."""
+    if ext == ".py":
+        return _python_complexity(src)
+    if ext in (".ts", ".tsx", ".js", ".jsx", ".vue"):
+        branches = len(_JS_BRANCH_RE.findall(src))
+        return {
+            "mccabe": 1 + branches,
+            "cognitive": int(branches * 1.15),
+            "max_fn": None,
+            "funcs": 0,
+            "doc_funcs": 0,
+            "typed_funcs": 0,
+        }
+    return None
+
+
+def _maintainability_index(loc: int, mccabe: int) -> float:
+    """Standard SEI Maintainability Index approximation (clamped 0..100)."""
+    vol = max(1.0, loc * 4.5)
+    mi_raw = 171.0 - 5.2 * math.log(vol) - 0.23 * mccabe - 16.2 * math.log(loc)
+    return round(max(0.0, min(100.0, mi_raw * 100.0 / 171.0)), 1)
+
+
+def _ai_readiness_block(
+    project_dir: Path, total_funcs: int, total_doc_funcs: int, total_typed_funcs: int
+) -> dict[str, Any]:
+    """AI readiness score from docstring %, type-hint % and llms.txt presence."""
+    doc_pct = round(100.0 * total_doc_funcs / total_funcs, 1) if total_funcs > 0 else 0.0
+    type_pct = round(100.0 * total_typed_funcs / total_funcs, 1) if total_funcs > 0 else 0.0
+    ai_score = round(
+        min(100.0, doc_pct * 0.45 + type_pct * 0.45 + (10.0 if (project_dir / "llms.txt").exists() else 5.0)), 1
+    )
+    return {
+        "score": ai_score,
+        "docstring_coverage_pct": doc_pct,
+        "type_hint_coverage_pct": type_pct,
+        "python_functions_analyzed": total_funcs,
+    }
+
+
 def analyze_code_complexity_and_ai_readiness(project_dir: Path, max_files: int = 3000) -> dict[str, Any]:
     """Scan Python/TS/JS files for McCabe, Cognitive Complexity, Maintainability Index, SQL bloat, and AI readiness."""
     project_dir = Path(project_dir).resolve()
@@ -125,35 +166,21 @@ def analyze_code_complexity_and_ai_readiness(project_dir: Path, max_files: int =
             if select_stars > 0:
                 sql_smells.append({"path": rel, "select_star_count": select_stars})
 
-            if ext == ".py":
-                c = _python_complexity(src)
-                total_funcs += c["funcs"]
-                total_doc_funcs += c["doc_funcs"]
-                total_typed_funcs += c["typed_funcs"]
-                mccabe = c["mccabe"]
-                cognitive = c["cognitive"]
-                worst = c["max_fn"]
-            elif ext in (".ts", ".tsx", ".js", ".jsx", ".vue"):
-                branches = len(_JS_BRANCH_RE.findall(src))
-                mccabe = 1 + branches
-                cognitive = int(branches * 1.15)
-                worst = None
-            else:
+            c = _file_complexity(ext, src)
+            if c is None:
                 continue
-
-            # Standard SEI Maintainability Index approximation (clamped 0..100)
-            vol = max(1.0, loc * 4.5)
-            mi_raw = 171.0 - 5.2 * math.log(vol) - 0.23 * mccabe - 16.2 * math.log(loc)
-            mi = round(max(0.0, min(100.0, mi_raw * 100.0 / 171.0)), 1)
+            total_funcs += c["funcs"]
+            total_doc_funcs += c["doc_funcs"]
+            total_typed_funcs += c["typed_funcs"]
 
             file_metrics.append(
                 {
                     "path": rel,
                     "loc": loc,
-                    "mccabe": mccabe,
-                    "cognitive": cognitive,
-                    "maintainability_index": mi,
-                    "worst_fn": worst,
+                    "mccabe": c["mccabe"],
+                    "cognitive": c["cognitive"],
+                    "maintainability_index": _maintainability_index(loc, c["mccabe"]),
+                    "worst_fn": c["max_fn"],
                 }
             )
 
@@ -165,11 +192,6 @@ def analyze_code_complexity_and_ai_readiness(project_dir: Path, max_files: int =
         round(sum(f["maintainability_index"] for f in file_metrics) / len(file_metrics), 1) if file_metrics else 100.0
     )
     avg_cc = round(sum(f["mccabe"] for f in file_metrics) / len(file_metrics), 1) if file_metrics else 0.0
-    doc_pct = round(100.0 * total_doc_funcs / total_funcs, 1) if total_funcs > 0 else 0.0
-    type_pct = round(100.0 * total_typed_funcs / total_funcs, 1) if total_funcs > 0 else 0.0
-    ai_score = round(
-        min(100.0, doc_pct * 0.45 + type_pct * 0.45 + (10.0 if (project_dir / "llms.txt").exists() else 5.0)), 1
-    )
 
     return {
         "files_analyzed": len(file_metrics),
@@ -182,10 +204,5 @@ def analyze_code_complexity_and_ai_readiness(project_dir: Path, max_files: int =
             "sql_select_star_files": len(sql_smells),
             "sql_smells": sql_smells[:20],
         },
-        "ai_readiness": {
-            "score": ai_score,
-            "docstring_coverage_pct": doc_pct,
-            "type_hint_coverage_pct": type_pct,
-            "python_functions_analyzed": total_funcs,
-        },
+        "ai_readiness": _ai_readiness_block(project_dir, total_funcs, total_doc_funcs, total_typed_funcs),
     }

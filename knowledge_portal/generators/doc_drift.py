@@ -57,6 +57,60 @@ def _git_changed_files(project_dir: Path, base: str = "main") -> list[str]:
     return []
 
 
+_GENERIC_STEMS = ("index", "utils", "types", "models", "config", "common", "helpers", "__init__")
+
+
+def _build_token_map(code_changed: list[str]) -> dict[str, str]:
+    """Lookup tokens (relative path and meaningful stems >= 5 chars) mapped to the changed file they stand for."""
+    token_to_code: dict[str, str] = {}
+    for cf in code_changed:
+        token_to_code[cf] = cf
+        stem = Path(cf).stem
+        if len(stem) >= 5 and stem.lower() not in _GENERIC_STEMS:
+            token_to_code[stem] = cf
+    return token_to_code
+
+
+def _find_stale_docs(project_dir: Path, changed_set: set[str], token_to_code: dict[str, str]) -> list[dict[str, Any]]:
+    """Markdown docs / llms.txt that mention changed code but were not themselves changed."""
+    stale_docs: list[dict[str, Any]] = []
+    for root, dirs, files in os.walk(project_dir):
+        dirs[:] = [d for d in dirs if d not in _IGNORE_DIRS and not d.startswith(".")]
+        for fname in files:
+            if not fname.endswith(".md") and fname != "llms.txt":
+                continue
+            fpath = Path(root) / fname
+            rel = str(fpath.relative_to(project_dir)).replace("\\", "/")
+            if rel in changed_set or "frozen/" in rel.lower():
+                continue
+            try:
+                if fpath.stat().st_size > 250_000:
+                    continue
+                txt = fpath.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                continue
+            hits = sorted({src_f for tok, src_f in token_to_code.items() if tok in txt})
+            if hits:
+                stale_docs.append({"doc": rel, "referenced_changed_files": hits[:6]})
+    return stale_docs
+
+
+def _find_impacted_tests(project_dir: Path, code_changed: list[str]) -> list[str]:
+    """Candidate impacted tests by stem match against the changed code files."""
+    impacted_tests: list[str] = []
+    stems = {Path(c).stem.lower() for c in code_changed if len(Path(c).stem) >= 4}
+    if stems:
+        for root, dirs, files in os.walk(project_dir):
+            dirs[:] = [d for d in dirs if d not in _IGNORE_DIRS and not d.startswith(".")]
+            for fname in files:
+                low = fname.lower()
+                is_test_name = low.startswith("test_") or ".spec." in low or ".test." in low
+                if is_test_name and any(st in low for st in stems):
+                    rel = str((Path(root) / fname).relative_to(project_dir)).replace("\\", "/")
+                    impacted_tests.append(rel)
+    return impacted_tests
+
+
 def detect_doc_drift(
     project_dir: Path,
     base: str = "main",
@@ -69,56 +123,9 @@ def detect_doc_drift(
     changed_set = {c.replace("\\", "/") for c in changed if "frozen/" not in c.lower()}
     code_changed = [c for c in changed_set if not c.lower().endswith((".md", ".txt", ".json", ".lock"))]
 
-    # Build lookup tokens (relative path and meaningful stems >= 5 chars)
-    token_to_code: dict[str, str] = {}
-    for cf in code_changed:
-        token_to_code[cf] = cf
-        stem = Path(cf).stem
-        if len(stem) >= 5 and stem.lower() not in (
-            "index",
-            "utils",
-            "types",
-            "models",
-            "config",
-            "common",
-            "helpers",
-            "__init__",
-        ):
-            token_to_code[stem] = cf
-
-    stale_docs: list[dict[str, Any]] = []
-    if token_to_code:
-        for root, dirs, files in os.walk(project_dir):
-            dirs[:] = [d for d in dirs if d not in _IGNORE_DIRS and not d.startswith(".")]
-            for fname in files:
-                if not fname.endswith(".md") and fname != "llms.txt":
-                    continue
-                fpath = Path(root) / fname
-                rel = str(fpath.relative_to(project_dir)).replace("\\", "/")
-                if rel in changed_set or "frozen/" in rel.lower():
-                    continue
-                try:
-                    if fpath.stat().st_size > 250_000:
-                        continue
-                    txt = fpath.read_text(encoding="utf-8", errors="ignore")
-                except OSError:
-                    continue
-                hits = sorted({src_f for tok, src_f in token_to_code.items() if tok in txt})
-                if hits:
-                    stale_docs.append({"doc": rel, "referenced_changed_files": hits[:6]})
-
-    # Identify candidate impacted tests by stem match
-    impacted_tests: list[str] = []
-    stems = {Path(c).stem.lower() for c in code_changed if len(Path(c).stem) >= 4}
-    if stems:
-        for root, dirs, files in os.walk(project_dir):
-            dirs[:] = [d for d in dirs if d not in _IGNORE_DIRS and not d.startswith(".")]
-            for fname in files:
-                low = fname.lower()
-                is_test_name = low.startswith("test_") or ".spec." in low or ".test." in low
-                if is_test_name and any(st in low for st in stems):
-                    rel = str((Path(root) / fname).relative_to(project_dir)).replace("\\", "/")
-                    impacted_tests.append(rel)
+    token_to_code = _build_token_map(code_changed)
+    stale_docs = _find_stale_docs(project_dir, changed_set, token_to_code) if token_to_code else []
+    impacted_tests = _find_impacted_tests(project_dir, code_changed)
 
     stale_docs.sort(key=lambda d: (-len(d["referenced_changed_files"]), d["doc"]))
     return {

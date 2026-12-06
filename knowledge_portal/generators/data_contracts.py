@@ -341,13 +341,8 @@ def scan_proto_contracts(project_dir: Path) -> list[dict[str, Any]]:
     return contracts
 
 
-def generate_data_contracts(project_dir: Path, data_dir: Path) -> dict[str, Any]:
-    """Scan repository for Pydantic<->TS contracts, Error Taxonomy, and DB R/W Matrix."""
-    project_dir = Path(project_dir).resolve()
-    data_dir = Path(data_dir)
-    data_dir.mkdir(parents=True, exist_ok=True)
-
-    # Load known tables from db-schema.json if present
+def _load_known_tables(data_dir: Path) -> set[str]:
+    """Table names (lower-cased) from ``db-schema.json`` when present."""
     known_tables: set[str] = set()
     db_schema_path = data_dir / "db-schema.json"
     if db_schema_path.is_file():
@@ -358,16 +353,56 @@ def generate_data_contracts(project_dir: Path, data_dir: Path) -> dict[str, Any]
                     known_tables.add(str(t["name"]).strip().lower())
         except (OSError, json.JSONDecodeError):
             pass
+    return known_tables
 
-    # Load total API route count from api-catalog.json if present
-    total_api_routes = 0
+
+def _load_total_api_routes(data_dir: Path) -> int:
+    """Number of endpoints in ``api-catalog.json`` when present (0 otherwise)."""
     api_cat_path = data_dir / "api-catalog.json"
     if api_cat_path.is_file():
         try:
             raw_api = json.loads(api_cat_path.read_text(encoding="utf-8"))
-            total_api_routes = len(raw_api.get("endpoints") or [])
+            return len(raw_api.get("endpoints") or [])
         except (OSError, json.JSONDecodeError):
             pass
+    return 0
+
+
+def _build_db_rw_matrix(
+    all_tables: list[str],
+    readers_by_table: dict[str, Any],
+    writers_by_table: dict[str, Any],
+    migrations_by_table: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Per-table reader / writer / migration matrix (``is_orphan`` when neither read nor written)."""
+    db_rw_matrix: list[dict[str, Any]] = []
+    for tbl in all_tables:
+        readers = sorted(readers_by_table.get(tbl) or [])
+        writers = sorted(writers_by_table.get(tbl) or [])
+        migs = sorted(migrations_by_table.get(tbl) or [])
+        db_rw_matrix.append(
+            {
+                "table": tbl,
+                "readers": readers[:25],
+                "writers": writers[:25],
+                "migrations": migs[:15],
+                "readers_count": len(readers),
+                "writers_count": len(writers),
+                "migrations_count": len(migs),
+                "is_orphan": len(readers) == 0 and len(writers) == 0,
+            }
+        )
+    return db_rw_matrix
+
+
+def generate_data_contracts(project_dir: Path, data_dir: Path) -> dict[str, Any]:
+    """Scan repository for Pydantic<->TS contracts, Error Taxonomy, and DB R/W Matrix."""
+    project_dir = Path(project_dir).resolve()
+    data_dir = Path(data_dir)
+    data_dir.mkdir(parents=True, exist_ok=True)
+
+    known_tables = _load_known_tables(data_dir)
+    total_api_routes = _load_total_api_routes(data_dir)
 
     (
         pydantic_models,
@@ -389,23 +424,7 @@ def generate_data_contracts(project_dir: Path, data_dir: Path) -> dict[str, Any]
     all_tables = sorted(known_tables | set(orm_class_to_table.values()))
     migrations_by_table = _scan_migrations(project_dir, set(all_tables))
 
-    db_rw_matrix: list[dict[str, Any]] = []
-    for tbl in all_tables:
-        readers = sorted(readers_by_table.get(tbl) or [])
-        writers = sorted(writers_by_table.get(tbl) or [])
-        migs = sorted(migrations_by_table.get(tbl) or [])
-        db_rw_matrix.append(
-            {
-                "table": tbl,
-                "readers": readers[:25],
-                "writers": writers[:25],
-                "migrations": migs[:15],
-                "readers_count": len(readers),
-                "writers_count": len(writers),
-                "migrations_count": len(migs),
-                "is_orphan": len(readers) == 0 and len(writers) == 0,
-            }
-        )
+    db_rw_matrix = _build_db_rw_matrix(all_tables, readers_by_table, writers_by_table, migrations_by_table)
 
     status_counts = Counter(str(e["status_code"]) for e in http_exceptions)
     denom_routes = max(total_api_routes, len(untyped_routes), 1)

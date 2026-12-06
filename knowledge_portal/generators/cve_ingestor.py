@@ -48,6 +48,28 @@ def _norm_sev(raw: Any) -> str:
     return _SEVERITY_NORM.get(s, "MEDIUM")
 
 
+def _pip_audit_record(dep_name: str, dep_version: str, v: dict[str, Any], source_rel: str) -> dict[str, Any]:
+    """One normalised vulnerability record from a pip-audit ``vulns`` entry."""
+    vid = str(v.get("id") or "PYSEC-UNKNOWN")
+    aliases = v.get("aliases") or []
+    cve_id = next((str(a) for a in aliases if str(a).startswith("CVE-")), vid)
+    fixes = [str(f) for f in (v.get("fix_versions") or []) if f]
+    desc = str(v.get("description") or "")[:240]
+    sev = _norm_sev(v.get("severity") or ("HIGH" if cve_id.startswith("CVE-") else "MEDIUM"))
+    return {
+        "id": cve_id,
+        "advisory_id": vid,
+        "package": dep_name,
+        "installed_version": dep_version,
+        "fixed_version": fixes[0] if fixes else None,
+        "severity": sev,
+        "ecosystem": "pypi",
+        "source": "pip-audit",
+        "source_file": source_rel,
+        "summary": desc or f"Vulnerability {cve_id} in {dep_name}=={dep_version}",
+    }
+
+
 def _parse_pip_audit(data: Any, source_rel: str) -> list[dict[str, Any]]:
     """Parse pip-audit JSON into vulnerability records."""
     vulns: list[dict[str, Any]] = []
@@ -57,29 +79,7 @@ def _parse_pip_audit(data: Any, source_rel: str) -> list[dict[str, Any]]:
             continue
         pkg = str(dep.get("name", ""))
         ver = str(dep.get("version", ""))
-        for v in dep.get("vulns") or []:
-            if not isinstance(v, dict):
-                continue
-            vid = str(v.get("id") or "PYSEC-UNKNOWN")
-            aliases = v.get("aliases") or []
-            cve_id = next((str(a) for a in aliases if str(a).startswith("CVE-")), vid)
-            fixes = [str(f) for f in (v.get("fix_versions") or []) if f]
-            desc = str(v.get("description") or "")[:240]
-            sev = _norm_sev(v.get("severity") or ("HIGH" if cve_id.startswith("CVE-") else "MEDIUM"))
-            vulns.append(
-                {
-                    "id": cve_id,
-                    "advisory_id": vid,
-                    "package": pkg,
-                    "installed_version": ver,
-                    "fixed_version": fixes[0] if fixes else None,
-                    "severity": sev,
-                    "ecosystem": "pypi",
-                    "source": "pip-audit",
-                    "source_file": source_rel,
-                    "summary": desc or f"Vulnerability {cve_id} in {pkg}=={ver}",
-                }
-            )
+        vulns.extend(_pip_audit_record(pkg, ver, v, source_rel) for v in dep.get("vulns") or [] if isinstance(v, dict))
     return vulns
 
 
