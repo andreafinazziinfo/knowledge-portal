@@ -11,8 +11,9 @@
 | [../CONTRIBUTING.md](../CONTRIBUTING.md) | English | Contributors | Setup, tests, style, docs regeneration, releases. |
 | [MANUALE_OPERATIVO.md](MANUALE_OPERATIVO.md) | Italian | Operators | Installation, server configuration, Docker, CI/CD. |
 | [MANUALE_UTENTE_E_AI.md](MANUALE_UTENTE_E_AI.md) | Italian | Users, AI agents | User guide and JSON query protocol for agents. |
-| [FOLLOWUP_MANUALE.md](FOLLOWUP_MANUALE.md) | Italian | Maintainers | Follow-up notes on the manuals. |
-| [CONTINUAZIONE_LAVORI.md](CONTINUAZIONE_LAVORI.md) | Italiano | Stato del piano di audit e prompt per riprendere il lavoro in una nuova sessione |
+| [FOLLOWUP_MANUALE.md](FOLLOWUP_MANUALE.md) | Italian | Maintainers | Actions only the owner can do (merge order, Docker, Windows run, GitHub and PyPI settings). |
+| [CI_FIRST_RUN.md](CI_FIRST_RUN.md) | Italian | Maintainers | What to watch on the first GitHub run of each workflow and how to reproduce jobs locally. |
+| [CONTINUAZIONE_LAVORI.md](CONTINUAZIONE_LAVORI.md) | Italian | Maintainers | Audit plan status and a ready prompt to resume the work in a new session. |
 | [GALLERY.md](GALLERY.md) | Language-neutral | Everyone | Screenshots of every view. |
 
 Generated files ([API_HTTP.md](API_HTTP.md), [openapi.json](openapi.json), [MCP_TOOLS.md](MCP_TOOLS.md))
