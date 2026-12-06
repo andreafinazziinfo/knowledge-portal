@@ -85,7 +85,7 @@ class TestMcpAndCliQuery(unittest.TestCase):
                 [sys.executable, "-m", "knowledge_portal.cli", "status", "--url", "http://127.0.0.1:1", "--data-dir", str(data), "--json"],
                 cwd=str(REPO_ROOT),
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
                 timeout=15,
             )
             self.assertEqual(r_status.returncode, 0, r_status.stderr)
@@ -95,7 +95,7 @@ class TestMcpAndCliQuery(unittest.TestCase):
                 [sys.executable, "-m", "knowledge_portal.cli", "query", "users", "--type", "schema", "--data-dir", str(data)],
                 cwd=str(REPO_ROOT),
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
                 timeout=15,
             )
             self.assertEqual(r_query.returncode, 0, r_query.stderr)

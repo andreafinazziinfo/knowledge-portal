@@ -22,11 +22,11 @@ def vm():
 def tree(tmp_path):
     (tmp_path / "template" / "assets").mkdir(parents=True)
     (tmp_path / "template" / "vendor" / "katex").mkdir(parents=True)
-    (tmp_path / "template" / "assets" / "marked.min.js").write_text("/** marked v1.2.3 - parser */ var a=1;")
-    (tmp_path / "template" / "assets" / "purify.min.js").write_text("/*! DOMPurify 9.8.7 | (c) Cure53 */")
-    (tmp_path / "template" / "vendor" / "katex" / "katex.min.js").write_text('x={version:"0.16.8"}')
+    (tmp_path / "template" / "assets" / "marked.min.js").write_text("/** marked v1.2.3 - parser */ var a=1;", encoding="utf-8")
+    (tmp_path / "template" / "assets" / "purify.min.js").write_text("/*! DOMPurify 9.8.7 | (c) Cure53 */", encoding="utf-8")
+    (tmp_path / "template" / "vendor" / "katex" / "katex.min.js").write_text('x={version:"0.16.8"}', encoding="utf-8")
     (tmp_path / "template" / "vendor" / "katex" / "font.woff2").write_bytes(b"\x00\x01")
-    (tmp_path / "template" / "assets" / "notes.txt").write_text("ignored")
+    (tmp_path / "template" / "assets" / "notes.txt").write_text("ignored", encoding="utf-8")
     return tmp_path
 
 
@@ -49,14 +49,14 @@ def test_manifest_is_deterministic_and_grouped(vm, tree):
 
 def test_modified_file_fails_check(vm, tree, capsys):
     vm.main(["--root", str(tree), "--write"])
-    (tree / "template" / "assets" / "marked.min.js").write_text("tampered")
+    (tree / "template" / "assets" / "marked.min.js").write_text("tampered", encoding="utf-8")
     assert vm.main(["--root", str(tree), "--check"]) == 1
     assert "HASH CHANGED" in capsys.readouterr().out
 
 
 def test_unlisted_and_missing_files_fail_check(vm, tree, capsys):
     vm.main(["--root", str(tree), "--write"])
-    (tree / "template" / "assets" / "extra.js").write_text("new")
+    (tree / "template" / "assets" / "extra.js").write_text("new", encoding="utf-8")
     assert vm.main(["--root", str(tree), "--check"]) == 1
     assert "NOT LISTED" in capsys.readouterr().out
     (tree / "template" / "assets" / "extra.js").unlink()
@@ -72,7 +72,7 @@ def test_missing_manifest_fails(vm, tree):
 def test_cyclonedx_output(vm, tree, tmp_path):
     out = tmp_path / "bom.json"
     assert vm.main(["--root", str(tree), "--cyclonedx", str(out)]) == 0
-    bom = json.loads(out.read_text())
+    bom = json.loads(out.read_text(encoding="utf-8"))
     assert bom["bomFormat"] == "CycloneDX" and bom["specVersion"] == "1.5"
     assert {c["name"] for c in bom["components"]} >= {"marked", "DOMPurify", "KaTeX"}
 

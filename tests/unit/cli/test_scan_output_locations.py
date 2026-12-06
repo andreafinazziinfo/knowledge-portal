@@ -20,7 +20,7 @@ def _cli(*args: str, cwd: Path, env_extra: dict[str, str] | None = None):
     env = {k: v for k, v in os.environ.items() if k != "PORTAL_DATA_DIR"}
     env.update(env_extra or {})
     return subprocess.run([sys.executable, "-m", "knowledge_portal.cli", *args], cwd=cwd, env=env,
-                          capture_output=True, text=True, timeout=120)
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
 
 
 def test_scan_default_writes_to_project_dot_portal_and_not_ui(tmp_path):

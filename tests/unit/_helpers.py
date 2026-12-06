@@ -18,7 +18,7 @@ def _git(cwd: Path, *args: str) -> None:
         cwd=str(cwd),
         check=True,
         capture_output=True,
-        text=True,
+        text=True, encoding="utf-8", errors="replace",
     )
 
 
