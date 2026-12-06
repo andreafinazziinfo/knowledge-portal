@@ -19,7 +19,7 @@ async function runSimulation(preset) {
   } catch (_) {}
 
   if (!data || data.error) {
-    svgBox.innerHTML = `<div style="color:#f87171;">${Portal.esc.html((data && data.error) || 'Could not reach /api/impact')}</div>`;
+    svgBox.innerHTML = Portal.html`<div style="color:#f87171;">${(data && data.error) || 'Could not reach /api/impact'}</div>`;
     return;
   }
 
@@ -109,13 +109,15 @@ async function runSimulation(preset) {
       const p = typeof it === 'string' ? it : it.path || it.label || it.id || '';
       if (p.includes('test_')) testFiles.add(p);
       rows.push(
-        `<div class="row" data-action="openInReader" data-arg="${Portal.esc.html(p)}"><strong style="color:${col};">[${lbl}]</strong> <code>${Portal.esc.html(p)}</code></div>`,
+        Portal.html`<div class="row" data-action="openInReader" data-arg="${p}"><strong style="color:${col};">[${lbl}]</strong> <code>${p}</code></div>`,
       );
     });
   });
-  document.getElementById('imp-list').innerHTML = rows.length
-    ? rows.join('')
-    : '<div style="color:#a1a1aa;font-size:12px;">Zero downstream callers detected — safe isolated module!</div>';
+  document.getElementById('imp-list').innerHTML = Portal.html`${
+    rows.length
+      ? Portal.html.join(rows, '')
+      : Portal.html`<div style="color:#a1a1aa;font-size:12px;">Zero downstream callers detected — safe isolated module!</div>`
+  }`;
 
   const cmdEl = document.getElementById('imp-cmd');
   const stem = target.split('/').pop().replace(/\.py$/, '');

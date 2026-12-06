@@ -359,7 +359,7 @@ window.addEventListener('DOMContentLoaded', () => {
   commIds.forEach((cid) => {
     const item = document.createElement('div');
     item.className = 'legend-item';
-    item.innerHTML = `<div class="legend-dot" style="background:${COMMUNITY_COLORS[Math.abs(cid) % COMMUNITY_COLORS.length]}"></div><div class="legend-label" title="${Portal.esc.html(labelsMap[cid] || 'Community ' + cid)}">${Portal.esc.html(labelsMap[cid] || 'Community ' + cid)}</div><div class="legend-count">${Portal.esc.html(commCounts[cid])}</div>`;
+    item.innerHTML = Portal.html`<div class="legend-dot" style="background:${COMMUNITY_COLORS[Math.abs(cid) % COMMUNITY_COLORS.length]}"></div><div class="legend-label" title="${labelsMap[cid] || 'Community ' + cid}">${labelsMap[cid] || 'Community ' + cid}</div><div class="legend-count">${commCounts[cid]}</div>`;
     item.onclick = () => {
       if (currentMode === 'flow' && fgInstance) {
         const gd = fgInstance.graphData();

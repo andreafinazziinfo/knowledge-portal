@@ -21,21 +21,21 @@ function renderTable() {
       '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:24px;">No matching items found.</td></tr>';
     return;
   }
-  tbody.innerHTML = filtered
-    .slice(0, 400)
-    .map(
-      (r) => `
+  tbody.innerHTML = Portal.html.join(
+    filtered.slice(0, 400).map(
+      (r) => Portal.html`
     <tr>
-      <td><strong>${Portal.esc.html(r.name)}</strong></td>
-      <td><span class="badge ${r.badgeClass}">${Portal.esc.html(r.category)}</span></td>
-      <td class="mono">${Portal.esc.html(r.detail)}</td>
-      <td><span class="badge">${Portal.esc.html(r.license || '-')}</span></td>
-      <td>${Portal.esc.html(r.scope)}</td>
-      <td class="mono" style="color:var(--muted);">${Portal.esc.html(r.source)}</td>
+      <td><strong>${r.name}</strong></td>
+      <td><span class="badge ${r.badgeClass}">${r.category}</span></td>
+      <td class="mono">${r.detail}</td>
+      <td><span class="badge">${r.license || '-'}</span></td>
+      <td>${r.scope}</td>
+      <td class="mono" style="color:var(--muted);">${r.source}</td>
     </tr>
   `,
-    )
-    .join('');
+    ),
+    '',
+  );
 }
 
 function hydrate(data) {

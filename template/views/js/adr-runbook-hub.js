@@ -44,8 +44,8 @@ function renderAdrGraphAndCards() {
       pos[n.id] = { x: padX + i * colW, y: yNode, node: n };
     });
 
-    const edgeSvg = edges
-      .map((e) => {
+    const edgeSvg = Portal.html.join(
+      edges.map((e) => {
         const s = pos[e.source],
           t = pos[e.target];
         if (!s || !t) return '';
@@ -55,23 +55,25 @@ function renderAdrGraphAndCards() {
         const arcY = e.type === 'supersedes' ? 16 : 142;
         const stroke = e.type === 'supersedes' ? '#fbbf24' : '#38bdf8';
         const dash = e.type === 'supersedes' ? '4,3' : 'none';
-        return `<path d="M${x1},${yNode + (e.type === 'supersedes' ? 0 : 34)} Q${mid},${arcY} ${x2},${yNode + (e.type === 'supersedes' ? 0 : 34)}" fill="none" stroke="${stroke}" stroke-dasharray="${dash}" stroke-opacity="0.7" stroke-width="1.5"/>`;
-      })
-      .join('');
+        return Portal.html`<path d="M${x1},${yNode + (e.type === 'supersedes' ? 0 : 34)} Q${mid},${arcY} ${x2},${yNode + (e.type === 'supersedes' ? 0 : 34)}" fill="none" stroke="${stroke}" stroke-dasharray="${dash}" stroke-opacity="0.7" stroke-width="1.5"/>`;
+      }),
+      '',
+    );
 
-    const nodeSvg = nodes
-      .map((n) => {
+    const nodeSvg = Portal.html.join(
+      nodes.map((n) => {
         const p = pos[n.id];
         const col = statusColor(n.status);
-        return `<g transform="translate(${p.x},${p.y})" style="cursor:pointer;" data-action="openInReader" data-arg="${Portal.esc.html(n.path)}">
+        return Portal.html`<g transform="translate(${p.x},${p.y})" style="cursor:pointer;" data-action="openInReader" data-arg="${n.path}">
         <rect width="132" height="34" rx="6" fill="#191919" stroke="${col}" stroke-width="1.4"/>
-        <text x="10" y="15" fill="#fff" font-size="11" font-weight="700">${Portal.esc.html(n.id)}</text>
-        <text x="10" y="28" fill="#9ca3af" font-size="9.5">${Portal.esc.html(n.domain)} · ${Portal.esc.html(n.status)}</text>
+        <text x="10" y="15" fill="#fff" font-size="11" font-weight="700">${n.id}</text>
+        <text x="10" y="28" fill="#9ca3af" font-size="9.5">${n.domain} · ${n.status}</text>
       </g>`;
-      })
-      .join('');
+      }),
+      '',
+    );
 
-    svgBox.innerHTML = `<svg width="100%" viewBox="0 0 ${W} ${H}" style="display:block;min-width:${Math.min(W, 640)}px;">${edgeSvg}${nodeSvg}</svg>`;
+    svgBox.innerHTML = Portal.html`<svg width="100%" viewBox="0 0 ${W} ${H}" style="display:block;min-width:${Math.min(W, 640)}px;">${edgeSvg}${nodeSvg}</svg>`;
     if (window.PortalSVGViewport)
       window.PortalSVGViewport.attach(svgBox, { minZoom: 0.3, maxZoom: 4, exportName: 'adr-dependency-graph.svg' });
     else
@@ -85,23 +87,26 @@ function renderAdrGraphAndCards() {
   }
 
   document.getElementById('adr-cnt').textContent = `${nodes.length} records`;
-  document.getElementById('adr-cards').innerHTML = nodes.length
-    ? nodes
-        .map(
-          (n) => `
-      <div class="adr-card" data-action="openInReader" data-arg="${Portal.esc.html(n.path)}">
+  document.getElementById('adr-cards').innerHTML = Portal.html`${
+    nodes.length
+      ? Portal.html.join(
+          nodes.map(
+            (n) => Portal.html`
+      <div class="adr-card" data-action="openInReader" data-arg="${n.path}">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
-          <strong>${Portal.esc.html(n.id)}</strong>
-          <span class="badge st-${Portal.esc.html(n.status)}">${Portal.esc.html(n.status)}</span>
+          <strong>${n.id}</strong>
+          <span class="badge st-${n.status}">${n.status}</span>
         </div>
-        <div style="font-size:13px;font-weight:600;margin-bottom:4px;">${Portal.esc.html(n.title)}</div>
-        <div style="font-size:11px;color:var(--text-muted,#8b8b8b);line-height:1.4;">${Portal.esc.html(n.summary || n.path)}</div>
-        <div style="font-size:10.5px;color:#38bdf8;margin-top:6px;">${Portal.esc.html(n.domain)}${n.date ? ' · ' + Portal.esc.html(n.date) : ''}</div>
+        <div style="font-size:13px;font-weight:600;margin-bottom:4px;">${n.title}</div>
+        <div style="font-size:11px;color:var(--text-muted,#8b8b8b);line-height:1.4;">${n.summary || n.path}</div>
+        <div style="font-size:10.5px;color:#38bdf8;margin-top:6px;">${n.domain}${n.date ? Portal.html`${' · '}${n.date}` : ''}</div>
       </div>
     `,
+          ),
+          '',
         )
-        .join('')
-    : '<div style="font-size:12px;color:var(--text-muted,#8b8b8b);">No matching ADRs.</div>';
+      : Portal.html`<div style="font-size:12px;color:var(--text-muted,#8b8b8b);">No matching ADRs.</div>`
+  }`;
 }
 
 function rbStorageKey(id) {
@@ -130,17 +135,20 @@ function renderRunbookDetail(rb) {
   const pct = steps.length ? Math.round((doneCount / steps.length) * 100) : 0;
   document.getElementById('rb-prog').style.width = pct + '%';
 
-  document.getElementById('rb-steps').innerHTML = steps.length
-    ? steps
-        .map((s) => {
-          const chk = state[s.id] !== undefined ? !!state[s.id] : !!s.checked;
-          return `<label class="step-row ${chk ? 'done' : ''}">
-          <input type="checkbox" data-sid="${Portal.esc.html(s.id)}" ${chk ? 'checked' : ''}>
-          <span>${Portal.esc.html(s.text)}</span>
+  document.getElementById('rb-steps').innerHTML = Portal.html`${
+    steps.length
+      ? Portal.html.join(
+          steps.map((s) => {
+            const chk = state[s.id] !== undefined ? !!state[s.id] : !!s.checked;
+            return Portal.html`<label class="step-row ${chk ? 'done' : ''}">
+          <input type="checkbox" data-sid="${s.id}" ${chk ? 'checked' : ''}>
+          <span>${s.text}</span>
         </label>`;
-        })
-        .join('')
-    : '<div style="font-size:12px;color:var(--text-muted,#8b8b8b);">No checklist steps parsed in this runbook.</div>';
+          }),
+          '',
+        )
+      : Portal.html`<div style="font-size:12px;color:var(--text-muted,#8b8b8b);">No checklist steps parsed in this runbook.</div>`
+  }`;
 
   document.querySelectorAll('#rb-steps input[type="checkbox"]').forEach((cb) => {
     cb.addEventListener('change', () => {
@@ -152,15 +160,17 @@ function renderRunbookDetail(rb) {
   });
 
   const cmds = rb.commands || [];
-  document.getElementById('rb-cmds').innerHTML = cmds.length
-    ? '<h3 style="font-size:11px;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted,#8b8b8b);margin-top:14px;">Diagnostic / Ops Commands</h3>' +
-      cmds
-        .map(
-          (c, idx) =>
-            `<div class="cmd-box"><button class="copy-btn" type="button" data-ci="${idx}">Copy</button>${Portal.esc.html(c)}</div>`,
-        )
-        .join('')
-    : '';
+  document.getElementById('rb-cmds').innerHTML = Portal.html`${
+    cmds.length
+      ? Portal.html`<h3 style="font-size:11px;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted,#8b8b8b);margin-top:14px;">Diagnostic / Ops Commands</h3>${Portal.html.join(
+          cmds.map(
+            (c, idx) =>
+              Portal.html`<div class="cmd-box"><button class="copy-btn" type="button" data-ci="${idx}">Copy</button>${c}</div>`,
+          ),
+          '',
+        )}`
+      : ''
+  }`;
 
   document.querySelectorAll('#rb-cmds .copy-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -182,16 +192,17 @@ function renderRunbooks() {
       '<div style="font-size:12px;color:var(--text-muted,#8b8b8b);">No runbooks found in docs/runbooks/ or docs/ops/.</div>';
     return;
   }
-  list.innerHTML = rbs
-    .map(
-      (r, i) => `
+  list.innerHTML = Portal.html.join(
+    rbs.map(
+      (r, i) => Portal.html`
     <div class="rb-item ${SELECTED_RB && SELECTED_RB.id === r.id ? 'active' : ''}" data-ri="${i}">
-      <div style="font-size:12.5px;font-weight:700;">${Portal.esc.html(r.title)}</div>
-      <div style="font-size:11px;color:var(--text-muted,#8b8b8b);margin-top:2px;">${Portal.esc.html(r.category)} · ${r.step_count} steps</div>
+      <div style="font-size:12.5px;font-weight:700;">${r.title}</div>
+      <div style="font-size:11px;color:var(--text-muted,#8b8b8b);margin-top:2px;">${r.category} · ${r.step_count} steps</div>
     </div>
   `,
-    )
-    .join('');
+    ),
+    '',
+  );
   list.querySelectorAll('.rb-item').forEach((el) => {
     el.addEventListener('click', () => {
       renderRunbookDetail(rbs[Number(el.dataset.ri)]);
@@ -204,19 +215,20 @@ function renderRunbooks() {
 function render(d) {
   DATA = d;
   const s = d.summary || {};
-  document.getElementById('hub-kpis').innerHTML = [
-    { v: s.total_adrs ?? 0, l: 'Total ADRs', col: '#38bdf8' },
-    { v: s.accepted_count ?? 0, l: 'Accepted', col: '#34d399' },
-    { v: s.proposed_count ?? 0, l: 'Proposed / Draft', col: '#fbbf24' },
-    { v: s.superseded_count ?? 0, l: 'Superseded', col: '#9ca3af' },
-    { v: s.edges_count ?? 0, l: 'ADR Links', col: '#c084fc' },
-    { v: s.total_runbooks ?? 0, l: 'Runbooks', col: '#38bdf8' },
-  ]
-    .map(
+  document.getElementById('hub-kpis').innerHTML = Portal.html.join(
+    [
+      { v: s.total_adrs ?? 0, l: 'Total ADRs', col: '#38bdf8' },
+      { v: s.accepted_count ?? 0, l: 'Accepted', col: '#34d399' },
+      { v: s.proposed_count ?? 0, l: 'Proposed / Draft', col: '#fbbf24' },
+      { v: s.superseded_count ?? 0, l: 'Superseded', col: '#9ca3af' },
+      { v: s.edges_count ?? 0, l: 'ADR Links', col: '#c084fc' },
+      { v: s.total_runbooks ?? 0, l: 'Runbooks', col: '#38bdf8' },
+    ].map(
       (k) =>
-        `<div class="kpi"><div class="kpi-v" style="color:${k.col};">${k.v}</div><div class="kpi-l">${k.l}</div></div>`,
-    )
-    .join('');
+        Portal.html`<div class="kpi"><div class="kpi-v" style="color:${k.col};">${k.v}</div><div class="kpi-l">${k.l}</div></div>`,
+    ),
+    '',
+  );
   renderAdrGraphAndCards();
   renderRunbooks();
 }

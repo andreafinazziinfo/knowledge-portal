@@ -21,16 +21,17 @@ function renderSidebar() {
     list.innerHTML = '<div style="color:#a1a1aa;padding:12px;font-size:12px;">No matching call chains.</div>';
     return;
   }
-  list.innerHTML = items
-    .map(
-      ({ c, idx }) => `
+  list.innerHTML = Portal.html.join(
+    items.map(
+      ({ c, idx }) => Portal.html`
     <div class="chain-item ${idx === selectedIdx ? 'active' : ''}" role="button" tabindex="0" data-action="selectChain" data-arg="${idx}">
-      <div class="chain-lbl">${Portal.esc.html(c.label)}</div>
-      <div class="chain-meta">${c.steps.length} hops · ${(c.db_tables || []).length} DB tables · ${Portal.esc.html(c.file)}</div>
+      <div class="chain-lbl">${c.label}</div>
+      <div class="chain-meta">${c.steps.length} hops · ${(c.db_tables || []).length} DB tables · ${c.file}</div>
     </div>
   `,
-    )
-    .join('');
+    ),
+    '',
+  );
 }
 
 function selectChain(idx) {
@@ -40,28 +41,43 @@ function selectChain(idx) {
   const stage = document.getElementById('chainStage');
   if (!c) return;
 
-  const stepsHtml = (c.steps || [])
-    .map(
-      (st, i) => `
-    <div class="step-card" style="margin-left:${Math.min(3, st.depth) * 22}px;" data-action="openInReader" data-arg="${Portal.esc.html(st.file)}">
+  const stepsHtml = Portal.html.join(
+    (c.steps || []).map(
+      (st, i) => Portal.html`
+    <div class="step-card" style="margin-left:${Math.min(3, st.depth) * 22}px;" data-action="openInReader" data-arg="${st.file}">
       <div class="step-top">
         <div>
           <span class="depth-pill d${Math.min(3, st.depth)}">d=${st.depth}</span>
-          <strong style="margin-left:8px;font-family:ui-monospace,monospace;">${Portal.esc.html(st.qname)}</strong>
+          <strong style="margin-left:8px;font-family:ui-monospace,monospace;">${st.qname}</strong>
         </div>
-        <span style="font-size:11px;color:#38bdf8;font-family:ui-monospace,monospace;">${Portal.esc.html(st.file)}:${st.line}</span>
+        <span style="font-size:11px;color:#38bdf8;font-family:ui-monospace,monospace;">${st.file}:${st.line}</span>
       </div>
-      <div style="font-size:11px;color:#9ca3af;margin-top:6px;font-family:ui-monospace,monospace;">${Portal.esc.html(st.signature)}</div>
-      ${(st.db_tables || []).length ? `<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">${st.db_tables.map((t) => `<span class="db-pill">🗄️ ${Portal.esc.html(t)}</span>`).join('')}</div>` : ''}
+      <div style="font-size:11px;color:#9ca3af;margin-top:6px;font-family:ui-monospace,monospace;">${st.signature}</div>
+      ${
+        (st.db_tables || []).length
+          ? Portal.html`<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">${Portal.html.join(
+              st.db_tables.map((t) => Portal.html`<span class="db-pill">🗄️ ${t}</span>`),
+              '',
+            )}</div>`
+          : ''
+      }
     </div>
   `,
-    )
-    .join('');
+    ),
+    '',
+  );
 
-  stage.innerHTML = `
+  stage.innerHTML = Portal.html`
     <div style="margin-bottom:14px;">
-      <h2 style="font-size:16px;color:#fff;">${Portal.esc.html(c.label)}</h2>
-      <div style="font-size:12px;color:#9ca3af;margin-top:4px;">Entry: <code>${Portal.esc.html(c.file)}:${c.line}</code> · Hops: <strong>${c.steps.length}</strong> · Touched DB Tables: ${(c.db_tables || []).length ? c.db_tables.map((t) => `<code>${Portal.esc.html(t)}</code>`).join(', ') : 'none'}</div>
+      <h2 style="font-size:16px;color:#fff;">${c.label}</h2>
+      <div style="font-size:12px;color:#9ca3af;margin-top:4px;">Entry: <code>${c.file}:${c.line}</code> · Hops: <strong>${c.steps.length}</strong> · Touched DB Tables: ${
+        (c.db_tables || []).length
+          ? Portal.html.join(
+              c.db_tables.map((t) => Portal.html`<code>${t}</code>`),
+              ', ',
+            )
+          : 'none'
+      }</div>
     </div>
     <div class="svg-box" id="seq-svg"></div>
     ${stepsHtml}

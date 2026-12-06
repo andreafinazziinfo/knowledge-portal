@@ -48,7 +48,7 @@ window.addEventListener('DOMContentLoaded', () => {
     const name = labelsMap[cid] || `Community ${cid}`;
     const item = document.createElement('div');
     item.className = 'legend-item';
-    item.innerHTML = `<div class="legend-dot" style="background:${Portal.esc.attr(color)};"></div><div class="legend-label">${Portal.esc.html(name)}</div>`;
+    item.innerHTML = Portal.html`<div class="legend-dot" style="background:${color};"></div><div class="legend-label">${name}</div>`;
     item.onclick = () => focusCommunity(cid);
     legendList.appendChild(item);
   });

@@ -33,31 +33,32 @@ function render() {
     return `${v.name} ${(v.files || []).join(' ')}`.toLowerCase().includes(q);
   });
   const tb = document.getElementById('cm-body');
-  tb.innerHTML = rows.length
-    ? rows
-        .slice(0, 300)
-        .map(
-          (v) => `
+  tb.innerHTML = Portal.html`${
+    rows.length
+      ? Portal.html.join(
+          rows.slice(0, 300).map(
+            (v) => Portal.html`
     <tr>
-      <td><code>${Portal.esc.html(v.name)}</code>${v.is_feature_flag ? '<span class="ff">FLAG</span>' : ''}</td>
-      <td><span class="st st-${Portal.esc.html(v.status)}">${Portal.esc.html(v.status)}</span></td>
+      <td><code>${v.name}</code>${v.is_feature_flag ? Portal.html`<span class="ff">FLAG</span>` : ''}</td>
+      <td><span class="st st-${v.status}">${v.status}</span></td>
       <td>${v.in_code ? `✅ (${v.usage_count})` : '—'}</td>
       <td>${v.in_example ? '✅' : '❌'}</td>
       <td>${v.in_compose ? '✅' : '—'}</td>
       <td>${
-        (v.files || [])
-          .slice(0, 3)
-          .map(
-            (f) =>
-              `<span class="link" data-action="openInReader" data-arg="${Portal.esc.html(f)}">${Portal.esc.html(f)}</span>`,
-          )
-          .join(', ') || '—'
+        Portal.html.join(
+          (v.files || [])
+            .slice(0, 3)
+            .map((f) => Portal.html`<span class="link" data-action="openInReader" data-arg="${f}">${f}</span>`),
+          ', ',
+        ) || '—'
       }</td>
     </tr>
   `,
+          ),
+          '',
         )
-        .join('')
-    : '<tr><td colspan="6" style="text-align:center;color:#a1a1aa;padding:20px;">No matching variables.</td></tr>';
+      : Portal.html`<tr><td colspan="6" style="text-align:center;color:#a1a1aa;padding:20px;">No matching variables.</td></tr>`
+  }`;
 }
 (async function init() {
   let loaded = window.CONFIG_MATRIX || null;
@@ -77,22 +78,23 @@ function render() {
   }
   if (loaded) DATA = loaded;
   const s = DATA.summary || {};
-  document.getElementById('cm-kpis').innerHTML = [
-    { v: s.total_variables ?? 0, l: 'Total Env Vars' },
-    {
-      v: s.undocumented_count ?? 0,
-      l: 'Undocumented (Drift)',
-      col: (s.undocumented_count || 0) > 0 ? '#ef4444' : '#34d399',
-    },
-    { v: s.unused_count ?? 0, l: 'Unused in .env.example', col: '#f59e0b' },
-    { v: s.builtin_count ?? 0, l: 'Built-in (Vite/Node/OS)', col: '#38bdf8' },
-    { v: s.feature_flags_count ?? 0, l: 'Feature Flags', col: '#818cf8' },
-  ]
-    .map(
+  document.getElementById('cm-kpis').innerHTML = Portal.html.join(
+    [
+      { v: s.total_variables ?? 0, l: 'Total Env Vars' },
+      {
+        v: s.undocumented_count ?? 0,
+        l: 'Undocumented (Drift)',
+        col: (s.undocumented_count || 0) > 0 ? '#ef4444' : '#34d399',
+      },
+      { v: s.unused_count ?? 0, l: 'Unused in .env.example', col: '#f59e0b' },
+      { v: s.builtin_count ?? 0, l: 'Built-in (Vite/Node/OS)', col: '#38bdf8' },
+      { v: s.feature_flags_count ?? 0, l: 'Feature Flags', col: '#818cf8' },
+    ].map(
       (k) =>
-        `<div class="kpi"><div class="kpi-v" style="${k.col ? 'color:' + k.col : ''}">${Portal.esc.html(k.v)}</div><div class="kpi-l">${Portal.esc.html(k.l)}</div></div>`,
-    )
-    .join('');
+        Portal.html`<div class="kpi"><div class="kpi-v" style="${k.col ? Portal.html`${'color:'}${k.col}` : ''}">${k.v}</div><div class="kpi-l">${k.l}</div></div>`,
+    ),
+    '',
+  );
   render();
 })();
 

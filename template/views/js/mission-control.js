@@ -52,18 +52,14 @@ function renderSubSparkline(sub, idx) {
       return x.toFixed(1) + ',' + y.toFixed(1);
     })
     .join(' ');
-  return (
-    `<svg class="sub-spark" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" style="display:block;margin-top:6px;opacity:0.9;">` +
-    `<polyline fill="none" stroke="${col}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" points="${pts}"/>` +
-    `</svg>`
-  );
+  return Portal.html`${Portal.html`<svg class="sub-spark" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" style="display:block;margin-top:6px;opacity:0.9;">`}${Portal.html`<polyline fill="none" stroke="${col}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" points="${pts}"/>`}</svg>`;
 }
 
 function renderSparkline(score) {
   const pct = Math.max(0, Math.min(100, Number(score) || 0));
   const col = pct >= 80 ? '#34d399' : pct >= 60 ? '#fbbf24' : '#ef4444';
   const dash = Math.round((pct / 100) * 88);
-  return `<svg width="36" height="36" viewBox="0 0 36 36" style="position:absolute;right:12px;top:12px;" aria-hidden="true">
+  return Portal.html`<svg width="36" height="36" viewBox="0 0 36 36" style="position:absolute;right:12px;top:12px;" aria-hidden="true">
     <circle cx="18" cy="18" r="14" fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="3.5"/>
     <circle cx="18" cy="18" r="14" fill="none" stroke="${col}" stroke-width="3.5" stroke-dasharray="${dash} 88" stroke-linecap="round" transform="rotate(-90 18 18)"/>
   </svg>`;
@@ -78,22 +74,23 @@ function renderAnomalies() {
       '<div style="font-size:12px;color:#34d399;padding:12px;background:var(--bg-sidebar,#141414);border-radius:7px;">✅ No anomalies matching filter. All systems nominal.</div>';
     return;
   }
-  box.innerHTML = filtered
-    .map(
-      (a) => `
-    <div class="anom ${Portal.esc.html(a.severity)}">
+  box.innerHTML = Portal.html.join(
+    filtered.map(
+      (a) => Portal.html`
+    <div class="anom ${a.severity}">
       <div>
         <div style="font-size:12.5px;font-weight:700;margin-bottom:3px;">
-          <span class="sev-badge sev-${Portal.esc.html(a.severity)}">${Portal.esc.html(a.severity)}</span>
-          <span>${Portal.esc.html(a.title)}</span>
+          <span class="sev-badge sev-${a.severity}">${a.severity}</span>
+          <span>${a.title}</span>
         </div>
-        <div style="font-size:11px;color:var(--text-muted,#8b8b8b);">${Portal.esc.html(a.detail)}</div>
+        <div style="font-size:11px;color:var(--text-muted,#8b8b8b);">${a.detail}</div>
       </div>
-      <button class="btn" type="button" data-action="jumpToView" data-arg="${Portal.esc.html(a.view)}">${Portal.esc.html(a.action_label || 'Open')}</button>
+      <button class="btn" type="button" data-action="jumpToView" data-arg="${a.view}">${a.action_label || 'Open'}</button>
     </div>
   `,
-    )
-    .join('');
+    ),
+    '',
+  );
 }
 
 function render(d) {
@@ -157,52 +154,55 @@ function render(d) {
       col: '#34d399',
     },
   ];
-  document.getElementById('mc-kpis').innerHTML = kpiCards
-    .map(
-      (c) => `
+  document.getElementById('mc-kpis').innerHTML = Portal.html.join(
+    kpiCards.map(
+      (c) => Portal.html`
     <div class="kpi">
       ${c.extra || ''}
-      <div class="kpi-val" style="color:${c.col};">${Portal.esc.html(c.v)}</div>
-      <div class="kpi-lbl">${Portal.esc.html(c.l)}</div>
-      <div class="kpi-sub">${Portal.esc.html(c.sub)}</div>
+      <div class="kpi-val" style="color:${c.col};">${c.v}</div>
+      <div class="kpi-lbl">${c.l}</div>
+      <div class="kpi-sub">${c.sub}</div>
     </div>
   `,
-    )
-    .join('');
+    ),
+    '',
+  );
 
   const subs = d.subsystems || [];
-  document.getElementById('mc-subsystems').innerHTML = subs
-    .map(
-      (s, idx) => `
-    <div class="sub-cell" data-action="jumpToView" data-arg="${Portal.esc.html(s.view)}">
+  document.getElementById('mc-subsystems').innerHTML = Portal.html.join(
+    subs.map(
+      (s, idx) => Portal.html`
+    <div class="sub-cell" data-action="jumpToView" data-arg="${s.view}">
       <div class="sub-top">
-        <span class="sub-title">${Portal.esc.html(s.title)}</span>
-        <span class="dot dot-${Portal.esc.html(s.status || 'amber')}" title="${Portal.esc.html(s.status)}"></span>
+        <span class="sub-title">${s.title}</span>
+        <span class="dot dot-${s.status || 'amber'}" title="${s.status}"></span>
       </div>
-      <div class="sub-metric">${Portal.esc.html(s.metric)}</div>
-      <div class="sub-detail">${Portal.esc.html(s.detail)}</div>
+      <div class="sub-metric">${s.metric}</div>
+      <div class="sub-detail">${s.detail}</div>
       ${renderSubSparkline(s, idx)}
     </div>
   `,
-    )
-    .join('');
+    ),
+    '',
+  );
 
   renderAnomalies();
 
   const jumps = d.quick_jumps || [];
-  document.getElementById('mc-jumps').innerHTML = jumps
-    .map(
-      (j) => `
-    <button class="jump" type="button" data-action="jumpToView" data-arg="${Portal.esc.html(j.id)}">
-      <span class="jump-ico">${Portal.esc.html(j.icon || '📊')}</span>
+  document.getElementById('mc-jumps').innerHTML = Portal.html.join(
+    jumps.map(
+      (j) => Portal.html`
+    <button class="jump" type="button" data-action="jumpToView" data-arg="${j.id}">
+      <span class="jump-ico">${j.icon || '📊'}</span>
       <div>
-        <div class="jump-t">${Portal.esc.html(j.title)}</div>
-        <div class="jump-d">${Portal.esc.html(j.desc)}</div>
+        <div class="jump-t">${j.title}</div>
+        <div class="jump-d">${j.desc}</div>
       </div>
     </button>
   `,
-    )
-    .join('');
+    ),
+    '',
+  );
 }
 
 async function loadData(refresh) {

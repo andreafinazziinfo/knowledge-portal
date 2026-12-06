@@ -21,9 +21,7 @@ function renderSpark(svgId, data) {
   });
   const lastX = ((data.length - 1) * step).toFixed(1);
   const area = `0,${h} ${pts.join(' ')} ${lastX},${h}`;
-  svg.innerHTML =
-    `<polygon points="${area}" fill="rgba(236,236,236,0.08)"></polygon>` +
-    `<polyline points="${pts.join(' ')}" fill="none" stroke="#ececec" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"></polyline>`;
+  svg.innerHTML = Portal.html`${Portal.html`<polygon points="${area}" fill="rgba(236,236,236,0.08)"></polygon>`}${Portal.html`<polyline points="${pts.join(' ')}" fill="none" stroke="#ececec" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"></polyline>`}`;
 }
 
 function fmtTime(ts) {
@@ -94,16 +92,17 @@ function renderTelemetry(t) {
       meta: be.fastapi.status === 'online' ? `Online · ${be.fastapi.latency_ms} ms` : 'Offline / Standalone',
     });
   }
-  document.getElementById('service-list').innerHTML = rows
-    .map(
-      (r) => `
+  document.getElementById('service-list').innerHTML = Portal.html.join(
+    rows.map(
+      (r) => Portal.html`
       <div class="service-row">
-        <div class="service-name"><span class="dot-live ${r.ok ? '' : 'offline'}"></span>${Portal.esc.html(r.name)}</div>
-        <div class="service-meta">${Portal.esc.html(r.meta)}</div>
+        <div class="service-name"><span class="dot-live ${r.ok ? '' : 'offline'}"></span>${r.name}</div>
+        <div class="service-meta">${r.meta}</div>
       </div>
     `,
-    )
-    .join('');
+    ),
+    '',
+  );
 
   // Watcher Domains
   const w = t.watcher || {};
@@ -115,16 +114,17 @@ function renderTelemetry(t) {
     wtbody.innerHTML =
       '<tr><td colspan="3" style="color:#8b8b8b;padding:10px 6px;">Modalita standalone (nessun domain watcher configurato).</td></tr>';
   } else {
-    wtbody.innerHTML = keys
-      .map((k) => {
+    wtbody.innerHTML = Portal.html.join(
+      keys.map((k) => {
         const ts = doms[k];
-        return `<tr>
-          <td class="mono" style="padding:8px 6px;">${Portal.esc.html(k)}</td>
+        return Portal.html`<tr>
+          <td class="mono" style="padding:8px 6px;">${k}</td>
           <td style="padding:8px 6px;"><span class="badge">${ts > 0 ? 'Synced' : 'Watched'}</span></td>
           <td class="mono" style="padding:8px 6px;color:#8b8b8b;">${fmtTime(ts)}</td>
         </tr>`;
-      })
-      .join('');
+      }),
+      '',
+    );
   }
 
   // Backend Ops
@@ -139,17 +139,18 @@ function renderTelemetry(t) {
       rtbody.innerHTML =
         '<tr><td colspan="3" style="color:#8b8b8b;padding:10px 6px;">No recent runs recorded.</td></tr>';
     } else {
-      rtbody.innerHTML = runs
-        .map(
-          (r) => `
+      rtbody.innerHTML = Portal.html.join(
+        runs.map(
+          (r) => Portal.html`
           <tr>
-            <td class="mono" style="padding:8px 6px;">${Portal.esc.html(r.run_id || r.id || '--')}</td>
-            <td style="padding:8px 6px;"><span class="badge">${Portal.esc.html(r.status || 'unknown')}</span></td>
-            <td style="padding:8px 6px;color:#b4b4b4;">${Portal.esc.html(r.strategy || r.symbol || r.created_at || '--')}</td>
+            <td class="mono" style="padding:8px 6px;">${r.run_id || r.id || '--'}</td>
+            <td style="padding:8px 6px;"><span class="badge">${r.status || 'unknown'}</span></td>
+            <td style="padding:8px 6px;color:#b4b4b4;">${r.strategy || r.symbol || r.created_at || '--'}</td>
           </tr>
         `,
-        )
-        .join('');
+        ),
+        '',
+      );
     }
   } else {
     opsCard.classList.add('hidden');

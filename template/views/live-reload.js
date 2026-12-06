@@ -37,7 +37,7 @@
       toast.style.gap = '8px';
       document.body.appendChild(toast);
     }
-    toast.innerHTML = `<span>⚡</span> ${msg}`;
+    toast.innerHTML = Portal.html`<span>⚡</span> ${msg}`;
   }
 
   function triggerReload() {

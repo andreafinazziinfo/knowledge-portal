@@ -38,11 +38,11 @@ function renderBipartite(stores, godMap) {
   const W = 960;
   const maxRows = Math.max(1, topStores.length, topComps.length);
   const H = Math.max(180, 52 + maxRows * 30);
-  let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" style="display:block;">`;
-  svg += `<text x="24" y="22" fill="#94a3b8" font-size="11" font-weight="700">PINIA / STATE STORES (${topStores.length})</text>`;
-  svg += `<text x="690" y="22" fill="#94a3b8" font-size="11" font-weight="700">CONSUMER COMPONENTS (${topComps.length})</text>`;
+  let svg = Portal.html`<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" style="display:block;">`;
+  svg = Portal.html`${svg}${Portal.html`<text x="24" y="22" fill="#94a3b8" font-size="11" font-weight="700">PINIA / STATE STORES (${topStores.length})</text>`}`;
+  svg = Portal.html`${svg}${Portal.html`<text x="690" y="22" fill="#94a3b8" font-size="11" font-weight="700">CONSUMER COMPONENTS (${topComps.length})</text>`}`;
   if (!topStores.length) {
-    svg += `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#94a3b8" font-size="12">No stores match current filter</text>`;
+    svg = Portal.html`${svg}${Portal.html`<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#94a3b8" font-size="12">No stores match current filter</text>`}`;
   } else {
     const compY = {};
     topComps.forEach((c, i) => {
@@ -62,7 +62,7 @@ function renderBipartite(stores, godMap) {
                 .pop();
         if (compY[cname] !== undefined) {
           const cy = compY[cname];
-          svg += `<path d="M 274 ${sy} C 460 ${sy}, 500 ${cy}, 686 ${cy}" fill="none" stroke="${stroke}" stroke-opacity="0.45" stroke-width="${sw.toFixed(1)}"/>`;
+          svg = Portal.html`${svg}${Portal.html`<path d="M 274 ${sy} C 460 ${sy}, 500 ${cy}, 686 ${cy}" fill="none" stroke="${stroke}" stroke-opacity="0.45" stroke-width="${sw.toFixed(1)}"/>`}`;
         }
       });
     });
@@ -71,17 +71,17 @@ function renderBipartite(stores, godMap) {
       const isGod = Boolean(st.is_god_store || godMap[st.file]);
       const col = isGod ? '#ef4444' : '#38bdf8';
       const lbl = String(st.name || st.file || 'store').slice(0, 28);
-      svg += `<rect x="24" y="${y}" width="250" height="22" rx="5" fill="${isGod ? 'rgba(239,68,68,0.16)' : 'rgba(56,189,248,0.14)'}" stroke="${col}" stroke-opacity="0.65"/>`;
-      svg += `<text x="32" y="${y + 15}" fill="#f1f5f9" font-size="11" font-family="ui-monospace,monospace">${Portal.esc.html(lbl)}</text>`;
+      svg = Portal.html`${svg}${Portal.html`<rect x="24" y="${y}" width="250" height="22" rx="5" fill="${isGod ? 'rgba(239,68,68,0.16)' : 'rgba(56,189,248,0.14)'}" stroke="${col}" stroke-opacity="0.65"/>`}`;
+      svg = Portal.html`${svg}${Portal.html`<text x="32" y="${y + 15}" fill="#f1f5f9" font-size="11" font-family="ui-monospace,monospace">${lbl}</text>`}`;
     });
     topComps.forEach((c, i) => {
       const y = 40 + i * 30;
-      svg += `<rect x="686" y="${y}" width="250" height="22" rx="5" fill="rgba(168,85,247,0.14)" stroke="#a855f7" stroke-opacity="0.6"/>`;
-      svg += `<text x="694" y="${y + 15}" fill="#f1f5f9" font-size="11" font-family="ui-monospace,monospace">${Portal.esc.html(String(c).slice(0, 28))}</text>`;
+      svg = Portal.html`${svg}${Portal.html`<rect x="686" y="${y}" width="250" height="22" rx="5" fill="rgba(168,85,247,0.14)" stroke="#a855f7" stroke-opacity="0.6"/>`}`;
+      svg = Portal.html`${svg}${Portal.html`<text x="694" y="${y + 15}" fill="#f1f5f9" font-size="11" font-family="ui-monospace,monospace">${String(c).slice(0, 28)}</text>`}`;
     });
   }
-  svg += '</svg>';
-  box.innerHTML = svg;
+  svg = Portal.html`${svg}</svg>`;
+  box.innerHTML = Portal.html`${svg}`;
   if (window.PortalSVGViewport)
     window.PortalSVGViewport.attach(box, { minZoom: 0.3, maxZoom: 4, exportName: 'frontend-state-bipartite.svg' });
   else
@@ -107,18 +107,16 @@ function render() {
   const totalConsumers = stores.reduce((acc, s) => acc + (s.consumers || []).length, 0);
 
   document.getElementById('fs-ts').textContent = VS.generated_at ? `Updated ${VS.generated_at}` : '';
-  document.getElementById('fs-kpis').innerHTML = [
-    [stores.length, 'State Stores'],
-    [godCount, 'God-Stores'],
-    [totalConsumers, 'Component Links'],
-    [totalCalls, 'Store API Calls'],
-    [(VS.summary || {}).components_count || 0, 'Total Components'],
-  ]
-    .map(
-      ([v, l]) =>
-        `<div class="kpi"><div class="kpi-v">${Portal.esc.html(v)}</div><div class="kpi-l">${Portal.esc.html(l)}</div></div>`,
-    )
-    .join('');
+  document.getElementById('fs-kpis').innerHTML = Portal.html.join(
+    [
+      [stores.length, 'State Stores'],
+      [godCount, 'God-Stores'],
+      [totalConsumers, 'Component Links'],
+      [totalCalls, 'Store API Calls'],
+      [(VS.summary || {}).components_count || 0, 'Total Components'],
+    ].map(([v, l]) => Portal.html`<div class="kpi"><div class="kpi-v">${v}</div><div class="kpi-l">${l}</div></div>`),
+    '',
+  );
 
   const q = (document.getElementById('fs-q').value || '').trim().toLowerCase();
   const filtered = stores.filter((st) => {
@@ -135,35 +133,57 @@ function render() {
     return;
   }
 
-  box.innerHTML = filtered
-    .map((st) => {
+  box.innerHTML = Portal.html.join(
+    filtered.map((st) => {
       const gm = godMap[st.file] || {};
       const isGod = Boolean(st.is_god_store || gm.path);
       const consumers = (st.consumers || []).slice(0, 8);
       const eps = (st.endpoints || []).slice(0, 6);
       const deps = (st.cross_store_deps || []).slice(0, 6);
-      return `<div class="card ${isGod ? 'god' : ''}">
+      return Portal.html`<div class="card ${isGod ? 'god' : ''}">
       <div class="card-top">
         <div>
-          <div style="font-size:14px;font-weight:700;">${Portal.esc.html(st.name)} <span class="pill">${Portal.esc.html(st.framework || 'store')}</span></div>
-          <div style="font-size:11px;margin-top:2px;"><span class="link" data-action="openInReader" data-arg="${Portal.esc.html(st.file)}">${Portal.esc.html(st.file)}</span></div>
+          <div style="font-size:14px;font-weight:700;">${st.name} <span class="pill">${st.framework || 'store'}</span></div>
+          <div style="font-size:11px;margin-top:2px;"><span class="link" data-action="openInReader" data-arg="${st.file}">${st.file}</span></div>
         </div>
         <span class="${isGod ? 'badge-god' : 'badge-ok'}">${isGod ? 'GOD-STORE' : 'HEALTHY'}</span>
       </div>
       <div class="metrics">
-        <span>LOC: <strong>${Portal.esc.html(gm.loc || st.loc || 0)}</strong></span>
-        <span>Refs: <strong>${Portal.esc.html(gm.state_refs || st.state_refs || 0)}</strong></span>
-        <span>Actions: <strong>${Portal.esc.html(gm.actions || st.actions || 0)}</strong></span>
-        <span>API Calls: <strong>${Portal.esc.html(st.api_calls_count || 0)}</strong></span>
+        <span>LOC: <strong>${gm.loc || st.loc || 0}</strong></span>
+        <span>Refs: <strong>${gm.state_refs || st.state_refs || 0}</strong></span>
+        <span>Actions: <strong>${gm.actions || st.actions || 0}</strong></span>
+        <span>API Calls: <strong>${st.api_calls_count || 0}</strong></span>
       </div>
       <div class="sec-title">UI Consumers (${(st.consumers || []).length})</div>
-      <div>${consumers.length ? consumers.map((c) => `<span class="pill">${Portal.esc.html(c.split('/').pop())}</span>`).join('') : '<span style="font-size:11px;color:#9ca3af;">No direct component imports detected</span>'}</div>
+      <div>${
+        consumers.length
+          ? Portal.html.join(
+              consumers.map((c) => Portal.html`<span class="pill">${c.split('/').pop()}</span>`),
+              '',
+            )
+          : Portal.html`<span style="font-size:11px;color:#9ca3af;">No direct component imports detected</span>`
+      }</div>
       <div class="sec-title">Endpoints (${(st.endpoints || []).length})</div>
-      <div>${eps.length ? eps.map((e) => `<span class="pill" style="border-color:#38bdf8;">${Portal.esc.html(e)}</span>`).join('') : '<span style="font-size:11px;color:#9ca3af;">Pure local state</span>'}</div>
-      ${deps.length ? `<div class="sec-title">Cross-Store Coupling</div><div>${deps.map((d) => `<span class="pill" style="border-color:#f59e0b;">${Portal.esc.html(d)}</span>`).join('')}</div>` : ''}
+      <div>${
+        eps.length
+          ? Portal.html.join(
+              eps.map((e) => Portal.html`<span class="pill" style="border-color:#38bdf8;">${e}</span>`),
+              '',
+            )
+          : Portal.html`<span style="font-size:11px;color:#9ca3af;">Pure local state</span>`
+      }</div>
+      ${
+        deps.length
+          ? Portal.html`<div class="sec-title">Cross-Store Coupling</div><div>${Portal.html.join(
+              deps.map((d) => Portal.html`<span class="pill" style="border-color:#f59e0b;">${d}</span>`),
+              '',
+            )}</div>`
+          : ''
+      }
     </div>`;
-    })
-    .join('');
+    }),
+    '',
+  );
 }
 
 async function boot() {

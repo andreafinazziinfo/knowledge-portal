@@ -51,11 +51,12 @@
   function htmlTag(strings) {
     var out = strings[0];
     for (var i = 1; i < arguments.length; i++) out += part(arguments[i]) + strings[i];
-    return new SafeHtml(out);
+    return out === '' ? '' : new SafeHtml(out);
   }
   // Array.prototype.join for markup: SafeHtml items are kept, everything else is escaped.
   htmlTag.join = function (items, sep) {
-    return new SafeHtml(Array.prototype.map.call(items || [], part).join(sep === undefined ? '' : part(sep)));
+    var out = Array.prototype.map.call(items || [], part).join(sep === undefined ? '' : part(sep));
+    return out === '' ? '' : new SafeHtml(out);
   };
 
   var TOKEN_KEY = 'portal.apiToken';

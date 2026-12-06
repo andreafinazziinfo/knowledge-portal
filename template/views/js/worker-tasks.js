@@ -58,38 +58,38 @@ function renderBeatGantt(beats) {
     return { beat: b, hours: hrs };
   });
   const maxLoad = Math.max(1, ...hourlyLoad);
-  let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" style="display:block;">`;
+  let svg = Portal.html`<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" style="display:block;">`;
   // Peak load strip
   for (let h = 0; h < 24; h++) {
     const x = leftPad + (h / 24) * axisW;
     const bw = axisW / 24 - 2;
     const bh = Math.round((hourlyLoad[h] / maxLoad) * 20);
     const col = hourlyLoad[h] >= maxLoad && hourlyLoad[h] > 1 ? '#f59e0b' : '#38bdf8';
-    svg += `<rect x="${x.toFixed(1)}" y="${(28 - bh).toFixed(1)}" width="${bw.toFixed(1)}" height="${bh}" rx="2" fill="${col}" fill-opacity="0.55"/>`;
+    svg = Portal.html`${svg}${Portal.html`<rect x="${x.toFixed(1)}" y="${(28 - bh).toFixed(1)}" width="${bw.toFixed(1)}" height="${bh}" rx="2" fill="${col}" fill-opacity="0.55"/>`}`;
   }
-  svg += `<text x="8" y="22" fill="#94a3b8" font-size="10.5" font-weight="700">HOURLY PEAKS</text>`;
+  svg = Portal.html`${svg}<text x="8" y="22" fill="#94a3b8" font-size="10.5" font-weight="700">HOURLY PEAKS</text>`;
   // Vertical gridlines every 3h
   for (let h = 0; h <= 24; h += 3) {
     const x = leftPad + (h / 24) * axisW;
-    svg += `<line x1="${x.toFixed(1)}" y1="34" x2="${x.toFixed(1)}" y2="${H - 12}" stroke="#334155" stroke-dasharray="3,3" stroke-width="1"/>`;
-    svg += `<text x="${x.toFixed(1)}" y="46" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="ui-monospace,monospace">${String(h).padStart(2, '0')}:00</text>`;
+    svg = Portal.html`${svg}${Portal.html`<line x1="${x.toFixed(1)}" y1="34" x2="${x.toFixed(1)}" y2="${H - 12}" stroke="#334155" stroke-dasharray="3,3" stroke-width="1"/>`}`;
+    svg = Portal.html`${svg}${Portal.html`<text x="${x.toFixed(1)}" y="46" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="ui-monospace,monospace">${String(h).padStart(2, '0')}:00</text>`}`;
   }
   if (!parsed.length) {
-    svg += `<text x="${leftPad + axisW / 2}" y="${H / 2 + 18}" text-anchor="middle" fill="#94a3b8" font-size="12">No Beat schedules match current filter</text>`;
+    svg = Portal.html`${svg}${Portal.html`<text x="${leftPad + axisW / 2}" y="${H / 2 + 18}" text-anchor="middle" fill="#94a3b8" font-size="12">No Beat schedules match current filter</text>`}`;
   } else {
     parsed.forEach((item, idx) => {
       const y = 60 + idx * rowH;
       const label = String(item.beat.name || item.beat.task || 'beat').slice(0, 26);
-      svg += `<text x="8" y="${y + 13}" fill="#e2e8f0" font-size="11" font-family="ui-monospace,monospace">${Portal.esc.html(label)}</text>`;
-      svg += `<line x1="${leftPad}" y1="${y + 9}" x2="${W - rightPad}" y2="${y + 9}" stroke="#1e293b" stroke-width="4" stroke-linecap="round"/>`;
+      svg = Portal.html`${svg}${Portal.html`<text x="8" y="${y + 13}" fill="#e2e8f0" font-size="11" font-family="ui-monospace,monospace">${label}</text>`}`;
+      svg = Portal.html`${svg}${Portal.html`<line x1="${leftPad}" y1="${y + 9}" x2="${W - rightPad}" y2="${y + 9}" stroke="#1e293b" stroke-width="4" stroke-linecap="round"/>`}`;
       item.hours.forEach((h) => {
         const cx = leftPad + (h / 24) * axisW;
-        svg += `<circle cx="${cx.toFixed(1)}" cy="${y + 9}" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1"><title>${Portal.esc.html(label)} @ ${String(Math.floor(h)).padStart(2, '0')}:00 UTC (${Portal.esc.html(item.beat.schedule)})</title></circle>`;
+        svg = Portal.html`${svg}${Portal.html`<circle cx="${cx.toFixed(1)}" cy="${y + 9}" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1"><title>${label} @ ${String(Math.floor(h)).padStart(2, '0')}:00 UTC (${item.beat.schedule})</title></circle>`}`;
       });
     });
   }
-  svg += '</svg>';
-  box.innerHTML = svg;
+  svg = Portal.html`${svg}</svg>`;
+  box.innerHTML = Portal.html`${svg}`;
 }
 
 function render() {
@@ -100,25 +100,24 @@ function render() {
   document.getElementById('wt-ts').textContent = DATA.generated_at ? `Updated ${DATA.generated_at}` : '';
 
   const withRetry = tasks.filter((t) => t.max_retries != null || t.autoretry_for).length;
-  document.getElementById('wt-kpis').innerHTML = [
-    [tasks.length, 'Worker Tasks'],
-    [beats.length, 'Beat Schedules'],
-    [queues.length, 'Queues'],
-    [s.producers_count || 0, 'Producer Call Sites'],
-    [withRetry, 'Tasks w/ Retry Policy'],
-  ]
-    .map(
-      ([v, l]) =>
-        `<div class="kpi"><div class="kpi-v">${Portal.esc.html(v)}</div><div class="kpi-l">${Portal.esc.html(l)}</div></div>`,
-    )
-    .join('');
+  document.getElementById('wt-kpis').innerHTML = Portal.html.join(
+    [
+      [tasks.length, 'Worker Tasks'],
+      [beats.length, 'Beat Schedules'],
+      [queues.length, 'Queues'],
+      [s.producers_count || 0, 'Producer Call Sites'],
+      [withRetry, 'Tasks w/ Retry Policy'],
+    ].map(([v, l]) => Portal.html`<div class="kpi"><div class="kpi-v">${v}</div><div class="kpi-l">${l}</div></div>`),
+    '',
+  );
 
-  document.getElementById('wt-queues').innerHTML = ['all', ...queues]
-    .map(
+  document.getElementById('wt-queues').innerHTML = Portal.html.join(
+    ['all', ...queues].map(
       (q) =>
-        `<button class="chip ${queueFilter === q ? 'active' : ''}" data-action="setQueue" data-arg="${Portal.esc.html(q)}">${Portal.esc.html(q)}</button>`,
-    )
-    .join('');
+        Portal.html`<button class="chip ${queueFilter === q ? 'active' : ''}" data-action="setQueue" data-arg="${q}">${q}</button>`,
+    ),
+    '',
+  );
 
   const q = (document.getElementById('wt-q').value || '').trim().toLowerCase();
   const fTasks = tasks.filter((t) => {
@@ -130,57 +129,65 @@ function render() {
     return !q || JSON.stringify(b).toLowerCase().includes(q);
   });
 
-  document.getElementById('wt-tasks-body').innerHTML = fTasks.length
-    ? fTasks
-        .map((t) => {
-          const prods = (t.producers || [])
-            .slice(0, 6)
-            .map(
-              (p) =>
-                `<span class="pill"><span class="link" data-action="openInReader" data-arg="${Portal.esc.html(p.file)}">${Portal.esc.html(p.file.split('/').pop())}:${Portal.esc.html(p.line)}</span> (${Portal.esc.html(p.call)})</span>`,
-            )
-            .join('');
-          const retryStr =
-            [
-              t.max_retries != null ? `max=${t.max_retries}` : '',
-              t.autoretry_for ? `auto=${JSON.stringify(t.autoretry_for)}` : '',
-            ]
-              .filter(Boolean)
-              .join(' · ') || '—';
-          const limStr =
-            [
-              t.soft_time_limit != null ? `soft=${t.soft_time_limit}s` : '',
-              t.time_limit != null ? `hard=${t.time_limit}s` : '',
-            ]
-              .filter(Boolean)
-              .join(' / ') || '—';
-          return `<tr>
-      <td><div><strong>${Portal.esc.html(t.function || t.name)}</strong></div><div style="font-size:10px;color:#9ca3af;"><span class="link" data-action="openInReader" data-arg="${Portal.esc.html(t.file)}">${Portal.esc.html(t.file)}:${Portal.esc.html(t.line)}</span></div></td>
-      <td><span class="q-badge">${Portal.esc.html(t.queue || 'default')}</span></td>
-      <td><span style="font-family:ui-monospace,monospace;font-size:11px;">${Portal.esc.html(retryStr)}</span></td>
-      <td><span style="font-family:ui-monospace,monospace;font-size:11px;">${Portal.esc.html(limStr)}</span></td>
-      <td>${Portal.esc.html(t.rate_limit ?? '—')}</td>
-      <td>${prods || '<span style="color:#9ca3af;">Beat / external only</span>'}</td>
+  document.getElementById('wt-tasks-body').innerHTML = Portal.html`${
+    fTasks.length
+      ? Portal.html.join(
+          fTasks.map((t) => {
+            const prods = Portal.html.join(
+              (t.producers || [])
+                .slice(0, 6)
+                .map(
+                  (p) =>
+                    Portal.html`<span class="pill"><span class="link" data-action="openInReader" data-arg="${p.file}">${p.file.split('/').pop()}:${p.line}</span> (${p.call})</span>`,
+                ),
+              '',
+            );
+            const retryStr =
+              [
+                t.max_retries != null ? `max=${t.max_retries}` : '',
+                t.autoretry_for ? `auto=${JSON.stringify(t.autoretry_for)}` : '',
+              ]
+                .filter(Boolean)
+                .join(' · ') || '—';
+            const limStr =
+              [
+                t.soft_time_limit != null ? `soft=${t.soft_time_limit}s` : '',
+                t.time_limit != null ? `hard=${t.time_limit}s` : '',
+              ]
+                .filter(Boolean)
+                .join(' / ') || '—';
+            return Portal.html`<tr>
+      <td><div><strong>${t.function || t.name}</strong></div><div style="font-size:10px;color:#9ca3af;"><span class="link" data-action="openInReader" data-arg="${t.file}">${t.file}:${t.line}</span></div></td>
+      <td><span class="q-badge">${t.queue || 'default'}</span></td>
+      <td><span style="font-family:ui-monospace,monospace;font-size:11px;">${retryStr}</span></td>
+      <td><span style="font-family:ui-monospace,monospace;font-size:11px;">${limStr}</span></td>
+      <td>${t.rate_limit ?? '—'}</td>
+      <td>${prods || Portal.html`<span style="color:#9ca3af;">Beat / external only</span>`}</td>
     </tr>`;
-        })
-        .join('')
-    : '<tr><td colspan="6" class="empty">No worker tasks match the current filter.</td></tr>';
+          }),
+          '',
+        )
+      : Portal.html`<tr><td colspan="6" class="empty">No worker tasks match the current filter.</td></tr>`
+  }`;
 
   renderBeatGantt(fBeats);
 
-  document.getElementById('wt-beat-body').innerHTML = fBeats.length
-    ? fBeats
-        .map(
-          (b) => `<tr>
-    <td><strong>${Portal.esc.html(b.name)}</strong></td>
-    <td><code>${Portal.esc.html(b.task)}</code></td>
-    <td><span class="pill">${Portal.esc.html(b.schedule)}</span></td>
-    <td><span class="q-badge">${Portal.esc.html(b.queue || 'default')}</span></td>
-    <td><span class="link" data-action="openInReader" data-arg="${Portal.esc.html(b.file)}">${Portal.esc.html(b.file)}:${Portal.esc.html(b.line)}</span></td>
+  document.getElementById('wt-beat-body').innerHTML = Portal.html`${
+    fBeats.length
+      ? Portal.html.join(
+          fBeats.map(
+            (b) => Portal.html`<tr>
+    <td><strong>${b.name}</strong></td>
+    <td><code>${b.task}</code></td>
+    <td><span class="pill">${b.schedule}</span></td>
+    <td><span class="q-badge">${b.queue || 'default'}</span></td>
+    <td><span class="link" data-action="openInReader" data-arg="${b.file}">${b.file}:${b.line}</span></td>
   </tr>`,
+          ),
+          '',
         )
-        .join('')
-    : '<tr><td colspan="5" class="empty">No Beat schedules match the current filter.</td></tr>';
+      : Portal.html`<tr><td colspan="5" class="empty">No Beat schedules match the current filter.</td></tr>`
+  }`;
 }
 
 async function boot() {

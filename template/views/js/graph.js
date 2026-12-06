@@ -123,7 +123,7 @@ function toggleCycles() {
     }
   } else {
     if (info) {
-      info.innerHTML = `<div style="color:#ef4444; font-weight:700; font-size:13px;">⚠️ ${cycleNodes.size} Nodi in Dipendenze Cicliche</div><div style="font-size:12px; color:#b4b4b4; margin-top:4px;">I nodi ciclici sono evidenziati in <strong>rosso brillante</strong>. Gli altri nodi sono attenuati.</div>`;
+      info.innerHTML = Portal.html`<div style="color:#ef4444; font-weight:700; font-size:13px;">⚠️ ${cycleNodes.size} Nodi in Dipendenze Cicliche</div><div style="font-size:12px; color:#b4b4b4; margin-top:4px;">I nodi ciclici sono evidenziati in <strong>rosso brillante</strong>. Gli altri nodi sono attenuati.</div>`;
     }
     if (visNodesDataSet) {
       const updates = allNodesData.map((n) => {
@@ -169,7 +169,7 @@ function toggleOrphans() {
 
   const info = document.getElementById('info-content');
   if (info) {
-    info.innerHTML = `<div style="color:#f59e0b; font-weight:700; font-size:13px;">⚪ ${orphanNodes.size} orphan / isolated nodes</div><div style="font-size:12px; color:#b4b4b4; margin-top:4px;">Nodi senza alcuna connessione in entrata o uscita (possibile codice morto o note non referenziate).</div>`;
+    info.innerHTML = Portal.html`<div style="color:#f59e0b; font-weight:700; font-size:13px;">⚪ ${orphanNodes.size} orphan / isolated nodes</div><div style="font-size:12px; color:#b4b4b4; margin-top:4px;">Nodi senza alcuna connessione in entrata o uscita (possibile codice morto o note non referenziate).</div>`;
   }
 
   if (visNodesDataSet) {
@@ -215,7 +215,7 @@ function initGraph() {
     const count = commCounts[cid];
     const item = document.createElement('div');
     item.className = 'legend-item';
-    item.innerHTML = `<div class="legend-dot" style="background:${Portal.esc.attr(color)};"></div><div class="legend-label">${Portal.esc.html(name)}</div><div class="legend-count">${Portal.esc.html(count)}</div>`;
+    item.innerHTML = Portal.html`<div class="legend-dot" style="background:${color};"></div><div class="legend-label">${name}</div><div class="legend-count">${count}</div>`;
     legendList.appendChild(item);
   });
 
@@ -317,14 +317,14 @@ function initGraph() {
       const n = allNodesData.find((x) => x.id === p.nodes[0]);
       if (n) {
         const isEgoActive = egoNodeId === n.id;
-        document.getElementById('info-content').innerHTML = `
-          <strong style="color:#f8fafc; font-size:13px;">${Portal.esc.html(n.label)}</strong>
-          <div style="font-size:11px; color:#8b8b8b; margin-top:4px; font-family:monospace; word-break:break-all;">${Portal.esc.html(n.path)}</div>
+        document.getElementById('info-content').innerHTML = Portal.html`
+          <strong style="color:#f8fafc; font-size:13px;">${n.label}</strong>
+          <div style="font-size:11px; color:#8b8b8b; margin-top:4px; font-family:monospace; word-break:break-all;">${n.path}</div>
           <div style="display:flex; gap:6px; margin-top:10px; flex-wrap:wrap;">
-            <button data-action="openNodeInReader" data-arg="${Portal.esc.html(n.path)}" style="flex:1; padding:6px 10px; background:#0284c7; color:#fff; border:none; border-radius:6px; cursor:pointer; font-size:11px; font-weight:600;">
+            <button data-action="openNodeInReader" data-arg="${n.path}" style="flex:1; padding:6px 10px; background:#0284c7; color:#fff; border:none; border-radius:6px; cursor:pointer; font-size:11px; font-weight:600;">
               📖 Open in Reader
             </button>
-            <button data-action="toggleEgoNetwork" data-arg="${Portal.esc.html(n.id)}" style="flex:1; padding:6px 10px; background:${isEgoActive ? '#ef4444' : '#232323'}; color:#fff; border:1px solid ${isEgoActive ? '#ef4444' : 'rgba(255, 255, 255, 0.14)'}; border-radius:6px; cursor:pointer; font-size:11px; font-weight:600;">
+            <button data-action="toggleEgoNetwork" data-arg="${n.id}" style="flex:1; padding:6px 10px; background:${isEgoActive ? '#ef4444' : '#232323'}; color:#fff; border:1px solid ${isEgoActive ? '#ef4444' : 'rgba(255, 255, 255, 0.14)'}; border-radius:6px; cursor:pointer; font-size:11px; font-weight:600;">
               ${isEgoActive ? '↺ Show all' : '🎯 Isolate neighbours'}
             </button>
           </div>

@@ -48,8 +48,8 @@ function renderDag(d) {
     });
   });
 
-  const edgePaths = edges
-    .map((e) => {
+  const edgePaths = Portal.html.join(
+    edges.map((e) => {
       const s = pos[e.source],
         t = pos[e.target];
       if (!s || !t) return '';
@@ -58,25 +58,27 @@ function renderDag(d) {
         x2 = t.x,
         y2 = t.y + 15;
       const mx = (x1 + x2) / 2;
-      return `<path d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}" fill="none" stroke="rgba(148,163,184,0.45)" stroke-width="1.6"/>`;
-    })
-    .join('');
+      return Portal.html`<path d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}" fill="none" stroke="rgba(148,163,184,0.45)" stroke-width="1.6"/>`;
+    }),
+    '',
+  );
 
-  const nodeEls = nodes
-    .map((n) => {
+  const nodeEls = Portal.html.join(
+    nodes.map((n) => {
       const p = pos[n.id];
       if (!p) return '';
       const col = ciColor(n.ci_status);
       const lbl = (n.label || n.id).slice(0, 24);
-      return `<g transform="translate(${p.x},${p.y})">
+      return Portal.html`<g transform="translate(${p.x},${p.y})">
       <rect width="172" height="30" rx="6" fill="#191919" stroke="${col}" stroke-width="1.4"/>
       <circle cx="11" cy="15" r="4" fill="${col}"/>
-      <text x="21" y="19" fill="#ececec" font-size="11" font-family="Inter,system-ui,sans-serif">${Portal.esc.html(lbl)}</text>
+      <text x="21" y="19" fill="#ececec" font-size="11" font-family="Inter,system-ui,sans-serif">${lbl}</text>
     </g>`;
-    })
-    .join('');
+    }),
+    '',
+  );
 
-  box.innerHTML = `<svg width="100%" viewBox="0 0 ${W} ${H}" style="display:block;min-width:${Math.min(W, 600)}px;">${edgePaths}${nodeEls}</svg>`;
+  box.innerHTML = Portal.html`<svg width="100%" viewBox="0 0 ${W} ${H}" style="display:block;min-width:${Math.min(W, 600)}px;">${edgePaths}${nodeEls}</svg>`;
   if (window.PortalSVGViewport)
     window.PortalSVGViewport.attach(box, { minZoom: 0.3, maxZoom: 4, exportName: 'git-pr-dag.svg' });
   else
@@ -102,20 +104,21 @@ function renderWorktrees() {
       '<tr><td colspan="6" style="color:var(--text-muted,#8b8b8b);text-align:center;padding:18px;">No matching worktrees.</td></tr>';
     return;
   }
-  tbody.innerHTML = rows
-    .map(
-      (w) => `
+  tbody.innerHTML = Portal.html.join(
+    rows.map(
+      (w) => Portal.html`
     <tr>
-      <td><strong>${Portal.esc.html(w.name)}</strong>${w.is_primary ? ' <span class="badge st-locked">primary</span>' : ''}</td>
-      <td><code>${Portal.esc.html(w.branch)}</code></td>
-      <td><code>${Portal.esc.html(w.head || '-')}</code></td>
-      <td><span class="badge st-${Portal.esc.html(w.status)}">${Portal.esc.html(w.status)}</span></td>
+      <td><strong>${w.name}</strong>${w.is_primary ? Portal.html` <span class="badge st-locked">primary</span>` : ''}</td>
+      <td><code>${w.branch}</code></td>
+      <td><code>${w.head || '-'}</code></td>
+      <td><span class="badge st-${w.status}">${w.status}</span></td>
       <td>${w.modified_files ?? 0}</td>
       <td>${w.age_days == null ? '-' : w.age_days}</td>
     </tr>
   `,
-    )
-    .join('');
+    ),
+    '',
+  );
 }
 
 function render(d) {
@@ -124,46 +127,53 @@ function render(d) {
   document.getElementById('gd-sub').textContent =
     `Default branch: ${d.default_branch || 'main'} · Current: ${d.current_branch || '-'} (${d.head_sha || '-'})`;
 
-  document.getElementById('gd-kpis').innerHTML = [
-    { v: s.total_worktrees ?? 0, l: 'Total Worktrees', col: '#38bdf8' },
-    { v: s.clean_worktrees ?? 0, l: 'Clean', col: '#34d399' },
-    { v: s.dirty_worktrees ?? 0, l: 'Dirty', col: (s.dirty_worktrees || 0) > 0 ? '#fbbf24' : '#34d399' },
-    { v: s.detached_worktrees ?? 0, l: 'Detached', col: '#c084fc' },
-    { v: s.stale_worktrees ?? 0, l: 'Stale (>14d)', col: (s.stale_worktrees || 0) > 0 ? '#ef4444' : '#34d399' },
-    { v: s.open_prs_count ?? 0, l: 'Open PRs', col: '#38bdf8' },
-    { v: s.stacked_chains_count ?? 0, l: 'Stacked Chains', col: '#fbbf24' },
-    { v: s.workflows_count ?? 0, l: 'CI Workflows', col: '#ececec' },
-  ]
-    .map(
+  document.getElementById('gd-kpis').innerHTML = Portal.html.join(
+    [
+      { v: s.total_worktrees ?? 0, l: 'Total Worktrees', col: '#38bdf8' },
+      { v: s.clean_worktrees ?? 0, l: 'Clean', col: '#34d399' },
+      { v: s.dirty_worktrees ?? 0, l: 'Dirty', col: (s.dirty_worktrees || 0) > 0 ? '#fbbf24' : '#34d399' },
+      { v: s.detached_worktrees ?? 0, l: 'Detached', col: '#c084fc' },
+      { v: s.stale_worktrees ?? 0, l: 'Stale (>14d)', col: (s.stale_worktrees || 0) > 0 ? '#ef4444' : '#34d399' },
+      { v: s.open_prs_count ?? 0, l: 'Open PRs', col: '#38bdf8' },
+      { v: s.stacked_chains_count ?? 0, l: 'Stacked Chains', col: '#fbbf24' },
+      { v: s.workflows_count ?? 0, l: 'CI Workflows', col: '#ececec' },
+    ].map(
       (k) =>
-        `<div class="kpi"><div class="kpi-v" style="color:${k.col};">${Portal.esc.html(k.v)}</div><div class="kpi-l">${Portal.esc.html(k.l)}</div></div>`,
-    )
-    .join('');
+        Portal.html`<div class="kpi"><div class="kpi-v" style="color:${k.col};">${k.v}</div><div class="kpi-l">${k.l}</div></div>`,
+    ),
+    '',
+  );
 
   renderDag(d);
   renderWorktrees();
 
   const mo = d.merge_order || [];
   document.getElementById('merge-cnt').textContent = `${mo.length} steps`;
-  document.getElementById('merge-list').innerHTML = mo.length
-    ? mo
-        .map(
-          (m) =>
-            `<div class="merge-item"><strong>${Portal.esc.html(m.step)}. #${Portal.esc.html(m.pr_number)}</strong> ${Portal.esc.html(m.title)}<div style="font-size:11px;color:var(--text-muted,#8b8b8b);margin-top:3px;"><code>${Portal.esc.html(m.head)}</code> → <code>${Portal.esc.html(m.base)}</code> · CI: <strong style="color:${ciColor(m.ci_status)};">${Portal.esc.html(m.ci_status)}</strong></div></div>`,
+  document.getElementById('merge-list').innerHTML = Portal.html`${
+    mo.length
+      ? Portal.html.join(
+          mo.map(
+            (m) =>
+              Portal.html`<div class="merge-item"><strong>${m.step}. #${m.pr_number}</strong> ${m.title}<div style="font-size:11px;color:var(--text-muted,#8b8b8b);margin-top:3px;"><code>${m.head}</code> → <code>${m.base}</code> · CI: <strong style="color:${ciColor(m.ci_status)};">${m.ci_status}</strong></div></div>`,
+          ),
+          '',
         )
-        .join('')
-    : '<div style="font-size:12px;color:var(--text-muted,#8b8b8b);">No open stacked PRs (offline or zero open PRs). Local branches are shown in the DAG.</div>';
+      : Portal.html`<div style="font-size:12px;color:var(--text-muted,#8b8b8b);">No open stacked PRs (offline or zero open PRs). Local branches are shown in the DAG.</div>`
+  }`;
 
   const wfs = d.workflows || [];
   document.getElementById('wf-cnt').textContent = `${wfs.length} workflows`;
-  document.getElementById('wf-list').innerHTML = wfs.length
-    ? wfs
-        .map(
-          (wf) =>
-            `<div class="wf-chip"><strong>${Portal.esc.html(wf.name)}</strong><div style="font-size:10.5px;color:var(--text-muted,#8b8b8b);margin-top:2px;">${Portal.esc.html(wf.file)} · ${Portal.esc.html((wf.triggers || []).join(', ') || 'manual')}</div></div>`,
+  document.getElementById('wf-list').innerHTML = Portal.html`${
+    wfs.length
+      ? Portal.html.join(
+          wfs.map(
+            (wf) =>
+              Portal.html`<div class="wf-chip"><strong>${wf.name}</strong><div style="font-size:10.5px;color:var(--text-muted,#8b8b8b);margin-top:2px;">${wf.file} · ${(wf.triggers || []).join(', ') || 'manual'}</div></div>`,
+          ),
+          '',
         )
-        .join('')
-    : '<div style="font-size:12px;color:var(--text-muted,#8b8b8b);">No .github/workflows/*.yml detected.</div>';
+      : Portal.html`<div style="font-size:12px;color:var(--text-muted,#8b8b8b);">No .github/workflows/*.yml detected.</div>`
+  }`;
 }
 
 async function loadData(refresh) {

@@ -184,23 +184,26 @@ window.addEventListener('DOMContentLoaded', () => {
     `${allNodes.length.toLocaleString()} modules across 5 Z-planes • ${fastLinks.length} animated / ${fullLinks.length} total links`;
 
   const btnWrap = document.getElementById('layer-btns');
-  btnWrap.innerHTML =
-    `<button class="btn active" data-lid="ALL" data-action="filterLayer" data-arg="ALL">All 5 Planes</button>` +
+  btnWrap.innerHTML = Portal.html`<button class="btn active" data-lid="ALL" data-action="filterLayer" data-arg="ALL">All 5 Planes</button>${Portal.html.join(
     LAYERS.map(
       (l) =>
-        `<button class="btn" data-lid="${l.id}" data-action="filterLayer" data-arg="${l.id}">${Portal.esc.html(l.name.split('/')[0].trim())}</button>`,
-    ).join('') +
-    `<button class="btn active" id="btn-perf" data-action="toggleFastMode">60 FPS (${fastLinks.length})</button>`;
+        Portal.html`<button class="btn" data-lid="${l.id}" data-action="filterLayer" data-arg="${l.id}">${l.name.split('/')[0].trim()}</button>`,
+    ),
+    '',
+  )}${Portal.html`<button class="btn active" id="btn-perf" data-action="toggleFastMode">60 FPS (${fastLinks.length})</button>`}`;
 
-  document.getElementById('legend-list').innerHTML = LAYERS.map(
-    (l) => `
+  document.getElementById('legend-list').innerHTML = Portal.html.join(
+    LAYERS.map(
+      (l) => Portal.html`
     <div class="legend-item" role="button" tabindex="0" data-action="filterLayer" data-arg="${l.id}">
       <div class="legend-dot" style="background:${l.color};"></div>
-      <div class="legend-label">${Portal.esc.html(l.name)}</div>
+      <div class="legend-label">${l.name}</div>
       <div class="legend-count">${layerCounts.get(l.id) || 0}</div>
     </div>
   `,
-  ).join('');
+    ),
+    '',
+  );
 
   const el = document.getElementById('3d-canvas');
   fg = window

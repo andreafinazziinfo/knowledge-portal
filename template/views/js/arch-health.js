@@ -15,7 +15,7 @@
 
   const tip = document.getElementById('ah-tip');
   function showTip(ev, html) {
-    tip.innerHTML = html;
+    tip.innerHTML = Portal.html`${html}`;
     tip.style.display = 'block';
     tip.style.left = ev.clientX + 12 + 'px';
     tip.style.top = ev.clientY - 10 + 'px';
@@ -69,12 +69,13 @@
     { lbl: 'AI Readiness', val: ai.score != null ? `${ai.score}/100` : 'N/A' },
     { lbl: 'Orphan Files', val: (s.orphan_count || 0).toLocaleString() },
   ];
-  document.getElementById('ah-kpis').innerHTML = kpis
-    .map(
+  document.getElementById('ah-kpis').innerHTML = Portal.html.join(
+    kpis.map(
       (k) =>
-        `<div class="ah-kpi"><div class="ah-kpi-val">${Portal.esc.html(k.val)}</div><div class="ah-kpi-lbl">${Portal.esc.html(k.lbl)}</div></div>`,
-    )
-    .join('');
+        Portal.html`<div class="ah-kpi"><div class="ah-kpi-val">${k.val}</div><div class="ah-kpi-lbl">${k.lbl}</div></div>`,
+    ),
+    '',
+  );
 
   // 1. Radar
   if (typeof d3 !== 'undefined' && data.radar) {
@@ -126,7 +127,7 @@
         .attr('cy', polyPts[i][1])
         .attr('r', 4)
         .attr('fill', '#fff')
-        .on('mousemove', (ev) => showTip(ev, `<strong>${Portal.esc.html(k)}</strong>: ${Portal.esc.html(v)}/100`))
+        .on('mousemove', (ev) => showTip(ev, Portal.html`<strong>${k}</strong>: ${v}/100`))
         .on('mouseleave', hideTip);
     });
   }
@@ -168,10 +169,7 @@
       .attr('r', 4)
       .attr('fill', '#ffffff')
       .on('mousemove', (ev, d) =>
-        showTip(
-          ev,
-          `Score: <strong>${Portal.esc.html(d.health_score)}/100</strong> (${Portal.esc.html(d.grade)}) · Cycles: ${Portal.esc.html(d.cycle_count)}`,
-        ),
+        showTip(ev, Portal.html`Score: <strong>${d.health_score}/100</strong> (${d.grade}) · Cycles: ${d.cycle_count}`),
       )
       .on('mouseleave', hideTip);
   }
@@ -179,14 +177,17 @@
   // 3. Fix Queue
   const fq = data.fix_queue || [];
   document.getElementById('cnt-fix').textContent = fq.length;
-  document.getElementById('list-fix').innerHTML = fq.length
-    ? fq
-        .map(
-          (f) =>
-            `<div class="ah-row"><span class="ah-prio ${f.priority === 'P0' ? 'ah-p0' : f.priority === 'P1' ? 'ah-p1' : 'ah-p2'}">${Portal.esc.html(f.priority)}</span><strong>[${Portal.esc.html(f.category)}]</strong> <code>${Portal.esc.html(f.target)}</code> — ${Portal.esc.html(f.action)}</div>`,
+  document.getElementById('list-fix').innerHTML = Portal.html`${
+    fq.length
+      ? Portal.html.join(
+          fq.map(
+            (f) =>
+              Portal.html`<div class="ah-row"><span class="ah-prio ${f.priority === 'P0' ? 'ah-p0' : f.priority === 'P1' ? 'ah-p1' : 'ah-p2'}">${f.priority}</span><strong>[${f.category}]</strong> <code>${f.target}</code> — ${f.action}</div>`,
+          ),
+          '',
         )
-        .join('')
-    : '<div class="ah-empty">Zero critical architectural issues in fix queue!</div>';
+      : Portal.html`<div class="ah-empty">Zero critical architectural issues in fix queue!</div>`
+  }`;
 
   // 4. Martin Scatter
   if (typeof d3 !== 'undefined' && Array.isArray(data.martin_metrics) && data.martin_metrics.length) {
@@ -240,7 +241,7 @@
       .on('mousemove', (ev, d) =>
         showTip(
           ev,
-          `<strong>${Portal.esc.html(d.domain)}</strong><br>Files:${Portal.esc.html(d.files)} · Ca:${Portal.esc.html(d.ca)} · Ce:${Portal.esc.html(d.ce)}<br>I=${Portal.esc.html(d.instability)} · A=${Portal.esc.html(d.abstractness)} · D=${Portal.esc.html(d.distance)} (${Portal.esc.html(d.zone)})`,
+          Portal.html`<strong>${d.domain}</strong><br>Files:${d.files} · Ca:${d.ca} · Ce:${d.ce}<br>I=${d.instability} · A=${d.abstractness} · D=${d.distance} (${d.zone})`,
         ),
       )
       .on('mouseleave', hideTip);
@@ -286,7 +287,7 @@
           .on('mousemove', (ev) =>
             showTip(
               ev,
-              `<strong>${Portal.esc.html(doms[i])}</strong> → <strong>${Portal.esc.html(doms[j])}</strong>: ${v}${cyc ? ' (cycle!)' : ''}`,
+              Portal.html`<strong>${doms[i]}</strong> → <strong>${doms[j]}</strong>: ${v}${cyc ? ' (cycle!)' : ''}`,
             ),
           )
           .on('mouseleave', hideTip);
@@ -297,26 +298,32 @@
   // Cycles & Hubs
   const cycles = data.cycles || [];
   document.getElementById('cnt-cycles').textContent = cycles.length;
-  document.getElementById('list-cycles').innerHTML = cycles.length
-    ? cycles
-        .map(
-          (c, i) =>
-            `<div class="ah-cycle"><strong>Cycle #${i + 1}:</strong> ${Portal.esc.html(c.join(' → '))} → ${Portal.esc.html(c[0])}</div>`,
+  document.getElementById('list-cycles').innerHTML = Portal.html`${
+    cycles.length
+      ? Portal.html.join(
+          cycles.map(
+            (c, i) =>
+              Portal.html`<div class="ah-cycle"><strong>Cycle #${i + 1}:</strong> ${c.join(' → ')} → ${c[0]}</div>`,
+          ),
+          '',
         )
-        .join('')
-    : '<div class="ah-empty">No dependency cycles detected.</div>';
+      : Portal.html`<div class="ah-empty">No dependency cycles detected.</div>`
+  }`;
 
   const hubs = data.god_files || [];
   document.getElementById('cnt-hubs').textContent = hubs.length;
   const maxDeg = Math.max(1, ...hubs.map((h) => h.total_degree || 1));
-  document.getElementById('list-hubs').innerHTML = hubs.length
-    ? hubs
-        .map(
-          (h) =>
-            `<div class="ah-bar-row"><div class="ah-bar-head"><span class="ah-bar-path">${Portal.esc.html(h.path || h.id)}</span><span class="ah-bar-meta">in:${Portal.esc.html(h.in_degree)} · out:${Portal.esc.html(h.out_degree)}</span></div><div class="ah-bar-track"><div class="ah-bar-fill" style="width:${Math.max(6, Math.round((100 * (h.total_degree || 1)) / maxDeg))}%"></div></div></div>`,
+  document.getElementById('list-hubs').innerHTML = Portal.html`${
+    hubs.length
+      ? Portal.html.join(
+          hubs.map(
+            (h) =>
+              Portal.html`<div class="ah-bar-row"><div class="ah-bar-head"><span class="ah-bar-path">${h.path || h.id}</span><span class="ah-bar-meta">in:${h.in_degree} · out:${h.out_degree}</span></div><div class="ah-bar-track"><div class="ah-bar-fill" style="width:${Math.max(6, Math.round((100 * (h.total_degree || 1)) / maxDeg))}%"></div></div></div>`,
+          ),
+          '',
         )
-        .join('')
-    : '<div class="ah-empty">No high-coupling god-files detected.</div>';
+      : Portal.html`<div class="ah-empty">No high-coupling god-files detected.</div>`
+  }`;
 
   function openInReader(filePath) {
     if (!filePath) return;
@@ -393,7 +400,7 @@
         .on('mousemove', (ev, d) =>
           showTip(
             ev,
-            `<strong>${Portal.esc.html(d.path)}</strong><br>Commits: ${Portal.esc.html(d.commits)} · McCabe: ${Portal.esc.html(d.mccabe)} · LOC: ${Portal.esc.html(d.loc)}<br><em>Click to open in Reader</em>`,
+            Portal.html`<strong>${d.path}</strong><br>Commits: ${d.commits} · McCabe: ${d.mccabe} · LOC: ${d.loc}<br><em>Click to open in Reader</em>`,
           ),
         )
         .on('mouseleave', hideTip)
@@ -444,7 +451,7 @@
         d3.select(this).attr('stroke-opacity', 1).attr('stroke-width', 2.8);
         showTip(
           ev,
-          `<strong>${Portal.esc.html(f.path)}</strong><br>LOC:${Portal.esc.html(f.loc)} · McCabe:${Portal.esc.html(f.mccabe)} · Cog:${Portal.esc.html(f.cognitive)} · MI:${Portal.esc.html(f.maintainability_index)}`,
+          Portal.html`<strong>${f.path}</strong><br>LOC:${f.loc} · McCabe:${f.mccabe} · Cog:${f.cognitive} · MI:${f.maintainability_index}`,
         );
       })
       .on('mouseleave', function () {
@@ -470,28 +477,34 @@
   }
 
   document.getElementById('cnt-hot').textContent = hots.length;
-  document.getElementById('list-hotspots').innerHTML = hots.length
-    ? hots
-        .map(
-          (h) =>
-            `<div class="ah-row" style="cursor:pointer;" data-action="openInReader" data-arg="${Portal.esc.html(h.path)}"><strong>${Portal.esc.html(h.path)}</strong> — ${Portal.esc.html(h.commits)} commits · ${Portal.esc.html(h.lines_churned)} LOC churned · McCabe <strong>${Portal.esc.html(h.max_mccabe ?? 1)}</strong> · CodeScene Risk <strong>${Portal.esc.html(h.codescene_risk ?? h.hotspot_score)}</strong></div>`,
+  document.getElementById('list-hotspots').innerHTML = Portal.html`${
+    hots.length
+      ? Portal.html.join(
+          hots.map(
+            (h) =>
+              Portal.html`<div class="ah-row" style="cursor:pointer;" data-action="openInReader" data-arg="${h.path}"><strong>${h.path}</strong> — ${h.commits} commits · ${h.lines_churned} LOC churned · McCabe <strong>${h.max_mccabe ?? 1}</strong> · CodeScene Risk <strong>${h.codescene_risk ?? h.hotspot_score}</strong></div>`,
+          ),
+          '',
         )
-        .join('')
-    : '<div class="ah-empty">Git history not available in this environment.</div>';
+      : Portal.html`<div class="ah-empty">Git history not available in this environment.</div>`
+  }`;
 
   const htcs = git.hidden_temporal_coupling || (hv4.codescene_risk || {}).hidden_temporal_coupling || [];
   const htcBadge = document.getElementById('cnt-htc');
   const htcList = document.getElementById('list-htc');
   if (htcBadge) htcBadge.textContent = htcs.length;
   if (htcList) {
-    htcList.innerHTML = htcs.length
-      ? htcs
-          .map(
-            (t) =>
-              `<div class="ah-row"><strong>${Portal.esc.html(t.co_changes)}×</strong> (${t.coupling_ratio_pct ?? Math.round((t.coupling_strength || 0) * 100)}%): <code style="cursor:pointer;color:#f59e0b;" data-action="openInReader" data-arg="${Portal.esc.html(t.file_a)}">${Portal.esc.html(t.file_a)}</code> ↔ <code style="cursor:pointer;color:#f59e0b;" data-action="openInReader" data-arg="${Portal.esc.html(t.file_b)}">${Portal.esc.html(t.file_b)}</code></div>`,
+    htcList.innerHTML = Portal.html`${
+      htcs.length
+        ? Portal.html.join(
+            htcs.map(
+              (t) =>
+                Portal.html`<div class="ah-row"><strong>${t.co_changes}×</strong> (${t.coupling_ratio_pct ?? Math.round((t.coupling_strength || 0) * 100)}%): <code style="cursor:pointer;color:#f59e0b;" data-action="openInReader" data-arg="${t.file_a}">${t.file_a}</code> ↔ <code style="cursor:pointer;color:#f59e0b;" data-action="openInReader" data-arg="${t.file_b}">${t.file_b}</code></div>`,
+            ),
+            '',
           )
-          .join('')
-      : '<div class="ah-empty">Zero hidden temporal coupling pairs (no-import co-changes &ge;3) detected.</div>';
+        : Portal.html`<div class="ah-empty">Zero hidden temporal coupling pairs (no-import co-changes &ge;3) detected.</div>`
+    }`;
   }
 
   const fg = data.fitness_gate || {};
@@ -508,120 +521,146 @@
     if (!fg.available) {
       fgList.innerHTML = '<div class="ah-empty">No <code>.arch-rules.json</code> configured in project root.</div>';
     } else if (!(fg.violations || []).length) {
-      fgList.innerHTML = `<div class="ah-row" style="color:#34d399;"><strong>PASS</strong> — All ${Portal.esc.html(fg.rules_count || 0)} architectural boundary rules satisfied (0 violations).</div>`;
+      fgList.innerHTML = Portal.html`<div class="ah-row" style="color:#34d399;"><strong>PASS</strong> — All ${fg.rules_count || 0} architectural boundary rules satisfied (0 violations).</div>`;
     } else {
-      fgList.innerHTML = fg.violations
-        .map(
+      fgList.innerHTML = Portal.html.join(
+        fg.violations.map(
           (v) =>
-            `<div class="ah-row"><span class="ah-prio" style="background:${v.severity === 'ERROR' ? '#ef4444' : '#f59e0b'};color:#0f0f0f;">${Portal.esc.html(v.severity)}</span><strong>${Portal.esc.html(v.rule_id)}</strong>: <code>${Portal.esc.html(v.source)}</code> → <code>${Portal.esc.html(v.target)}</code> — ${Portal.esc.html(v.message || '')}</div>`,
-        )
-        .join('');
+            Portal.html`<div class="ah-row"><span class="ah-prio" style="background:${v.severity === 'ERROR' ? '#ef4444' : '#f59e0b'};color:#0f0f0f;">${v.severity}</span><strong>${v.rule_id}</strong>: <code>${v.source}</code> → <code>${v.target}</code> — ${v.message || ''}</div>`,
+        ),
+        '',
+      );
     }
   }
 
   const tcs = git.temporal_coupling || [];
   document.getElementById('cnt-tc').textContent = tcs.length;
-  document.getElementById('list-tc').innerHTML = tcs.length
-    ? tcs
-        .map(
-          (t) =>
-            `<div class="ah-row"><strong>${Portal.esc.html(t.co_changes)}×</strong> co-changed: <code style="cursor:pointer;color:#38bdf8;" data-action="openInReader" data-arg="${Portal.esc.html(t.file_a)}">${Portal.esc.html(t.file_a)}</code> ↔ <code style="cursor:pointer;color:#38bdf8;" data-action="openInReader" data-arg="${Portal.esc.html(t.file_b)}">${Portal.esc.html(t.file_b)}</code></div>`,
+  document.getElementById('list-tc').innerHTML = Portal.html`${
+    tcs.length
+      ? Portal.html.join(
+          tcs.map(
+            (t) =>
+              Portal.html`<div class="ah-row"><strong>${t.co_changes}×</strong> co-changed: <code style="cursor:pointer;color:#38bdf8;" data-action="openInReader" data-arg="${t.file_a}">${t.file_a}</code> ↔ <code style="cursor:pointer;color:#38bdf8;" data-action="openInReader" data-arg="${t.file_b}">${t.file_b}</code></div>`,
+          ),
+          '',
         )
-        .join('')
-    : '<div class="ah-empty">No strong temporal coupling pairs (>=3 co-changes) detected.</div>';
+      : Portal.html`<div class="ah-empty">No strong temporal coupling pairs (>=3 co-changes) detected.</div>`
+  }`;
 
   document.getElementById('cnt-cc').textContent = cfiles.length;
-  document.getElementById('list-complex').innerHTML = cfiles.length
-    ? cfiles
-        .map(
-          (f) =>
-            `<div class="ah-row" style="cursor:pointer;" data-action="openInReader" data-arg="${Portal.esc.html(f.path)}"><strong>${Portal.esc.html(f.path)}</strong> — McCabe: <strong>${Portal.esc.html(f.mccabe)}</strong> · Cognitive: ${Portal.esc.html(f.cognitive)} · MI: <strong>${Portal.esc.html(f.maintainability_index)}/100</strong> · LOC: ${Portal.esc.html(f.loc)}${f.worst_fn ? ` · worst fn: <code>${Portal.esc.html(f.worst_fn.name)}()</code> (cc=${Portal.esc.html(f.worst_fn.mccabe)})` : ''}</div>`,
+  document.getElementById('list-complex').innerHTML = Portal.html`${
+    cfiles.length
+      ? Portal.html.join(
+          cfiles.map(
+            (f) =>
+              Portal.html`<div class="ah-row" style="cursor:pointer;" data-action="openInReader" data-arg="${f.path}"><strong>${f.path}</strong> — McCabe: <strong>${f.mccabe}</strong> · Cognitive: ${f.cognitive} · MI: <strong>${f.maintainability_index}/100</strong> · LOC: ${f.loc}${f.worst_fn ? Portal.html` · worst fn: <code>${f.worst_fn.name}()</code> (cc=${f.worst_fn.mccabe})` : ''}</div>`,
+          ),
+          '',
         )
-        .join('')
-    : '<div class="ah-empty">No complexity metrics computed yet.</div>';
+      : Portal.html`<div class="ah-empty">No complexity metrics computed yet.</div>`
+  }`;
 
   // Tab 4: Test-to-Code Ratio & Coverage
   const ext = data.extended_checks || {};
   const tr = ext.test_ratio || {};
   document.getElementById('tr-badge').textContent = `${tr.ratio_pct ?? 0}%`;
-  document.getElementById('list-tr').innerHTML = [
-    `<div class="ah-row"><strong>Production Source Files:</strong> ${Portal.esc.html(tr.prod_files ?? 0)}</div>`,
-    `<div class="ah-row"><strong>Test / Spec Files:</strong> ${Portal.esc.html(tr.test_files ?? 0)}</div>`,
-    `<div class="ah-row"><strong>Test-to-Code Ratio:</strong> <strong>${Portal.esc.html(tr.ratio_pct ?? 0)}%</strong></div>`,
-  ].join('');
+  document.getElementById('list-tr').innerHTML = Portal.html.join(
+    [
+      Portal.html`<div class="ah-row"><strong>Production Source Files:</strong> ${tr.prod_files ?? 0}</div>`,
+      Portal.html`<div class="ah-row"><strong>Test / Spec Files:</strong> ${tr.test_files ?? 0}</div>`,
+      Portal.html`<div class="ah-row"><strong>Test-to-Code Ratio:</strong> <strong>${tr.ratio_pct ?? 0}%</strong></div>`,
+    ],
+    '',
+  );
 
   document.getElementById('cov-badge').textContent = cov.available
     ? `${cov.overall_pct}% (${cov.files_measured} files)`
     : 'No report';
-  document.getElementById('list-cov').innerHTML = cov.available
-    ? (cov.lowest_covered || [])
-        .map(
-          (c) =>
-            `<div class="ah-row"><strong>${Portal.esc.html(c.coverage_pct)}%</strong> — <code>${Portal.esc.html(c.path)}</code></div>`,
+  document.getElementById('list-cov').innerHTML = Portal.html`${
+    cov.available
+      ? Portal.html.join(
+          (cov.lowest_covered || []).map(
+            (c) => Portal.html`<div class="ah-row"><strong>${c.coverage_pct}%</strong> — <code>${c.path}</code></div>`,
+          ),
+          '',
         )
-        .join('')
-    : '<div class="ah-empty">No coverage.xml or lcov.info found in workspace root. Run pytest --cov-report=xml or vitest --coverage to populate automatically.</div>';
+      : Portal.html`<div class="ah-empty">No coverage.xml or lcov.info found in workspace root. Run pytest --cov-report=xml or vitest --coverage to populate automatically.</div>`
+  }`;
 
   // Tab 5: Security Hygiene, Code Clones, Dependency Pinning, Layer Violations, SQL/Perf & DB Health
   const secF = (ext.security_hygiene || {}).findings || [];
   document.getElementById('cnt-sec').textContent = (ext.security_hygiene || {}).findings_count || 0;
-  document.getElementById('list-sec').innerHTML = secF.length
-    ? secF
-        .map(
-          (f) =>
-            `<div class="ah-row" style="cursor:pointer;" data-action="openInReader" data-arg="${Portal.esc.html(f.path)}"><strong>[${Portal.esc.html(f.rule)}]</strong> <code>${Portal.esc.html(f.path)}:${Portal.esc.html(f.line)}</code></div>`,
+  document.getElementById('list-sec').innerHTML = Portal.html`${
+    secF.length
+      ? Portal.html.join(
+          secF.map(
+            (f) =>
+              Portal.html`<div class="ah-row" style="cursor:pointer;" data-action="openInReader" data-arg="${f.path}"><strong>[${f.rule}]</strong> <code>${f.path}:${f.line}</code></div>`,
+          ),
+          '',
         )
-        .join('')
-    : '<div class="ah-empty">Zero risky security patterns (eval/exec/pickle/shell=True) in production code!</div>';
+      : Portal.html`<div class="ah-empty">Zero risky security patterns (eval/exec/pickle/shell=True) in production code!</div>`
+  }`;
 
   const clones = (ext.code_clones || {}).top_clones || [];
   document.getElementById('cnt-clones').textContent = (ext.code_clones || {}).count || 0;
-  document.getElementById('list-clones').innerHTML = clones.length
-    ? clones
-        .map(
-          (c) =>
-            `<div class="ah-row"><strong>${Portal.esc.html(c.occurrences)}× files</strong>: ${c.files.map((p) => `<code style="cursor:pointer;color:#38bdf8;" data-action="openInReader" data-arg="${Portal.esc.html(p)}">${Portal.esc.html(p)}</code>`).join(', ')}<br><span style="color:#8b8b8b;font-size:11px;">${Portal.esc.html(c.preview)}</span></div>`,
+  document.getElementById('list-clones').innerHTML = Portal.html`${
+    clones.length
+      ? Portal.html.join(
+          clones.map(
+            (c) =>
+              Portal.html`<div class="ah-row"><strong>${c.occurrences}× files</strong>: ${Portal.html.join(
+                c.files.map(
+                  (p) =>
+                    Portal.html`<code style="cursor:pointer;color:#38bdf8;" data-action="openInReader" data-arg="${p}">${p}</code>`,
+                ),
+                ', ',
+              )}<br><span style="color:#8b8b8b;font-size:11px;">${c.preview}</span></div>`,
+          ),
+          '',
         )
-        .join('')
-    : '<div class="ah-empty">Zero 6-line copy-paste clones detected!</div>';
+      : Portal.html`<div class="ah-empty">Zero 6-line copy-paste clones detected!</div>`
+  }`;
 
   const unp = (ext.dependency_hygiene || {}).unpinned || [];
   document.getElementById('cnt-deps').textContent = (ext.dependency_hygiene || {}).unpinned_count || 0;
-  document.getElementById('list-deps').innerHTML = unp.length
-    ? unp
-        .map(
-          (d) =>
-            `<div class="ah-row"><strong>${Portal.esc.html(d.file)}</strong>: <code>${Portal.esc.html(d.dep)}</code></div>`,
+  document.getElementById('list-deps').innerHTML = Portal.html`${
+    unp.length
+      ? Portal.html.join(
+          unp.map((d) => Portal.html`<div class="ah-row"><strong>${d.file}</strong>: <code>${d.dep}</code></div>`),
+          '',
         )
-        .join('')
-    : '<div class="ah-empty">All declared dependencies are pinned!</div>';
+      : Portal.html`<div class="ah-empty">All declared dependencies are pinned!</div>`
+  }`;
   const viols = data.layer_violations || [];
   document.getElementById('cnt-viol').textContent = viols.length;
-  document.getElementById('list-viol').innerHTML = viols.length
-    ? viols
-        .map(
-          (v) =>
-            `<div class="ah-row"><strong>${Portal.esc.html(v.rule)}</strong><br>${Portal.esc.html(v.detail)}</div>`,
+  document.getElementById('list-viol').innerHTML = Portal.html`${
+    viols.length
+      ? Portal.html.join(
+          viols.map((v) => Portal.html`<div class="ah-row"><strong>${v.rule}</strong><br>${v.detail}</div>`),
+          '',
         )
-        .join('')
-    : '<div class="ah-empty">Zero UI → DB layer violations.</div>';
+      : Portal.html`<div class="ah-empty">Zero UI → DB layer violations.</div>`
+  }`;
 
   const perf = comp.perf_bloat || {};
   const smells = (perf.sql_smells || [])
     .map(
       (x) =>
-        `<div class="ah-row"><strong>SQL SELECT * (${Portal.esc.html(x.select_star_count)}×)</strong> — <code>${Portal.esc.html(x.path)}</code></div>`,
+        Portal.html`<div class="ah-row"><strong>SQL SELECT * (${x.select_star_count}×)</strong> — <code>${x.path}</code></div>`,
     )
     .concat(
       (perf.large_files || []).map(
         (x) =>
-          `<div class="ah-row"><strong>Large File (${Portal.esc.html(x.size_kb)} KB)</strong> — <code>${Portal.esc.html(x.path)}</code></div>`,
+          Portal.html`<div class="ah-row"><strong>Large File (${x.size_kb} KB)</strong> — <code>${x.path}</code></div>`,
       ),
     );
   document.getElementById('cnt-sql').textContent = smells.length;
-  document.getElementById('list-sql').innerHTML = smells.length
-    ? smells.join('')
-    : '<div class="ah-empty">No large files (>500KB) or SELECT * smells detected.</div>';
+  document.getElementById('list-sql').innerHTML = Portal.html`${
+    smells.length
+      ? Portal.html.join(smells, '')
+      : Portal.html`<div class="ah-empty">No large files (>500KB) or SELECT * smells detected.</div>`
+  }`;
 
   const htCount = dbh.hypertables_count || 0;
   const caggCount = dbh.caggs_count || 0;
@@ -638,22 +677,24 @@
         .filter(Boolean)
         .join(' · ');
       dbRows.push(
-        `<div class="ah-row"><span class="ah-ts-badge ah-ts-ht">⚡ Hypertable</span><code>${Portal.esc.html(ht.name)}</code>${meta ? ` <span style="color:#9ca3af;font-size:11px;">(${Portal.esc.html(meta)})</span>` : ''}</div>`,
+        Portal.html`<div class="ah-row"><span class="ah-ts-badge ah-ts-ht">⚡ Hypertable</span><code>${ht.name}</code>${meta ? Portal.html` <span style="color:#9ca3af;font-size:11px;">(${meta})</span>` : ''}</div>`,
       );
     });
     (dbh.caggs || []).forEach((cg) => {
       dbRows.push(
-        `<div class="ah-row"><span class="ah-ts-badge ah-ts-cagg">📊 CAGG</span><code>${Portal.esc.html(cg.name)}</code>${cg.source_table ? ` <span style="color:#9ca3af;font-size:11px;">← ${Portal.esc.html(cg.source_table)}</span>` : ''}</div>`,
+        Portal.html`<div class="ah-row"><span class="ah-ts-badge ah-ts-cagg">📊 CAGG</span><code>${cg.name}</code>${cg.source_table ? Portal.html` <span style="color:#9ca3af;font-size:11px;">← ${cg.source_table}</span>` : ''}</div>`,
       );
     });
     (dbh.tables_without_pk || []).forEach((t) => {
       dbRows.push(
-        `<div class="ah-row"><span class="ah-prio ah-p2">NO PK</span>Table missing explicit PK: <code>${Portal.esc.html(t)}</code></div>`,
+        Portal.html`<div class="ah-row"><span class="ah-prio ah-p2">NO PK</span>Table missing explicit PK: <code>${t}</code></div>`,
       );
     });
-    document.getElementById('list-db').innerHTML = dbRows.length
-      ? dbRows.join('')
-      : '<div class="ah-empty">All indexed DB tables have primary keys.</div>';
+    document.getElementById('list-db').innerHTML = Portal.html`${
+      dbRows.length
+        ? Portal.html.join(dbRows, '')
+        : Portal.html`<div class="ah-empty">All indexed DB tables have primary keys.</div>`
+    }`;
   } else {
     document.getElementById('list-db').innerHTML = '<div class="ah-empty">No db-schema.json indexed.</div>';
   }
@@ -664,28 +705,34 @@
   const drift = scAi.llms_txt_drift || {};
   const driftBadge =
     drift.status === 'fresh'
-      ? '<span style="color:#34d399;">fresh</span>'
+      ? Portal.html`<span style="color:#34d399;">fresh</span>`
       : drift.status === 'stale'
-        ? `<span style="color:#f59e0b;">stale (${Portal.esc.html(drift.drift_hours)}h behind git)</span>`
-        : '<span style="color:#f87171;">missing</span>';
+        ? Portal.html`<span style="color:#f59e0b;">stale (${drift.drift_hours}h behind git)</span>`
+        : Portal.html`<span style="color:#f87171;">missing</span>`;
   document.getElementById('ai-score-badge').textContent = ai.score != null ? `${ai.score}/100` : 'N/A';
-  document.getElementById('list-ai').innerHTML = [
-    `<div class="ah-row"><strong>Python Docstring Coverage:</strong> ${Portal.esc.html(ai.docstring_coverage_pct ?? 0)}% (${Portal.esc.html(ai.python_functions_analyzed ?? 0)} functions analyzed)</div>`,
-    `<div class="ah-row"><strong>Python Type-Hint Coverage:</strong> ${Portal.esc.html(ai.type_hint_coverage_pct ?? 0)}%</div>`,
-    `<div class="ah-row"><strong>llms.txt Freshness vs Git:</strong> ${driftBadge}${drift.path ? ` (<code>${Portal.esc.html(drift.path)}</code>)` : ''}</div>`,
-    `<div class="ah-row"><strong>Machine-Readable Manifests:</strong> <a href="/llms.txt" target="_blank" style="color:#38bdf8;">/llms.txt</a> · <a href="/llms-full.txt" target="_blank" style="color:#38bdf8;">/llms-full.txt</a> · <code>/api/context-pack</code> · <code>MCP --code-mode</code></div>`,
-  ].join('');
+  document.getElementById('list-ai').innerHTML = Portal.html.join(
+    [
+      Portal.html`<div class="ah-row"><strong>Python Docstring Coverage:</strong> ${ai.docstring_coverage_pct ?? 0}% (${ai.python_functions_analyzed ?? 0} functions analyzed)</div>`,
+      Portal.html`<div class="ah-row"><strong>Python Type-Hint Coverage:</strong> ${ai.type_hint_coverage_pct ?? 0}%</div>`,
+      Portal.html`<div class="ah-row"><strong>llms.txt Freshness vs Git:</strong> ${driftBadge}${drift.path ? Portal.html` (<code>${drift.path}</code>)` : ''}</div>`,
+      Portal.html`<div class="ah-row"><strong>Machine-Readable Manifests:</strong> <a href="/llms.txt" target="_blank" style="color:#38bdf8;">/llms.txt</a> · <a href="/llms-full.txt" target="_blank" style="color:#38bdf8;">/llms-full.txt</a> · <code>/api/context-pack</code> · <code>MCP --code-mode</code></div>`,
+    ],
+    '',
+  );
 
   const bombs = scAi.context_bombs || [];
   document.getElementById('cnt-bombs').textContent = scAi.context_bombs_count || 0;
-  document.getElementById('list-bombs').innerHTML = bombs.length
-    ? bombs
-        .map(
-          (b) =>
-            `<div class="ah-row" style="cursor:pointer;" data-action="openInReader" data-arg="${Portal.esc.html(b.path)}"><strong>${Portal.esc.html(b.loc)} LOC</strong> (${Portal.esc.html(b.size_kb)} KB) — <code>${Portal.esc.html(b.path)}</code></div>`,
+  document.getElementById('list-bombs').innerHTML = Portal.html`${
+    bombs.length
+      ? Portal.html.join(
+          bombs.map(
+            (b) =>
+              Portal.html`<div class="ah-row" style="cursor:pointer;" data-action="openInReader" data-arg="${b.path}"><strong>${b.loc} LOC</strong> (${b.size_kb} KB) — <code>${b.path}</code></div>`,
+          ),
+          '',
         )
-        .join('')
-    : '<div class="ah-empty">Zero oversized LLM Context Bombs (&gt;800 LOC / &gt;30KB) detected!</div>';
+      : Portal.html`<div class="ah-empty">Zero oversized LLM Context Bombs (&gt;800 LOC / &gt;30KB) detected!</div>`
+  }`;
 
   // ── Health Engine 4.0 Charts & Interactive Cards (ADR-075) ──
   // Chart #1: CodeScene Risk Matrix Bubble Chart (Tab 3)
@@ -744,7 +791,7 @@
       .on('mousemove', (ev, d) =>
         showTip(
           ev,
-          `<strong>${Portal.esc.html(d.path)}</strong><br>Risk: <strong>${Portal.esc.html(d.risk_score)}</strong> · Commits: ${Portal.esc.html(d.commits)} · McCabe: ${Portal.esc.html(d.mccabe)} · Cov: ${Portal.esc.html(d.coverage_pct)}%<br><em>Click → Reader</em>`,
+          Portal.html`<strong>${d.path}</strong><br>Risk: <strong>${d.risk_score}</strong> · Commits: ${d.commits} · McCabe: ${d.mccabe} · Cov: ${d.coverage_pct}%<br><em>Click → Reader</em>`,
         ),
       )
       .on('mouseleave', hideTip)
@@ -756,14 +803,17 @@
 
   const busDoms = csRisk.bus_factor_by_domain || [];
   document.getElementById('cnt-bus-dom').textContent = busDoms.length;
-  document.getElementById('list-bus-dom').innerHTML = busDoms.length
-    ? busDoms
-        .map(
-          (b) =>
-            `<div class="ah-row"><strong>${Portal.esc.html(b.domain)}</strong> — ${Portal.esc.html(b.single_author_hotspots)} single-author hotspot(s) (max ${Portal.esc.html(b.max_commits)} commits)</div>`,
+  document.getElementById('list-bus-dom').innerHTML = Portal.html`${
+    busDoms.length
+      ? Portal.html.join(
+          busDoms.map(
+            (b) =>
+              Portal.html`<div class="ah-row"><strong>${b.domain}</strong> — ${b.single_author_hotspots} single-author hotspot(s) (max ${b.max_commits} commits)</div>`,
+          ),
+          '',
         )
-        .join('')
-    : '<div class="ah-empty">No single-author domain hotspots detected in last 90d.</div>';
+      : Portal.html`<div class="ah-empty">No single-author domain hotspots detected in last 90d.</div>`
+  }`;
 
   // Ownership & Conway's Law Map (ADR-077)
   (async function loadOwnership() {
@@ -783,33 +833,37 @@
     const doms = (ow && ow.domains) || [];
     document.getElementById('cnt-own').textContent =
       `${doms.length} domains${ow && ow.codeowners_file ? ' · CODEOWNERS' : ''}`;
-    document.getElementById('list-own').innerHTML = doms.length
-      ? doms
-          .map((d) => {
-            const stCol =
-              d.conway_status === 'Healthy' ? '#34d399' : d.conway_status.includes('Single') ? '#f59e0b' : '#ef4444';
-            const owners =
-              d.codeowners && d.codeowners.length
-                ? d.codeowners.join(', ')
-                : (d.top_authors || [])
-                    .slice(0, 2)
-                    .map((a) => `${a.author} (${a.share_pct}%)`)
-                    .join(', ') || 'n/a';
-            return `<div class="ah-row"><span class="ah-prio" style="background:${stCol};color:#0f0f0f;">${Portal.esc.html(d.conway_status)}</span><strong>${Portal.esc.html(d.domain)}</strong> — Bus Factor: <strong>${Portal.esc.html(d.bus_factor)}</strong> · Authors: ${Portal.esc.html(d.unique_authors)} · Touches: ${Portal.esc.html(d.total_touches)} · Owner(s): <code>${Portal.esc.html(owners)}</code></div>`;
-          })
-          .join('')
-      : '<div class="ah-empty">No ownership/git history data available yet.</div>';
+    document.getElementById('list-own').innerHTML = Portal.html`${
+      doms.length
+        ? Portal.html.join(
+            doms.map((d) => {
+              const stCol =
+                d.conway_status === 'Healthy' ? '#34d399' : d.conway_status.includes('Single') ? '#f59e0b' : '#ef4444';
+              const owners =
+                d.codeowners && d.codeowners.length
+                  ? d.codeowners.join(', ')
+                  : (d.top_authors || [])
+                      .slice(0, 2)
+                      .map((a) => `${a.author} (${a.share_pct}%)`)
+                      .join(', ') || 'n/a';
+              return Portal.html`<div class="ah-row"><span class="ah-prio" style="background:${stCol};color:#0f0f0f;">${d.conway_status}</span><strong>${d.domain}</strong> — Bus Factor: <strong>${d.bus_factor}</strong> · Authors: ${d.unique_authors} · Touches: ${d.total_touches} · Owner(s): <code>${owners}</code></div>`;
+            }),
+            '',
+          )
+        : Portal.html`<div class="ah-empty">No ownership/git history data available yet.</div>`
+    }`;
   })();
 
   // Enrich temporal coupling with coupling ratio % if available
   const tcEnriched = csRisk.temporal_coupling_enriched || [];
   if (tcEnriched.length) {
-    document.getElementById('list-tc').innerHTML = tcEnriched
-      .map(
+    document.getElementById('list-tc').innerHTML = Portal.html.join(
+      tcEnriched.map(
         (t) =>
-          `<div class="ah-row"><strong>${Portal.esc.html(t.co_changes)}×</strong> (${Portal.esc.html(t.coupling_ratio_pct)}% ratio): <code style="cursor:pointer;color:#38bdf8;" data-action="openInReader" data-arg="${Portal.esc.html(t.file_a)}">${Portal.esc.html(t.file_a)}</code> ↔ <code style="cursor:pointer;color:#38bdf8;" data-action="openInReader" data-arg="${Portal.esc.html(t.file_b)}">${Portal.esc.html(t.file_b)}</code></div>`,
-      )
-      .join('');
+          Portal.html`<div class="ah-row"><strong>${t.co_changes}×</strong> (${t.coupling_ratio_pct}% ratio): <code style="cursor:pointer;color:#38bdf8;" data-action="openInReader" data-arg="${t.file_a}">${t.file_a}</code> ↔ <code style="cursor:pointer;color:#38bdf8;" data-action="openInReader" data-arg="${t.file_b}">${t.file_b}</code></div>`,
+      ),
+      '',
+    );
   }
 
   // Chart #2: Per-Domain Test-to-Code Ratio Horizontal Bar Chart (Tab 4)
@@ -845,7 +899,7 @@
       .on('mousemove', (ev, d) =>
         showTip(
           ev,
-          `<strong>${Portal.esc.html(d.domain)}</strong><br>Test files: ${Portal.esc.html(d.test_files)} / Prod files: ${Portal.esc.html(d.prod_files)} (${Portal.esc.html(d.ratio_pct)}%)`,
+          Portal.html`<strong>${d.domain}</strong><br>Test files: ${d.test_files} / Prod files: ${d.prod_files} (${d.ratio_pct}%)`,
         ),
       )
       .on('mouseleave', hideTip);
@@ -877,14 +931,17 @@
 
   const tSmells = tq.test_smells || [];
   document.getElementById('cnt-test-smells').textContent = tq.test_smells_count || 0;
-  document.getElementById('list-test-smells').innerHTML = tSmells.length
-    ? tSmells
-        .map(
-          (sm) =>
-            `<div class="ah-row" style="cursor:pointer;" data-action="openInReader" data-arg="${Portal.esc.html(sm.path)}"><strong>[${Portal.esc.html(sm.rule)}]</strong> <code>${Portal.esc.html(sm.path)}:${Portal.esc.html(sm.line)}</code> — ${Portal.esc.html(sm.detail)}</div>`,
+  document.getElementById('list-test-smells').innerHTML = Portal.html`${
+    tSmells.length
+      ? Portal.html.join(
+          tSmells.map(
+            (sm) =>
+              Portal.html`<div class="ah-row" style="cursor:pointer;" data-action="openInReader" data-arg="${sm.path}"><strong>[${sm.rule}]</strong> <code>${sm.path}:${sm.line}</code> — ${sm.detail}</div>`,
+          ),
+          '',
         )
-        .join('')
-    : '<div class="ah-empty">Zero test smells (assert-less, skipped, or sleep) detected!</div>';
+      : Portal.html`<div class="ah-empty">Zero test smells (assert-less, skipped, or sleep) detected!</div>`
+  }`;
 
   // Chart #3: Enterprise Findings Severity Breakdown Stacked Bar Chart (Tab 5)
   const sevSum = hv4.severity_summary || [];
@@ -926,7 +983,7 @@
         .on('mousemove', (ev, d) =>
           showTip(
             ev,
-            `<strong>${Portal.esc.html(d.data.category)}</strong><br>CRITICAL: ${Portal.esc.html(d.data.critical)} · HIGH: ${Portal.esc.html(d.data.high)} · MEDIUM: ${Portal.esc.html(d.data.medium)}`,
+            Portal.html`<strong>${d.data.category}</strong><br>CRITICAL: ${d.data.critical} · HIGH: ${d.data.high} · MEDIUM: ${d.data.medium}`,
           ),
         )
         .on('mouseleave', hideTip);
@@ -940,14 +997,17 @@
   const owasp = hv4.owasp_audit || {};
   const owList = owasp.findings || [];
   document.getElementById('cnt-owasp').textContent = owasp.findings_count || 0;
-  document.getElementById('list-owasp').innerHTML = owList.length
-    ? owList
-        .map(
-          (f) =>
-            `<div class="ah-row" style="cursor:pointer;" data-action="openInReader" data-arg="${Portal.esc.html(f.path)}"><span class="ah-prio ${f.severity === 'CRITICAL' ? 'ah-p0' : f.severity === 'HIGH' ? 'ah-p1' : 'ah-p2'}">${Portal.esc.html(f.severity)}</span><strong>[${Portal.esc.html(f.rule)}]</strong> <code>${Portal.esc.html(f.path)}:${Portal.esc.html(f.line)}</code> — ${Portal.esc.html(f.detail)}</div>`,
+  document.getElementById('list-owasp').innerHTML = Portal.html`${
+    owList.length
+      ? Portal.html.join(
+          owList.map(
+            (f) =>
+              Portal.html`<div class="ah-row" style="cursor:pointer;" data-action="openInReader" data-arg="${f.path}"><span class="ah-prio ${f.severity === 'CRITICAL' ? 'ah-p0' : f.severity === 'HIGH' ? 'ah-p1' : 'ah-p2'}">${f.severity}</span><strong>[${f.rule}]</strong> <code>${f.path}:${f.line}</code> — ${f.detail}</div>`,
+          ),
+          '',
         )
-        .join('')
-    : '<div class="ah-empty">Zero OWASP secrets, SQLi AST, verify=False, CORS *, or XSS sinks detected!</div>';
+      : Portal.html`<div class="ah-empty">Zero OWASP secrets, SQLi AST, verify=False, CORS *, or XSS sinks detected!</div>`
+  }`;
 
   const relAst = hv4.reliability_ast || {};
   document.getElementById('cnt-rel').textContent = relAst.total_issues || 0;
@@ -955,36 +1015,38 @@
     .concat(
       (relAst.async_blocking || []).map(
         (x) =>
-          `<div class="ah-row" style="cursor:pointer;" data-action="openInReader" data-arg="${Portal.esc.html(x.path)}"><span class="ah-prio ah-p0">ASYNC</span><code>${Portal.esc.html(x.path)}:${Portal.esc.html(x.line)}</code> — blocking <code>${Portal.esc.html(x.call)}</code> in <code>${Portal.esc.html(x.func)}()</code></div>`,
+          Portal.html`<div class="ah-row" style="cursor:pointer;" data-action="openInReader" data-arg="${x.path}"><span class="ah-prio ah-p0">ASYNC</span><code>${x.path}:${x.line}</code> — blocking <code>${x.call}</code> in <code>${x.func}()</code></div>`,
       ),
     )
     .concat(
       (relAst.missing_timeout || []).map(
         (x) =>
-          `<div class="ah-row" style="cursor:pointer;" data-action="openInReader" data-arg="${Portal.esc.html(x.path)}"><span class="ah-prio ah-p1">TIMEOUT</span><code>${Portal.esc.html(x.path)}:${Portal.esc.html(x.line)}</code> — <code>${Portal.esc.html(x.call)}()</code> without timeout=</div>`,
+          Portal.html`<div class="ah-row" style="cursor:pointer;" data-action="openInReader" data-arg="${x.path}"><span class="ah-prio ah-p1">TIMEOUT</span><code>${x.path}:${x.line}</code> — <code>${x.call}()</code> without timeout=</div>`,
       ),
     )
     .concat(
       (relAst.silent_except || []).map(
         (x) =>
-          `<div class="ah-row" style="cursor:pointer;" data-action="openInReader" data-arg="${Portal.esc.html(x.path)}"><span class="ah-prio ah-p2">${Portal.esc.html(x.kind)}</span><code>${Portal.esc.html(x.path)}:${Portal.esc.html(x.line)}</code></div>`,
+          Portal.html`<div class="ah-row" style="cursor:pointer;" data-action="openInReader" data-arg="${x.path}"><span class="ah-prio ah-p2">${x.kind}</span><code>${x.path}:${x.line}</code></div>`,
       ),
     );
-  document.getElementById('list-rel').innerHTML = relRows.length
-    ? relRows.slice(0, 30).join('')
-    : '<div class="ah-empty">Zero reliability/resilience AST anti-patterns detected!</div>';
+  document.getElementById('list-rel').innerHTML = Portal.html`${
+    relRows.length
+      ? Portal.html.join(relRows.slice(0, 30), '')
+      : Portal.html`<div class="ah-empty">Zero reliability/resilience AST anti-patterns detected!</div>`
+  }`;
 
   const apiGov = hv4.api_governance || {};
   document.getElementById('cnt-api').textContent =
     `${apiGov.unprotected_count || 0} unauth / ${apiGov.mutating_routes_scanned || 0}`;
   const apiRows = []
     .concat([
-      `<div class="ah-row"><strong>OpenAPI Spec:</strong> ${(apiGov.openapi_spec || {}).present ? `<code>${Portal.esc.html(apiGov.openapi_spec.path)}</code> (age ${Portal.esc.html(apiGov.openapi_spec.age_days)}d)` : 'Not found in repo root'}</div>`,
+      Portal.html`<div class="ah-row"><strong>OpenAPI Spec:</strong> ${(apiGov.openapi_spec || {}).present ? Portal.html`<code>${apiGov.openapi_spec.path}</code> (age ${apiGov.openapi_spec.age_days}d)` : 'Not found in repo root'}</div>`,
     ])
     .concat(
       (apiGov.unprotected_mutating_routes || []).map(
         (r) =>
-          `<div class="ah-row" style="cursor:pointer;" data-action="openInReader" data-arg="${Portal.esc.html(r.path)}"><span class="ah-prio ah-p1">NO AUTH</span><strong>${Portal.esc.html(r.method)}</strong> <code>${Portal.esc.html(r.route)}</code> (${Portal.esc.html(r.path)}:${Portal.esc.html(r.line)})</div>`,
+          Portal.html`<div class="ah-row" style="cursor:pointer;" data-action="openInReader" data-arg="${r.path}"><span class="ah-prio ah-p1">NO AUTH</span><strong>${r.method}</strong> <code>${r.route}</code> (${r.path}:${r.line})</div>`,
       ),
     )
     .concat(
@@ -992,10 +1054,10 @@
         .slice(0, 10)
         .map(
           (r) =>
-            `<div class="ah-row" style="cursor:pointer;" data-action="openInReader" data-arg="${Portal.esc.html(r.path)}"><span class="ah-prio ah-p2">NO MODEL</span><strong>${Portal.esc.html(r.method)}</strong> <code>${Portal.esc.html(r.route)}</code> (${Portal.esc.html(r.path)}:${Portal.esc.html(r.line)})</div>`,
+            Portal.html`<div class="ah-row" style="cursor:pointer;" data-action="openInReader" data-arg="${r.path}"><span class="ah-prio ah-p2">NO MODEL</span><strong>${r.method}</strong> <code>${r.route}</code> (${r.path}:${r.line})</div>`,
         ),
     );
-  document.getElementById('list-api').innerHTML = apiRows.join('');
+  document.getElementById('list-api').innerHTML = Portal.html.join(apiRows, '');
 
   const dbGov = hv4.db_governance || {};
   document.getElementById('cnt-db-gov').textContent =
@@ -1004,62 +1066,72 @@
     .concat(
       (dbGov.n_plus_one_loops || []).map(
         (x) =>
-          `<div class="ah-row" style="cursor:pointer;" data-action="openInReader" data-arg="${Portal.esc.html(x.path)}"><span class="ah-prio ah-p1">N+1 LOOP</span><code>${Portal.esc.html(x.path)}:${Portal.esc.html(x.line)}</code> — <code>${Portal.esc.html(x.call)}</code></div>`,
+          Portal.html`<div class="ah-row" style="cursor:pointer;" data-action="openInReader" data-arg="${x.path}"><span class="ah-prio ah-p1">N+1 LOOP</span><code>${x.path}:${x.line}</code> — <code>${x.call}</code></div>`,
       ),
     )
     .concat(
       (dbGov.unbounded_selects || []).map(
         (x) =>
-          `<div class="ah-row" style="cursor:pointer;" data-action="openInReader" data-arg="${Portal.esc.html(x.path)}"><span class="ah-prio ah-p2">UNBOUNDED</span><code>${Portal.esc.html(x.path)}:${Portal.esc.html(x.line)}</code> — ${Portal.esc.html(x.snippet)}</div>`,
+          Portal.html`<div class="ah-row" style="cursor:pointer;" data-action="openInReader" data-arg="${x.path}"><span class="ah-prio ah-p2">UNBOUNDED</span><code>${x.path}:${x.line}</code> — ${x.snippet}</div>`,
       ),
     )
     .concat(
       (dbGov.unreferenced_tables || []).map(
         (t) =>
-          `<div class="ah-row"><span class="ah-prio ah-p2">UNUSED TBL</span>Table <code>${Portal.esc.html(t)}</code> not referenced in production source</div>`,
+          Portal.html`<div class="ah-row"><span class="ah-prio ah-p2">UNUSED TBL</span>Table <code>${t}</code> not referenced in production source</div>`,
       ),
     );
-  document.getElementById('list-db-gov').innerHTML = dbGovRows.length
-    ? dbGovRows.slice(0, 30).join('')
-    : '<div class="ah-empty">Zero N+1 loops, unbounded SELECTs, or unreferenced DB tables!</div>';
+  document.getElementById('list-db-gov').innerHTML = Portal.html`${
+    dbGovRows.length
+      ? Portal.html.join(dbGovRows.slice(0, 30), '')
+      : Portal.html`<div class="ah-empty">Zero N+1 loops, unbounded SELECTs, or unreferenced DB tables!</div>`
+  }`;
 
   const obs = hv4.observability || {};
   document.getElementById('cnt-obs').textContent = (obs.prod_print_count || 0) + (obs.prod_console_log_count || 0);
   const obsRows = [
-    `<div class="ah-row"><strong>Health Probe (/health):</strong> ${obs.has_health_probe ? '<span style="color:#34d399;">Present</span>' : '<span style="color:#f59e0b;">Missing</span>'} · <strong>Readiness (/ready):</strong> ${obs.has_ready_probe ? '<span style="color:#34d399;">Present</span>' : '<span style="color:#f59e0b;">Missing</span>'}</div>`,
-    `<div class="ah-row"><strong>Prod print():</strong> ${obs.prod_print_count || 0} · <strong>Prod console.log():</strong> ${obs.prod_console_log_count || 0}</div>`,
+    Portal.html`<div class="ah-row"><strong>Health Probe (/health):</strong> ${obs.has_health_probe ? Portal.html`<span style="color:#34d399;">Present</span>` : Portal.html`<span style="color:#f59e0b;">Missing</span>`} · <strong>Readiness (/ready):</strong> ${obs.has_ready_probe ? Portal.html`<span style="color:#34d399;">Present</span>` : Portal.html`<span style="color:#f59e0b;">Missing</span>`}</div>`,
+    Portal.html`<div class="ah-row"><strong>Prod print():</strong> ${obs.prod_print_count || 0} · <strong>Prod console.log():</strong> ${obs.prod_console_log_count || 0}</div>`,
   ].concat(
     (obs.samples || [])
       .slice(0, 12)
       .map(
         (x) =>
-          `<div class="ah-row" style="cursor:pointer;" data-action="openInReader" data-arg="${Portal.esc.html(x.path)}"><code>${Portal.esc.html(x.kind)}</code> — <code>${Portal.esc.html(x.path)}:${Portal.esc.html(x.line)}</code></div>`,
+          Portal.html`<div class="ah-row" style="cursor:pointer;" data-action="openInReader" data-arg="${x.path}"><code>${x.kind}</code> — <code>${x.path}:${x.line}</code></div>`,
       ),
   );
-  document.getElementById('list-obs').innerHTML = obsRows.join('');
+  document.getElementById('list-obs').innerHTML = Portal.html.join(obsRows, '');
 
   document.getElementById('cnt-sc').textContent = `${scAi.pyproject_unpinned_count || 0} unpinned`;
   const scRows = [
-    `<div class="ah-row"><strong>Lockfiles:</strong> ${scAi.has_lockfile ? (scAi.lockfiles_present || []).map((l) => `<code>${Portal.esc.html(l)}</code>`).join(', ') : '<span style="color:#f59e0b;">No lockfile detected</span>'}</div>`,
+    Portal.html`<div class="ah-row"><strong>Lockfiles:</strong> ${
+      scAi.has_lockfile
+        ? Portal.html.join(
+            (scAi.lockfiles_present || []).map((l) => Portal.html`<code>${l}</code>`),
+            ', ',
+          )
+        : Portal.html`<span style="color:#f59e0b;">No lockfile detected</span>`
+    }</div>`,
   ].concat(
     (scAi.pyproject_unpinned || []).map(
-      (d) =>
-        `<div class="ah-row"><strong>${Portal.esc.html(d.file)}</strong>: <code>${Portal.esc.html(d.dep)}</code></div>`,
+      (d) => Portal.html`<div class="ah-row"><strong>${d.file}</strong>: <code>${d.dep}</code></div>`,
     ),
   );
-  document.getElementById('list-sc').innerHTML = scRows.join('');
+  document.getElementById('list-sc').innerHTML = Portal.html.join(scRows, '');
 
   const orphans = data.orphans || [];
   document.getElementById('cnt-orphans').textContent = s.orphan_count || orphans.length;
   function renderOrphans(q) {
     const low = (q || '').trim().toLowerCase();
     const filtered = low ? orphans.filter((o) => (o.path || o.id).toLowerCase().includes(low)) : orphans;
-    document.getElementById('list-orphans').innerHTML = filtered.length
-      ? filtered
-          .slice(0, 50)
-          .map((o) => `<div class="ah-row">${Portal.esc.html(o.path || o.id)}</div>`)
-          .join('')
-      : '<div class="ah-empty">No matching orphan files.</div>';
+    document.getElementById('list-orphans').innerHTML = Portal.html`${
+      filtered.length
+        ? Portal.html.join(
+            filtered.slice(0, 50).map((o) => Portal.html`<div class="ah-row">${o.path || o.id}</div>`),
+            '',
+          )
+        : Portal.html`<div class="ah-empty">No matching orphan files.</div>`
+    }`;
   }
   renderOrphans('');
   document.getElementById('orphan-filter').addEventListener('input', (e) => renderOrphans(e.target.value));
@@ -1127,27 +1199,29 @@
     }
     const fw = ce.frameworks || {};
     const cs = ce.summary || {};
-    document.getElementById('comp-kpis').innerHTML = [
-      { lbl: 'Overall Readiness', val: `${cs.overall_readiness_pct ?? 0}%` },
-      { lbl: 'SOC2 Type II', val: `${(fw.SOC2 || {}).readiness_pct ?? 0}%` },
-      { lbl: 'ISO 27001:2022', val: `${(fw.ISO27001 || {}).readiness_pct ?? 0}%` },
-      { lbl: 'EU AI Act', val: `${(fw.EU_AI_ACT || {}).readiness_pct ?? 0}%` },
-      {
-        lbl: 'Controls PASS / WARN / FAIL',
-        val: `${cs.pass_count ?? 0} / ${cs.warn_count ?? 0} / ${cs.fail_count ?? 0}`,
-      },
-    ]
-      .map(
+    document.getElementById('comp-kpis').innerHTML = Portal.html.join(
+      [
+        { lbl: 'Overall Readiness', val: `${cs.overall_readiness_pct ?? 0}%` },
+        { lbl: 'SOC2 Type II', val: `${(fw.SOC2 || {}).readiness_pct ?? 0}%` },
+        { lbl: 'ISO 27001:2022', val: `${(fw.ISO27001 || {}).readiness_pct ?? 0}%` },
+        { lbl: 'EU AI Act', val: `${(fw.EU_AI_ACT || {}).readiness_pct ?? 0}%` },
+        {
+          lbl: 'Controls PASS / WARN / FAIL',
+          val: `${cs.pass_count ?? 0} / ${cs.warn_count ?? 0} / ${cs.fail_count ?? 0}`,
+        },
+      ].map(
         (k) =>
-          `<div class="ah-kpi"><div class="ah-kpi-val">${Portal.esc.html(k.val)}</div><div class="ah-kpi-lbl">${Portal.esc.html(k.lbl)}</div></div>`,
-      )
-      .join('');
-    document.getElementById('list-comp').innerHTML = (ce.controls || [])
-      .map((c) => {
+          Portal.html`<div class="ah-kpi"><div class="ah-kpi-val">${k.val}</div><div class="ah-kpi-lbl">${k.lbl}</div></div>`,
+      ),
+      '',
+    );
+    document.getElementById('list-comp').innerHTML = Portal.html.join(
+      (ce.controls || []).map((c) => {
         const col = c.status === 'PASS' ? '#34d399' : c.status === 'WARN' ? '#f59e0b' : '#ef4444';
-        return `<div class="ah-row"><span class="ah-prio" style="background:${col};color:#0f0f0f;">${Portal.esc.html(c.status)}</span><strong>[${Portal.esc.html(c.framework)} ${Portal.esc.html(c.control_id)}]</strong> ${Portal.esc.html(c.title)} — <span style="color:#9ca3af;">${Portal.esc.html(c.evidence)}</span></div>`;
-      })
-      .join('');
+        return Portal.html`<div class="ah-row"><span class="ah-prio" style="background:${col};color:#0f0f0f;">${c.status}</span><strong>[${c.framework} ${c.control_id}]</strong> ${c.title} — <span style="color:#9ca3af;">${c.evidence}</span></div>`;
+      }),
+      '',
+    );
     const evBtn = document.getElementById('btn-exp-evidence');
     if (evBtn)
       evBtn.addEventListener('click', () =>
@@ -1270,28 +1344,29 @@
     const critCnt = rows.filter((r) => r.severity === 'CRITICAL').length;
 
     document.getElementById('cnt-rt-total').textContent = `${rows.length} findings`;
-    document.getElementById('rt-kpis').innerHTML = [
-      { val: rows.length, lbl: 'Total Findings' },
-      { val: critCnt, lbl: 'CRITICAL Issues', col: critCnt > 0 ? '#ef4444' : '#34d399' },
-      { val: pyCnt, lbl: 'Python AST Bugs', col: pyCnt > 0 ? '#f59e0b' : '#34d399' },
-      { val: feCnt, lbl: 'Vue / TS Antipatterns', col: feCnt > 0 ? '#38bdf8' : '#34d399' },
-      { val: ciCnt, lbl: 'CI/CD & IaC Hardening', col: ciCnt > 0 ? '#f59e0b' : '#34d399' },
-      {
-        val: cveCnt,
-        lbl: `CVE / SBOM (${cve && cve.available ? 'Active' : 'No local report'})`,
-        col: cveCnt > 0 ? '#ef4444' : '#34d399',
-      },
-      {
-        val: sarifCnt,
-        lbl: `SARIF (${sarif && sarif.available ? 'Active' : 'No SARIF'})`,
-        col: sarifCnt > 0 ? '#f59e0b' : '#34d399',
-      },
-    ]
-      .map(
+    document.getElementById('rt-kpis').innerHTML = Portal.html.join(
+      [
+        { val: rows.length, lbl: 'Total Findings' },
+        { val: critCnt, lbl: 'CRITICAL Issues', col: critCnt > 0 ? '#ef4444' : '#34d399' },
+        { val: pyCnt, lbl: 'Python AST Bugs', col: pyCnt > 0 ? '#f59e0b' : '#34d399' },
+        { val: feCnt, lbl: 'Vue / TS Antipatterns', col: feCnt > 0 ? '#38bdf8' : '#34d399' },
+        { val: ciCnt, lbl: 'CI/CD & IaC Hardening', col: ciCnt > 0 ? '#f59e0b' : '#34d399' },
+        {
+          val: cveCnt,
+          lbl: `CVE / SBOM (${cve && cve.available ? 'Active' : 'No local report'})`,
+          col: cveCnt > 0 ? '#ef4444' : '#34d399',
+        },
+        {
+          val: sarifCnt,
+          lbl: `SARIF (${sarif && sarif.available ? 'Active' : 'No SARIF'})`,
+          col: sarifCnt > 0 ? '#f59e0b' : '#34d399',
+        },
+      ].map(
         (k) =>
-          `<div class="ah-kpi"><div class="ah-kpi-val" style="${k.col ? `color:${k.col};` : ''}">${Portal.esc.html(k.val)}</div><div class="ah-kpi-lbl">${Portal.esc.html(k.lbl)}</div></div>`,
-      )
-      .join('');
+          Portal.html`<div class="ah-kpi"><div class="ah-kpi-val" style="${k.col ? `color:${k.col};` : ''}">${k.val}</div><div class="ah-kpi-lbl">${k.lbl}</div></div>`,
+      ),
+      '',
+    );
 
     let activeCat = 'all';
     let activeSev = 'all';
@@ -1311,20 +1386,20 @@
           '<tr><td colspan="5" class="ah-empty" style="text-align:center;padding:18px;">No findings match the selected filters.</td></tr>';
         return;
       }
-      tbody.innerHTML = filtered
-        .slice(0, 200)
-        .map((r) => {
+      tbody.innerHTML = Portal.html.join(
+        filtered.slice(0, 200).map((r) => {
           const pClass = r.severity === 'CRITICAL' ? 'ah-p0' : r.severity === 'HIGH' ? 'ah-p1' : 'ah-p2';
           const safePath = String(r.path ?? '');
-          return `<tr>
-          <td><span class="ah-prio ${pClass}">${Portal.esc.html(r.severity)}</span></td>
-          <td><span class="ah-badge">${Portal.esc.html(r.catLabel)}</span></td>
-          <td><code>${Portal.esc.html(r.rule)}</code></td>
-          <td><code style="cursor:pointer;color:#38bdf8;" data-action="openInReader" data-arg="${Portal.esc.html(safePath)}">${Portal.esc.html(r.path)}:${Portal.esc.html(r.line)}</code></td>
-          <td><div>${Portal.esc.html(r.detail)}</div>${r.remediation ? `<div class="ah-remed">💡 ${Portal.esc.html(r.remediation)}</div>` : ''}</td>
+          return Portal.html`<tr>
+          <td><span class="ah-prio ${pClass}">${r.severity}</span></td>
+          <td><span class="ah-badge">${r.catLabel}</span></td>
+          <td><code>${r.rule}</code></td>
+          <td><code style="cursor:pointer;color:#38bdf8;" data-action="openInReader" data-arg="${safePath}">${r.path}:${r.line}</code></td>
+          <td><div>${r.detail}</div>${r.remediation ? Portal.html`<div class="ah-remed">💡 ${r.remediation}</div>` : ''}</td>
         </tr>`;
-        })
-        .join('');
+        }),
+        '',
+      );
     }
 
     document.querySelectorAll('#rt-cat-bar .ah-chip[data-cat]').forEach((btn) => {
@@ -1572,39 +1647,40 @@
     const qtSources = qtSum.sources_count ?? 0;
 
     document.getElementById('cnt-deep-total').textContent = `${rows.length} findings`;
-    document.getElementById('deep-kpis').innerHTML = [
-      {
-        val: dcTotal,
-        lbl: `Dead Code (Py:${dcSum.python_count || 0} JS:${dcSum.js_export_count || 0} Vue:${dcSum.vue_component_count || 0})`,
-        col: dcTotal > 0 ? '#f59e0b' : '#34d399',
-      },
-      { val: migTotal, lbl: 'SQL/Alembic Migration Risks', col: migTotal > 0 ? '#ef4444' : '#34d399' },
-      {
-        val: `${sreScore}%`,
-        lbl: `SRE Resilience (f-logs: ${sre.fstring_logging_count || 0})`,
-        col: sreScore >= 75 ? '#34d399' : '#f59e0b',
-      },
-      {
-        val: feTotal,
-        lbl: `Frontend & a11y (Lazy: ${feSum.lazy_route_coverage_pct ?? 100}%)`,
-        col: feTotal > 0 ? '#38bdf8' : '#34d399',
-      },
-      {
-        val: qtSources,
-        lbl: `Telemetry Sources (Cov: ${qtSum.coverage_pct != null ? qtSum.coverage_pct + '%' : 'N/A'})`,
-        col: qtSources > 0 ? '#34d399' : '#94a3b8',
-      },
-      {
-        val: cloneGroups,
-        lbl: `AST Semantic Clones (${scl.duplicated_functions_count || 0} fns)`,
-        col: cloneGroups > 0 ? '#f59e0b' : '#34d399',
-      },
-    ]
-      .map(
+    document.getElementById('deep-kpis').innerHTML = Portal.html.join(
+      [
+        {
+          val: dcTotal,
+          lbl: `Dead Code (Py:${dcSum.python_count || 0} JS:${dcSum.js_export_count || 0} Vue:${dcSum.vue_component_count || 0})`,
+          col: dcTotal > 0 ? '#f59e0b' : '#34d399',
+        },
+        { val: migTotal, lbl: 'SQL/Alembic Migration Risks', col: migTotal > 0 ? '#ef4444' : '#34d399' },
+        {
+          val: `${sreScore}%`,
+          lbl: `SRE Resilience (f-logs: ${sre.fstring_logging_count || 0})`,
+          col: sreScore >= 75 ? '#34d399' : '#f59e0b',
+        },
+        {
+          val: feTotal,
+          lbl: `Frontend & a11y (Lazy: ${feSum.lazy_route_coverage_pct ?? 100}%)`,
+          col: feTotal > 0 ? '#38bdf8' : '#34d399',
+        },
+        {
+          val: qtSources,
+          lbl: `Telemetry Sources (Cov: ${qtSum.coverage_pct != null ? qtSum.coverage_pct + '%' : 'N/A'})`,
+          col: qtSources > 0 ? '#34d399' : '#94a3b8',
+        },
+        {
+          val: cloneGroups,
+          lbl: `AST Semantic Clones (${scl.duplicated_functions_count || 0} fns)`,
+          col: cloneGroups > 0 ? '#f59e0b' : '#34d399',
+        },
+      ].map(
         (k) =>
-          `<div class="ah-kpi"><div class="ah-kpi-val" style="${k.col ? `color:${k.col};` : ''}">${Portal.esc.html(k.val)}</div><div class="ah-kpi-lbl">${Portal.esc.html(k.lbl)}</div></div>`,
-      )
-      .join('');
+          Portal.html`<div class="ah-kpi"><div class="ah-kpi-val" style="${k.col ? `color:${k.col};` : ''}">${k.val}</div><div class="ah-kpi-lbl">${k.lbl}</div></div>`,
+      ),
+      '',
+    );
 
     let activeCat = 'all';
     let activeSev = 'all';
@@ -1624,20 +1700,20 @@
           '<tr><td colspan="5" class="ah-empty" style="text-align:center;padding:18px;">No deep audit findings match the selected filters.</td></tr>';
         return;
       }
-      tbody.innerHTML = filtered
-        .slice(0, 250)
-        .map((r) => {
+      tbody.innerHTML = Portal.html.join(
+        filtered.slice(0, 250).map((r) => {
           const pClass = r.severity === 'CRITICAL' ? 'ah-p0' : r.severity === 'HIGH' ? 'ah-p1' : 'ah-p2';
           const safePath = String(r.path ?? '');
-          return `<tr>
-          <td><span class="ah-prio ${pClass}">${Portal.esc.html(r.severity)}</span></td>
-          <td><span class="ah-badge">${Portal.esc.html(r.catLabel)}</span></td>
-          <td><code>${Portal.esc.html(r.rule)}</code></td>
-          <td><code style="cursor:pointer;color:#38bdf8;" data-action="openInReader" data-arg="${Portal.esc.html(safePath)}">${Portal.esc.html(r.path)}:${Portal.esc.html(r.line)}</code></td>
-          <td><div>${Portal.esc.html(r.detail)}</div>${r.remediation ? `<div class="ah-remed">💡 ${Portal.esc.html(r.remediation)}</div>` : ''}</td>
+          return Portal.html`<tr>
+          <td><span class="ah-prio ${pClass}">${r.severity}</span></td>
+          <td><span class="ah-badge">${r.catLabel}</span></td>
+          <td><code>${r.rule}</code></td>
+          <td><code style="cursor:pointer;color:#38bdf8;" data-action="openInReader" data-arg="${safePath}">${r.path}:${r.line}</code></td>
+          <td><div>${r.detail}</div>${r.remediation ? Portal.html`<div class="ah-remed">💡 ${r.remediation}</div>` : ''}</td>
         </tr>`;
-        })
-        .join('');
+        }),
+        '',
+      );
     }
 
     document.querySelectorAll('#deep-cat-bar .ah-chip[data-cat]').forEach((btn) => {

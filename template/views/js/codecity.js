@@ -229,7 +229,7 @@
       tip.style.display = 'block';
       tip.style.left = e.clientX + 12 + 'px';
       tip.style.top = e.clientY - 10 + 'px';
-      tip.innerHTML = `<strong>${Portal.esc.html(hit.path)}</strong><br>District: ${Portal.esc.html(hit.district)} · Symbols: ${Portal.esc.html(hit.symbols)} · Degree: ${Portal.esc.html(hit.degree)}`;
+      tip.innerHTML = Portal.html`<strong>${hit.path}</strong><br>District: ${hit.district} · Symbols: ${hit.symbols} · Degree: ${hit.degree}`;
     } else {
       tip.style.display = 'none';
     }

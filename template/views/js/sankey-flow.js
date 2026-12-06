@@ -108,7 +108,7 @@ function skOpenFile(p) {
           tip.style.display = 'block';
           tip.style.left = ev.clientX + 12 + 'px';
           tip.style.top = ev.clientY - 10 + 'px';
-          tip.innerHTML = `<strong>${Portal.esc.html(a.name)}</strong> → <strong>${Portal.esc.html(b.name)}</strong>: ${Portal.esc.html(v)} imports${i > j ? ' (upward dependency)' : ''}`;
+          tip.innerHTML = Portal.html`<strong>${a.name}</strong> → <strong>${b.name}</strong>: ${v} imports${i > j ? ' (upward dependency)' : ''}`;
         })
         .on('mouseleave', () => {
           tip.style.display = 'none';
@@ -128,13 +128,15 @@ function skOpenFile(p) {
       .style('cursor', 'pointer')
       .on('click', () => {
         document.getElementById('sk-dr-title').textContent = `${r.name} (${r.count} files)`;
-        document.getElementById('sk-dr-body').innerHTML = layerFiles[idx]
-          .slice(0, 40)
-          .map(
-            (f) =>
-              `<div style="padding:4px 7px;background:#141414;border:1px solid #262626;border-radius:5px;word-break:break-all;cursor:pointer;" data-action="skOpenFile" data-arg="${Portal.esc.html(f)}">${Portal.esc.html(f)}</div>`,
-          )
-          .join('');
+        document.getElementById('sk-dr-body').innerHTML = Portal.html.join(
+          layerFiles[idx]
+            .slice(0, 40)
+            .map(
+              (f) =>
+                Portal.html`<div style="padding:4px 7px;background:#141414;border:1px solid #262626;border-radius:5px;word-break:break-all;cursor:pointer;" data-action="skOpenFile" data-arg="${f}">${f}</div>`,
+            ),
+          '',
+        );
         document.getElementById('sk-drawer').style.display = 'block';
       });
     svg

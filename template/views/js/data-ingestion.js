@@ -21,19 +21,17 @@ function render() {
   );
 
   document.getElementById('di-ts').textContent = (DATAOPS && DATAOPS.generated_at) || ASYNC.generated_at || '';
-  document.getElementById('di-kpis').innerHTML = [
-    [feeds.length, 'Live Feeds'],
-    [ingestTasks.length, 'Ingestion Workers'],
-    [pipelines.length, 'ETL / SQL Pipelines'],
-    [s.hypertables_count ?? hypertables.length, 'Hypertables'],
-    [s.caggs_count ?? caggs.length, 'Continuous Aggs'],
-    [s.total_tables ?? tables.length, 'Total DB Tables'],
-  ]
-    .map(
-      ([v, l]) =>
-        `<div class="kpi"><div class="kpi-v">${Portal.esc.html(v)}</div><div class="kpi-l">${Portal.esc.html(l)}</div></div>`,
-    )
-    .join('');
+  document.getElementById('di-kpis').innerHTML = Portal.html.join(
+    [
+      [feeds.length, 'Live Feeds'],
+      [ingestTasks.length, 'Ingestion Workers'],
+      [pipelines.length, 'ETL / SQL Pipelines'],
+      [s.hypertables_count ?? hypertables.length, 'Hypertables'],
+      [s.caggs_count ?? caggs.length, 'Continuous Aggs'],
+      [s.total_tables ?? tables.length, 'Total DB Tables'],
+    ].map(([v, l]) => Portal.html`<div class="kpi"><div class="kpi-v">${v}</div><div class="kpi-l">${l}</div></div>`),
+    '',
+  );
 
   const stages = [
     {
@@ -63,29 +61,29 @@ function render() {
   const maxRows = Math.max(2, ...stages.map((st) => st.items.length));
   const h = 58 + maxRows * 32 + 14;
   const w = pad * 2 + stages.length * colW + (stages.length - 1) * gap;
-  let svg = `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" xmlns="http://www.w3.org/2000/svg" style="min-width:960px;">`;
+  let svg = Portal.html`<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" xmlns="http://www.w3.org/2000/svg" style="min-width:960px;">`;
   stages.forEach((st, i) => {
     const x = pad + i * (colW + gap);
-    svg += `<rect x="${x}" y="8" width="${colW}" height="${h - 16}" rx="8" fill="#171717" stroke="${st.color}" stroke-opacity="0.45"/>`;
-    svg += `<text x="${x + 10}" y="27" fill="${st.color}" font-size="11" font-weight="700">${Portal.esc.html(st.title)}</text>`;
+    svg = Portal.html`${svg}${Portal.html`<rect x="${x}" y="8" width="${colW}" height="${h - 16}" rx="8" fill="#171717" stroke="${st.color}" stroke-opacity="0.45"/>`}`;
+    svg = Portal.html`${svg}${Portal.html`<text x="${x + 10}" y="27" fill="${st.color}" font-size="11" font-weight="700">${st.title}</text>`}`;
     st.items.forEach((txt, ri) => {
       const y = 42 + ri * 32;
       const label = String(txt || '');
       const clipped = label.length > 28 ? label.slice(0, 26) + '…' : label;
-      svg += `<rect x="${x + 8}" y="${y}" width="${colW - 16}" height="24" rx="5" fill="#222" stroke="${st.color}" stroke-opacity="0.35"/>`;
-      svg += `<text x="${x + 14}" y="${y + 15}" fill="#e5e7eb" font-size="10.5" font-family="ui-monospace,monospace">${Portal.esc.html(clipped)}</text>`;
+      svg = Portal.html`${svg}${Portal.html`<rect x="${x + 8}" y="${y}" width="${colW - 16}" height="24" rx="5" fill="#222" stroke="${st.color}" stroke-opacity="0.35"/>`}`;
+      svg = Portal.html`${svg}${Portal.html`<text x="${x + 14}" y="${y + 15}" fill="#e5e7eb" font-size="10.5" font-family="ui-monospace,monospace">${clipped}</text>`}`;
     });
     if (i < stages.length - 1) {
       const ax1 = x + colW,
         ax2 = x + colW + gap,
         ay = Math.round(h / 2);
-      svg += `<line x1="${ax1}" y1="${ay}" x2="${ax2 - 4}" y2="${ay}" stroke="#64748b" stroke-width="1.6"/>`;
-      svg += `<polygon points="${ax2 - 6},${ay - 4} ${ax2},${ay} ${ax2 - 6},${ay + 4}" fill="#64748b"/>`;
+      svg = Portal.html`${svg}${Portal.html`<line x1="${ax1}" y1="${ay}" x2="${ax2 - 4}" y2="${ay}" stroke="#64748b" stroke-width="1.6"/>`}`;
+      svg = Portal.html`${svg}${Portal.html`<polygon points="${ax2 - 6},${ay - 4} ${ax2},${ay} ${ax2 - 6},${ay + 4}" fill="#64748b"/>`}`;
     }
   });
-  svg += '</svg>';
+  svg = Portal.html`${svg}</svg>`;
   const diSvgBox = document.getElementById('di-svg');
-  diSvgBox.innerHTML = svg;
+  diSvgBox.innerHTML = Portal.html`${svg}`;
   if (window.PortalSVGViewport)
     window.PortalSVGViewport.attach(diSvgBox, { minZoom: 0.3, maxZoom: 4, exportName: 'data-ingestion-pipeline.svg' });
   else
@@ -101,57 +99,61 @@ function render() {
       { once: true },
     );
 
-  const workerRows = ingestTasks
-    .map(
-      (t) => `<tr>
-    <td><span class="link" data-action="openInReader" data-arg="${Portal.esc.html(t.file)}">${Portal.esc.html(t.function || t.name)}</span></td>
-    <td><span class="pill">${Portal.esc.html(t.queue || 'default')}</span></td>
+  const workerRows = Portal.html.join(
+    ingestTasks.map(
+      (t) => Portal.html`<tr>
+    <td><span class="link" data-action="openInReader" data-arg="${t.file}">${t.function || t.name}</span></td>
+    <td><span class="pill">${t.queue || 'default'}</span></td>
     <td>${(t.producers || []).length}</td>
   </tr>`,
-    )
-    .join('');
+    ),
+    '',
+  );
 
-  const tableRows = (hypertables.concat(caggs).length ? hypertables.concat(caggs) : tables)
-    .slice(0, 20)
-    .map(
-      (t) => `<tr>
-    <td><code>${Portal.esc.html(t.name)}</code></td>
-    <td>${t.is_hypertable ? '<span class="pill b-ok">HYPERTABLE</span>' : t.is_cagg ? '<span class="pill b-warn">CAGG</span>' : '<span class="pill">TABLE</span>'}</td>
-    <td>${t.compression_enabled ? '<span class="pill b-ok">compressed</span>' : '—'}</td>
+  const tableRows = Portal.html.join(
+    (hypertables.concat(caggs).length ? hypertables.concat(caggs) : tables).slice(0, 20).map(
+      (t) => Portal.html`<tr>
+    <td><code>${t.name}</code></td>
+    <td>${t.is_hypertable ? Portal.html`<span class="pill b-ok">HYPERTABLE</span>` : t.is_cagg ? Portal.html`<span class="pill b-warn">CAGG</span>` : Portal.html`<span class="pill">TABLE</span>`}</td>
+    <td>${t.compression_enabled ? Portal.html`<span class="pill b-ok">compressed</span>` : '—'}</td>
     <td>${(t.writers || []).length}W / ${(t.readers || []).length}R</td>
   </tr>`,
-    )
-    .join('');
+    ),
+    '',
+  );
 
-  const pipeRows = pipelines
-    .map(
-      (p) => `<tr>
-    <td><span class="link" data-action="openInReader" data-arg="${Portal.esc.html(p.path)}">${Portal.esc.html(p.name)}</span></td>
-    <td><span class="pill">${Portal.esc.html(p.kind || 'script')}</span></td>
-    <td>${Portal.esc.html(p.size_bytes || 0)} B</td>
+  const pipeRows = Portal.html.join(
+    pipelines.map(
+      (p) => Portal.html`<tr>
+    <td><span class="link" data-action="openInReader" data-arg="${p.path}">${p.name}</span></td>
+    <td><span class="pill">${p.kind || 'script'}</span></td>
+    <td>${p.size_bytes || 0} B</td>
   </tr>`,
-    )
-    .join('');
+    ),
+    '',
+  );
 
   const backupHtml = DATAOPS
-    ? `
+    ? Portal.html`
     <div style="font-size:12px;line-height:1.7;">
       <div><strong>Backup 3-2-1 Ready:</strong> <span class="pill ${s.backup_321_ready ? 'b-ok' : 'b-warn'}">${s.backup_321_ready ? 'READY' : 'CHECK'}</span></div>
-      <div><strong>Backup Scripts:</strong> ${Portal.esc.html(s.backup_scripts_count || 0)}</div>
+      <div><strong>Backup Scripts:</strong> ${s.backup_scripts_count || 0}</div>
       <div><strong>Repositories:</strong> ${
-        (DATAOPS.db_repositories || [])
-          .slice(0, 8)
-          .map((r) => `<span class="pill">${Portal.esc.html(String(r).split('/').pop())}</span>`)
-          .join('') || '—'
+        Portal.html.join(
+          (DATAOPS.db_repositories || [])
+            .slice(0, 8)
+            .map((r) => Portal.html`<span class="pill">${String(r).split('/').pop()}</span>`),
+          '',
+        ) || '—'
       }</div>
     </div>
   `
-    : '<div class="empty">Generic OSS mode: add an optional <code>data/hub-dataops.json</code> adapter for custom feed/backup telemetry.</div>';
+    : Portal.html`<div class="empty">Generic OSS mode: add an optional <code>data/hub-dataops.json</code> adapter for custom feed/backup telemetry.</div>`;
 
-  document.getElementById('di-grid').innerHTML = `
-    <div class="panel"><h2>⚙️ Ingestion &amp; Refresh Workers</h2><table><thead><tr><th>Task</th><th>Queue</th><th>Producers</th></tr></thead><tbody>${workerRows || '<tr><td colspan="3" class="empty">No ingestion workers detected</td></tr>'}</tbody></table></div>
-    <div class="panel"><h2>🗄️ Target Tables / Hypertables / CAGGs</h2><table><thead><tr><th>Table</th><th>Type</th><th>Compression</th><th>R/W</th></tr></thead><tbody>${tableRows || '<tr><td colspan="4" class="empty">No DB schema tables detected</td></tr>'}</tbody></table></div>
-    <div class="panel"><h2>📜 Data Pipelines &amp; SQL Scripts</h2><table><thead><tr><th>Pipeline</th><th>Kind</th><th>Size</th></tr></thead><tbody>${pipeRows || '<tr><td colspan="3" class="empty">No pipeline scripts detected</td></tr>'}</tbody></table></div>
+  document.getElementById('di-grid').innerHTML = Portal.html`
+    <div class="panel"><h2>⚙️ Ingestion &amp; Refresh Workers</h2><table><thead><tr><th>Task</th><th>Queue</th><th>Producers</th></tr></thead><tbody>${workerRows || Portal.html`<tr><td colspan="3" class="empty">No ingestion workers detected</td></tr>`}</tbody></table></div>
+    <div class="panel"><h2>🗄️ Target Tables / Hypertables / CAGGs</h2><table><thead><tr><th>Table</th><th>Type</th><th>Compression</th><th>R/W</th></tr></thead><tbody>${tableRows || Portal.html`<tr><td colspan="4" class="empty">No DB schema tables detected</td></tr>`}</tbody></table></div>
+    <div class="panel"><h2>📜 Data Pipelines &amp; SQL Scripts</h2><table><thead><tr><th>Pipeline</th><th>Kind</th><th>Size</th></tr></thead><tbody>${pipeRows || Portal.html`<tr><td colspan="3" class="empty">No pipeline scripts detected</td></tr>`}</tbody></table></div>
     <div class="panel"><h2>🛡️ Backup &amp; Repository Governance</h2>${backupHtml}</div>
   `;
 }

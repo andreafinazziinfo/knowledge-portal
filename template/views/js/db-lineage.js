@@ -120,47 +120,49 @@ function render() {
     return;
   }
 
-  grid.innerHTML = list
-    .map((t) => {
+  grid.innerHTML = Portal.html.join(
+    list.map((t) => {
       const cols = t.columns || [];
       const fks = t.foreign_keys || [];
-      const colListHtml = cols
-        .map(
-          (c) => `
+      const colListHtml = Portal.html.join(
+        cols.map(
+          (c) => Portal.html`
       <span class="col-item">
-        ${c.pk ? '🔑 ' : ''}<span style="color:#fff">${Portal.esc.html(c.name)}</span>: <span style="color:var(--cyan)">${Portal.esc.html(c.type)}</span>
+        ${c.pk ? '🔑 ' : ''}<span style="color:#fff">${c.name}</span>: <span style="color:var(--cyan)">${c.type}</span>
       </span>
     `,
-        )
-        .join('');
+        ),
+        '',
+      );
 
-      const fkListHtml = fks
-        .map(
-          (fk) => `
-      <div class="fk-row" data-action="filterTargetTable" data-arg="${Portal.esc.html(fk.target_table)}">
-        <span><b>${Portal.esc.html(fk.column || 'FK')}</b> ➔ ${Portal.esc.html(fk.target_table)}</span>
+      const fkListHtml = Portal.html.join(
+        fks.map(
+          (fk) => Portal.html`
+      <div class="fk-row" data-action="filterTargetTable" data-arg="${fk.target_table}">
+        <span><b>${fk.column || 'FK'}</b> ➔ ${fk.target_table}</span>
         <span style="color:var(--muted);font-size:10px">Filtra target</span>
       </div>
     `,
-        )
-        .join('');
+        ),
+        '',
+      );
 
-      return `
-      <div class="card" id="tbl-${Portal.esc.html(t.name)}">
+      return Portal.html`
+      <div class="card" id="tbl-${t.name}">
         <div class="card-head">
-          <div class="tname">🗄️ ${Portal.esc.html(t.name)}</div>
+          <div class="tname">🗄️ ${t.name}</div>
           <div class="badges">
             <span class="badge b-tbl">${cols.length} COLONNE</span>
-            ${fks.length ? `<span class="badge b-fk">${fks.length} RELAZIONI FK</span>` : ''}
+            ${fks.length ? Portal.html`<span class="badge b-fk">${fks.length} RELAZIONI FK</span>` : ''}
           </div>
         </div>
         <div>
           <div class="sec-title">Columns &amp; attributes</div>
-          <div class="cols">${colListHtml || '<span style="color:var(--muted)">No columns defined</span>'}</div>
+          <div class="cols">${colListHtml || Portal.html`<span style="color:var(--muted)">No columns defined</span>`}</div>
         </div>
         ${
           fks.length
-            ? `
+            ? Portal.html`
         <div>
           <div class="sec-title">Foreign Keys in Uscita</div>
           <div class="fk-list">${fkListHtml}</div>
@@ -168,13 +170,14 @@ function render() {
             : ''
         }
         <div style="display:flex; gap:6px; margin-top:4px; padding-top:8px; border-top:1px solid rgba(255,255,255,0.06);">
-          <button class="pill" style="font-size:10.5px; padding:3px 9px; margin:0;" data-action="showDdlPreview" data-arg="${Portal.esc.html(t.name)}">📄 DDL SQL</button>
-          <button class="pill" style="font-size:10.5px; padding:3px 9px; margin:0;" data-action="generateJoinQuery" data-arg="${Portal.esc.html(t.name)}">🔍 Query JOIN</button>
+          <button class="pill" style="font-size:10.5px; padding:3px 9px; margin:0;" data-action="showDdlPreview" data-arg="${t.name}">📄 DDL SQL</button>
+          <button class="pill" style="font-size:10.5px; padding:3px 9px; margin:0;" data-action="generateJoinQuery" data-arg="${t.name}">🔍 Query JOIN</button>
         </div>
       </div>
     `;
-    })
-    .join('');
+    }),
+    '',
+  );
 }
 
 function filterTargetTable(target) {

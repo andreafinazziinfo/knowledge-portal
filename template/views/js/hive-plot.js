@@ -123,7 +123,7 @@
       tip.style.display = 'block';
       tip.style.left = ev.clientX + 12 + 'px';
       tip.style.top = ev.clientY - 10 + 'px';
-      tip.innerHTML = `<strong>${Portal.esc.html(d.f.id)}</strong><br>In: ${Portal.esc.html(d.f.ind)} · Out: ${Portal.esc.html(d.f.outd)}`;
+      tip.innerHTML = Portal.html`<strong>${d.f.id}</strong><br>In: ${d.f.ind} · Out: ${d.f.outd}`;
     })
     .on('mouseleave', () => {
       linkSel.attr('stroke-opacity', 0.16).attr('stroke-width', 1);

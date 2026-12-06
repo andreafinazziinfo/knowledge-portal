@@ -51,7 +51,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
       const title = document.createElement('div');
       title.className = 'group-title';
-      title.innerHTML = `<div class="group-dot" style="background:${Portal.esc.attr(color)};"></div><span>📦 ${Portal.esc.html(commName)} (${groupNodes.length} files)</span>`;
+      title.innerHTML = Portal.html`<div class="group-dot" style="background:${color};"></div><span>📦 ${commName} (${groupNodes.length} files)</span>`;
       box.appendChild(title);
 
       const cardsGrid = document.createElement('div');
@@ -60,9 +60,9 @@ window.addEventListener('DOMContentLoaded', () => {
       groupNodes.slice(0, 40).forEach((n) => {
         const card = document.createElement('div');
         card.className = 'canvas-card';
-        card.innerHTML = `
-        <div class="canvas-card-title">📄 ${Portal.esc.html(n.label)}</div>
-        <div class="canvas-card-path">${Portal.esc.html(n.path)}</div>
+        card.innerHTML = Portal.html`
+        <div class="canvas-card-title">📄 ${n.label}</div>
+        <div class="canvas-card-path">${n.path}</div>
       `;
         card.onclick = () => {
           if (window.parent && typeof window.parent.loadFile === 'function') {

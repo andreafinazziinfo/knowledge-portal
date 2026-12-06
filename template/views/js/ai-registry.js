@@ -24,21 +24,22 @@ function openInReader(p) {
   if (!d) return;
   const s = d.summary || {};
   const sdks = Object.keys(s.sdks_detected || {});
-  document.getElementById('ai-kpis').innerHTML = [
-    { v: sdks.length, l: 'AI / LLM SDKs' },
-    { v: s.unique_models_count ?? 0, l: 'Unique Model IDs' },
-    { v: s.prompts_cataloged ?? 0, l: 'Cataloged Prompts' },
-    {
-      v: s.guardrail_findings_count ?? 0,
-      l: 'Guardrail Findings',
-      col: (s.guardrail_findings_count || 0) > 0 ? '#ef4444' : '#34d399',
-    },
-  ]
-    .map(
+  document.getElementById('ai-kpis').innerHTML = Portal.html.join(
+    [
+      { v: sdks.length, l: 'AI / LLM SDKs' },
+      { v: s.unique_models_count ?? 0, l: 'Unique Model IDs' },
+      { v: s.prompts_cataloged ?? 0, l: 'Cataloged Prompts' },
+      {
+        v: s.guardrail_findings_count ?? 0,
+        l: 'Guardrail Findings',
+        col: (s.guardrail_findings_count || 0) > 0 ? '#ef4444' : '#34d399',
+      },
+    ].map(
       (k) =>
-        `<div class="kpi"><div class="kpi-v" style="${k.col ? 'color:' + k.col : ''}">${Portal.esc.html(k.v)}</div><div class="kpi-l">${Portal.esc.html(k.l)}</div></div>`,
-    )
-    .join('');
+        Portal.html`<div class="kpi"><div class="kpi-v" style="${k.col ? Portal.html`${'color:'}${k.col}` : ''}">${k.v}</div><div class="kpi-l">${k.l}</div></div>`,
+    ),
+    '',
+  );
 
   // Bipartite Flow: SDK -> Models
   if (typeof d3 !== 'undefined') {
@@ -107,25 +108,31 @@ function openInReader(p) {
 
   const prs = d.prompts || [];
   document.getElementById('cnt-pr').textContent = prs.length;
-  document.getElementById('list-pr').innerHTML = prs.length
-    ? prs
-        .map(
-          (p) =>
-            `<div class="row" data-action="openInReader" data-arg="${Portal.esc.html(p.file)}"><strong>${Portal.esc.html(p.name)}</strong> (~${p.est_tokens} tokens · ${Portal.esc.html(p.kind)}) — <code>${Portal.esc.html(p.file)}:${p.line}</code></div>`,
+  document.getElementById('list-pr').innerHTML = Portal.html`${
+    prs.length
+      ? Portal.html.join(
+          prs.map(
+            (p) =>
+              Portal.html`<div class="row" data-action="openInReader" data-arg="${p.file}"><strong>${p.name}</strong> (~${p.est_tokens} tokens · ${p.kind}) — <code>${p.file}:${p.line}</code></div>`,
+          ),
+          '',
         )
-        .join('')
-    : '<div style="color:#a1a1aa;font-size:12px;">No prompt templates or SYSTEM_PROMPT constants detected.</div>';
+      : Portal.html`<div style="color:#a1a1aa;font-size:12px;">No prompt templates or SYSTEM_PROMPT constants detected.</div>`
+  }`;
 
   const grs = d.guardrails || [];
   document.getElementById('cnt-gr').textContent = grs.length;
-  document.getElementById('list-gr').innerHTML = grs.length
-    ? grs
-        .map(
-          (g) =>
-            `<div class="row" data-action="openInReader" data-arg="${Portal.esc.html(g.file)}"><span class="pill p-${Portal.esc.html(g.severity)}">${Portal.esc.html(g.severity)}</span><strong>[${Portal.esc.html(g.rule)}]</strong> <code>${Portal.esc.html(g.file)}:${g.line}</code> — ${Portal.esc.html(g.detail)}</div>`,
+  document.getElementById('list-gr').innerHTML = Portal.html`${
+    grs.length
+      ? Portal.html.join(
+          grs.map(
+            (g) =>
+              Portal.html`<div class="row" data-action="openInReader" data-arg="${g.file}"><span class="pill p-${g.severity}">${g.severity}</span><strong>[${g.rule}]</strong> <code>${g.file}:${g.line}</code> — ${g.detail}</div>`,
+          ),
+          '',
         )
-        .join('')
-    : '<div style="color:#a1a1aa;font-size:12px;">Zero LLM guardrail or prompt-injection risks detected!</div>';
+      : Portal.html`<div style="color:#a1a1aa;font-size:12px;">Zero LLM guardrail or prompt-injection risks detected!</div>`
+  }`;
 })();
 
 /* Delegated click actions (replace inline on*= handlers). */

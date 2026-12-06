@@ -74,7 +74,7 @@ window.addEventListener('DOMContentLoaded', () => {
   sortedCommIds.slice(0, 20).forEach((cid) => {
     const item = document.createElement('div');
     item.className = 'legend-item';
-    item.innerHTML = `<div class="legend-dot" style="background:${Portal.esc.attr(commColor[cid] || '#8b8b8b')};"></div><div class="legend-label">${Portal.esc.html(labelsMap[cid] || `Community ${cid}`)}</div>`;
+    item.innerHTML = Portal.html`<div class="legend-dot" style="background:${commColor[cid] || '#8b8b8b'};"></div><div class="legend-label">${labelsMap[cid] || `Community ${cid}`}</div>`;
     legendList.appendChild(item);
   });
 

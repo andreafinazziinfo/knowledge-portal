@@ -41,13 +41,13 @@ function renderSidebar() {
     counts[e.tag || 'General'] = (counts[e.tag || 'General'] || 0) + 1;
   });
   const sb = document.getElementById('tagSidebar');
-  let html = `<div class="tag-item ${activeTag === 'ALL' ? 'active' : ''}" data-action="selectTag" data-arg="ALL"><span>All Tags</span><span>${eps.length}</span></div>`;
+  let html = Portal.html`<div class="tag-item ${activeTag === 'ALL' ? 'active' : ''}" data-action="selectTag" data-arg="ALL"><span>All Tags</span><span>${eps.length}</span></div>`;
   Object.keys(counts)
     .sort()
     .forEach((t) => {
-      html += `<div class="tag-item ${activeTag === t ? 'active' : ''}" data-action="selectTag" data-arg="${Portal.esc.html(t)}"><span>${Portal.esc.html(t)}</span><span style="opacity:0.65;">${counts[t]}</span></div>`;
+      html = Portal.html`${html}${Portal.html`<div class="tag-item ${activeTag === t ? 'active' : ''}" data-action="selectTag" data-arg="${t}"><span>${t}</span><span style="opacity:0.65;">${counts[t]}</span></div>`}`;
     });
-  sb.innerHTML = html;
+  sb.innerHTML = Portal.html`${html}`;
 }
 
 function renderList() {
@@ -63,29 +63,30 @@ function renderList() {
     el.innerHTML = '<div class="empty">No matching endpoints discovered.</div>';
     return;
   }
-  el.innerHTML = eps
-    .map(
-      (e) => `
+  el.innerHTML = Portal.html.join(
+    eps.map(
+      (e) => Portal.html`
     <div class="ep-card">
       <div class="ep-top">
         <div class="ep-left">
-          <span class="method-badge m-${Portal.esc.html(e.method)}">${Portal.esc.html(e.method)}</span>
-          <span class="ep-path">${Portal.esc.html(e.path)}</span>
-          <span class="badge">${Portal.esc.html(e.tag || 'General')}</span>
+          <span class="method-badge m-${e.method}">${e.method}</span>
+          <span class="ep-path">${e.path}</span>
+          <span class="badge">${e.tag || 'General'}</span>
         </div>
-        <span class="auth-badge auth-${Portal.esc.html(e.auth || 'Public')}">${Portal.esc.html(e.auth || 'Public')}</span>
+        <span class="auth-badge auth-${e.auth || 'Public'}">${e.auth || 'Public'}</span>
       </div>
-      <div class="ep-summary">${Portal.esc.html(e.summary || '')}</div>
+      <div class="ep-summary">${e.summary || ''}</div>
       <div class="ep-details">
-        <span>Handler: <code>${Portal.esc.html(e.handler || '-')}</code></span>
-        <span>File: <span class="ep-link" data-action="openInReader" data-arg="${Portal.esc.html(e.file)}">${Portal.esc.html(e.file)}:${e.line || 1}</span></span>
-        ${e.response_model ? `<span>Response: <code>${Portal.esc.html(e.response_model)}</code></span>` : ''}
-        <span>Stack: ${Portal.esc.html(e.framework || 'HTTP')}</span>
+        <span>Handler: <code>${e.handler || '-'}</code></span>
+        <span>File: <span class="ep-link" data-action="openInReader" data-arg="${e.file}">${e.file}:${e.line || 1}</span></span>
+        ${e.response_model ? Portal.html`<span>Response: <code>${e.response_model}</code></span>` : ''}
+        <span>Stack: ${e.framework || 'HTTP'}</span>
       </div>
     </div>
   `,
-    )
-    .join('');
+    ),
+    '',
+  );
 }
 
 async function init() {

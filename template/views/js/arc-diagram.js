@@ -103,7 +103,7 @@
       tip.style.display = 'block';
       tip.style.left = ev.clientX + 12 + 'px';
       tip.style.top = ev.clientY - 10 + 'px';
-      tip.innerHTML = `<strong>${Portal.esc.html(d.id)}</strong><br>Layer: ${Portal.esc.html(LAYERS[d.layer].name)} · Degree: ${Portal.esc.html(d.deg)}`;
+      tip.innerHTML = Portal.html`<strong>${d.id}</strong><br>Layer: ${LAYERS[d.layer].name} · Degree: ${d.deg}`;
     })
     .on('mouseleave', () => {
       arcSel.attr('stroke-opacity', 1).attr('stroke-width', (d) => (d.s < d.t ? 1 : 1.3));

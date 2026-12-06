@@ -8,16 +8,16 @@
     // Escape first, then wrap case-insensitive matches of the (literal) query in <mark>
     var src = String(text == null ? '' : text);
     var q = String(query || '').toLowerCase();
-    if (!q) return Portal.esc.html(src);
+    if (!q) return Portal.html`${src}`;
     var low = src.toLowerCase();
     var out = '',
       i = 0,
       j;
     while ((j = low.indexOf(q, i)) !== -1) {
-      out += Portal.esc.html(src.slice(i, j)) + '<mark>' + Portal.esc.html(src.slice(j, j + q.length)) + '</mark>';
+      out = Portal.html`${out}${Portal.html`${src.slice(i, j)}<mark>${src.slice(j, j + q.length)}</mark>`}`;
       i = j + q.length;
     }
-    return out + Portal.esc.html(src.slice(i));
+    return Portal.html`${out}${src.slice(i)}`;
   }
 
   function performSearch(query) {
@@ -115,14 +115,7 @@
       var snippet = r.snippet
         ? Portal.html`<div class="search-item-snippet">${String(r.snippet).substring(0, 120)}</div>`
         : '';
-      item.innerHTML =
-        '<div class="search-item-head"><div class="search-item-title">' +
-        highlightMatch(name, query) +
-        '</div>' +
-        badge +
-        '</div>' +
-        subtitle +
-        snippet;
+      item.innerHTML = Portal.html`<div class="search-item-head"><div class="search-item-title">${highlightMatch(name, query)}</div>${badge}</div>${subtitle}${snippet}`;
       item.addEventListener('click', function () {
         pickSearchResult(r);
       });

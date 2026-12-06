@@ -121,12 +121,13 @@ function renderHistory(arr) {
     box.textContent = 'No missions run yet.';
     return;
   }
-  box.innerHTML = arr
-    .map(
+  box.innerHTML = Portal.html.join(
+    arr.map(
       (h) =>
-        `<div style="padding:4px 0;border-bottom:1px solid var(--border,rgba(255,255,255,0.06));">${Portal.esc.html(h.ts)} · <strong>${Portal.esc.html(h.title)}</strong></div>`,
-    )
-    .join('');
+        Portal.html`<div style="padding:4px 0;border-bottom:1px solid var(--border,rgba(255,255,255,0.06));">${h.ts} · <strong>${h.title}</strong></div>`,
+    ),
+    '',
+  );
 }
 
 async function runMissionPack(task) {
@@ -187,14 +188,17 @@ async function runCodeMode(codeOverride) {
   }
 }
 
-document.getElementById('preset-list').innerHTML = PRESETS.map(
-  (p) => `
-  <button class="preset" type="button" data-pid="${Portal.esc.html(p.id)}">
-    <div class="preset-t">${Portal.esc.html(p.title)}</div>
-    <div class="preset-d">${Portal.esc.html(p.desc)}</div>
+document.getElementById('preset-list').innerHTML = Portal.html.join(
+  PRESETS.map(
+    (p) => Portal.html`
+  <button class="preset" type="button" data-pid="${p.id}">
+    <div class="preset-t">${p.title}</div>
+    <div class="preset-d">${p.desc}</div>
   </button>
 `,
-).join('');
+  ),
+  '',
+);
 
 document.querySelectorAll('.preset').forEach((btn) => {
   btn.addEventListener('click', async () => {
@@ -221,14 +225,17 @@ document.querySelectorAll('.preset').forEach((btn) => {
   });
 });
 
-document.getElementById('mcp-catalog').innerHTML = MCP_CATALOG.map(
-  (m, i) => `
+document.getElementById('mcp-catalog').innerHTML = Portal.html.join(
+  MCP_CATALOG.map(
+    (m, i) => Portal.html`
   <div class="mcp-item">
-    <code>${Portal.esc.html(m.name)}</code>
+    <code>${m.name}</code>
     <button class="btn" style="padding:3px 7px;font-size:10.5px;" type="button" data-mi="${i}">Copy Prompt</button>
   </div>
 `,
-).join('');
+  ),
+  '',
+);
 
 document.querySelectorAll('#mcp-catalog button').forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -283,7 +290,7 @@ document.getElementById('btn-run-diff').addEventListener('click', async () => {
     const j = await r.json();
     const alerts = (j.slop_and_cheat_alerts || []).length;
     document.getElementById('diff-summary').innerHTML =
-      `Status: <strong>${Portal.esc.html(j.status || 'PASS')}</strong> · Change Risk: <strong>${Portal.esc.html(j.change_risk_score ?? 0)}/100</strong> · Blast d1: <strong>${Portal.esc.html(j.blast_radius_d1 ?? 0)}</strong> · Slop Alerts: <strong>${alerts}</strong>`;
+      Portal.html`Status: <strong>${j.status || 'PASS'}</strong> · Change Risk: <strong>${j.change_risk_score ?? 0}/100</strong> · Blast d1: <strong>${j.blast_radius_d1 ?? 0}</strong> · Slop Alerts: <strong>${alerts}</strong>`;
     setOutput(`DIFF GUARD (${j.status || 'PASS'})`, JSON.stringify(j, null, 2));
     pushHistory(`Diff Guard (${j.status || 'PASS'})`);
   } catch (e) {
@@ -359,16 +366,16 @@ document.getElementById('btn-copy-handoff').addEventListener('click', async () =
   }
   const s = data.summary;
   badge.textContent = `${s.hygiene_score ?? 100}/100 · ~${s.total_tokens ?? 0} tok`;
-  const filesHtml = (data.files || [])
-    .slice(0, 5)
-    .map(
-      (f) =>
-        `<div style="padding:3px 0;border-bottom:1px solid var(--border,rgba(255,255,255,0.06));"><code>${Portal.esc.html(f.path)}</code> · ${Portal.esc.html(f.estimated_tokens)} tok · <strong>${Portal.esc.html(f.bloat_level)}</strong> · ${Portal.esc.html(f.dead_paths_count)} dead paths</div>`,
-    )
-    .join('');
-  box.innerHTML =
-    (filesHtml || 'No instruction files found.') +
-    `<div style="margin-top:6px;">Dead paths: <strong>${Portal.esc.html(s.dead_paths_count)}</strong> · Duplications: <strong>${Portal.esc.html(s.duplications_count)}</strong> · Contradictions: <strong>${Portal.esc.html(s.contradictions_count)}</strong></div>`;
+  const filesHtml = Portal.html.join(
+    (data.files || [])
+      .slice(0, 5)
+      .map(
+        (f) =>
+          Portal.html`<div style="padding:3px 0;border-bottom:1px solid var(--border,rgba(255,255,255,0.06));"><code>${f.path}</code> · ${f.estimated_tokens} tok · <strong>${f.bloat_level}</strong> · ${f.dead_paths_count} dead paths</div>`,
+      ),
+    '',
+  );
+  box.innerHTML = Portal.html`${filesHtml || 'No instruction files found.'}${Portal.html`<div style="margin-top:6px;">Dead paths: <strong>${s.dead_paths_count}</strong> · Duplications: <strong>${s.duplications_count}</strong> · Contradictions: <strong>${s.contradictions_count}</strong></div>`}`;
 })();
 document.getElementById('btn-run-impact').addEventListener('click', runImpact);
 document.getElementById('btn-run-pr').addEventListener('click', () => runPrContext('main'));

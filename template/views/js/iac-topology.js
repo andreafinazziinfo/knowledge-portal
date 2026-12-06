@@ -23,19 +23,24 @@ function openInReader(p) {
   }
   if (!d) return;
   const s = d.summary || {};
-  document.getElementById('iac-kpis').innerHTML = [
-    { v: s.dockerfiles ?? 0, l: 'Dockerfiles' },
-    { v: s.compose_services ?? 0, l: 'Compose Services' },
-    { v: s.nginx_configs ?? 0, l: 'Nginx / Ingress' },
-    { v: s.ci_workflows ?? 0, l: 'CI/CD Workflows' },
-    { v: (s.terraform_resources ?? 0) + (s.k8s_workloads ?? 0), l: 'Terraform / K8s' },
-    { v: s.misconfigs_count ?? 0, l: 'Misconfigurations', col: (s.misconfigs_count || 0) > 0 ? '#f59e0b' : '#34d399' },
-  ]
-    .map(
+  document.getElementById('iac-kpis').innerHTML = Portal.html.join(
+    [
+      { v: s.dockerfiles ?? 0, l: 'Dockerfiles' },
+      { v: s.compose_services ?? 0, l: 'Compose Services' },
+      { v: s.nginx_configs ?? 0, l: 'Nginx / Ingress' },
+      { v: s.ci_workflows ?? 0, l: 'CI/CD Workflows' },
+      { v: (s.terraform_resources ?? 0) + (s.k8s_workloads ?? 0), l: 'Terraform / K8s' },
+      {
+        v: s.misconfigs_count ?? 0,
+        l: 'Misconfigurations',
+        col: (s.misconfigs_count || 0) > 0 ? '#f59e0b' : '#34d399',
+      },
+    ].map(
       (k) =>
-        `<div class="kpi"><div class="kpi-v" style="${k.col ? 'color:' + k.col : ''}">${Portal.esc.html(k.v)}</div><div class="kpi-l">${Portal.esc.html(k.l)}</div></div>`,
-    )
-    .join('');
+        Portal.html`<div class="kpi"><div class="kpi-v" style="${k.col ? Portal.html`${'color:'}${k.col}` : ''}">${k.v}</div><div class="kpi-l">${k.l}</div></div>`,
+    ),
+    '',
+  );
 
   // 4-Lane Swimlane D3/SVG
   if (typeof d3 !== 'undefined') {
@@ -110,37 +115,42 @@ function openInReader(p) {
 
   const mis = d.misconfigs || [];
   document.getElementById('cnt-mis').textContent = mis.length;
-  document.getElementById('list-mis').innerHTML = mis.length
-    ? mis
-        .map(
-          (m) =>
-            `<div class="row" data-action="openInReader" data-arg="${Portal.esc.html(m.file)}"><span class="pill p-${Portal.esc.html(m.severity)}">${Portal.esc.html(m.severity)}</span><strong>[${Portal.esc.html(m.rule)}]</strong> <code>${Portal.esc.html(m.file)}:${m.line}</code> — ${Portal.esc.html(m.detail)}</div>`,
+  document.getElementById('list-mis').innerHTML = Portal.html`${
+    mis.length
+      ? Portal.html.join(
+          mis.map(
+            (m) =>
+              Portal.html`<div class="row" data-action="openInReader" data-arg="${m.file}"><span class="pill p-${m.severity}">${m.severity}</span><strong>[${m.rule}]</strong> <code>${m.file}:${m.line}</code> — ${m.detail}</div>`,
+          ),
+          '',
         )
-        .join('')
-    : '<div style="color:#a1a1aa;font-size:12px;">Zero IaC / Docker / CI misconfigurations detected!</div>';
+      : Portal.html`<div style="color:#a1a1aa;font-size:12px;">Zero IaC / Docker / CI misconfigurations detected!</div>`
+  }`;
 
   const invRows = []
     .concat(
       (d.compose_services || []).map(
         (c) =>
-          `<div class="row" data-action="openInReader" data-arg="${Portal.esc.html(c.file)}"><strong>[COMPOSE]</strong> <code>${Portal.esc.html(c.name)}</code> (${Portal.esc.html(c.image)}) ${(c.ports || []).length ? `· ports: <code>${Portal.esc.html(c.ports.join(', '))}</code>` : ''}</div>`,
+          Portal.html`<div class="row" data-action="openInReader" data-arg="${c.file}"><strong>[COMPOSE]</strong> <code>${c.name}</code> (${c.image}) ${(c.ports || []).length ? Portal.html`· ports: <code>${c.ports.join(', ')}</code>` : ''}</div>`,
       ),
     )
     .concat(
       (d.dockerfiles || []).map(
         (df) =>
-          `<div class="row" data-action="openInReader" data-arg="${Portal.esc.html(df.file)}"><strong>[DOCKER]</strong> <code>${Portal.esc.html(df.file)}</code> · non-root: ${df.non_root ? '✅' : '❌'} · multi-stage: ${df.multi_stage ? '✅' : '—'}</div>`,
+          Portal.html`<div class="row" data-action="openInReader" data-arg="${df.file}"><strong>[DOCKER]</strong> <code>${df.file}</code> · non-root: ${df.non_root ? '✅' : '❌'} · multi-stage: ${df.multi_stage ? '✅' : '—'}</div>`,
       ),
     )
     .concat(
       (d.ci_workflows || []).map(
         (w) =>
-          `<div class="row" data-action="openInReader" data-arg="${Portal.esc.html(w.file)}"><strong>[CI]</strong> <code>${Portal.esc.html(w.name)}</code> (${w.actions_count} actions, ${w.unpinned_actions} unpinned)</div>`,
+          Portal.html`<div class="row" data-action="openInReader" data-arg="${w.file}"><strong>[CI]</strong> <code>${w.name}</code> (${w.actions_count} actions, ${w.unpinned_actions} unpinned)</div>`,
       ),
     );
-  document.getElementById('list-inv').innerHTML = invRows.length
-    ? invRows.join('')
-    : '<div style="color:#a1a1aa;font-size:12px;">No IaC files detected.</div>';
+  document.getElementById('list-inv').innerHTML = Portal.html`${
+    invRows.length
+      ? Portal.html.join(invRows, '')
+      : Portal.html`<div style="color:#a1a1aa;font-size:12px;">No IaC files detected.</div>`
+  }`;
 })();
 
 /* Delegated click actions (replace inline on*= handlers). */

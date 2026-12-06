@@ -84,10 +84,10 @@ function renderTreemap() {
 
   const W = 960,
     H = 200;
-  let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" style="display:block;border-radius:6px;">`;
+  let svg = Portal.html`<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" style="display:block;border-radius:6px;">`;
   if (!items.length) {
-    svg += `<rect x="2" y="2" width="${W - 4}" height="${H - 4}" rx="6" fill="rgba(16,185,129,0.12)" stroke="#10b981"/>`;
-    svg += `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#94a3b8" font-size="13">No domain coverage records yet</text>`;
+    svg = Portal.html`${svg}${Portal.html`<rect x="2" y="2" width="${W - 4}" height="${H - 4}" rx="6" fill="rgba(16,185,129,0.12)" stroke="#10b981"/>`}`;
+    svg = Portal.html`${svg}${Portal.html`<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#94a3b8" font-size="13">No domain coverage records yet</text>`}`;
   } else {
     // 2-row squarified partition by area weight
     const totalArea = items.reduce((a, b) => a + b.total, 0);
@@ -116,21 +116,21 @@ function renderTreemap() {
         const stroke = it.ratio > 0.45 ? '#ef4444' : it.ratio > 0.15 ? '#f59e0b' : '#10b981';
         const pct = Math.round(it.ratio * 100);
         const rw = Math.max(10, Math.min(w - 4, W - curX - 2));
-        svg += `<g style="cursor:pointer;" data-action="filterByDomain" data-arg="${Portal.esc.html(it.name)}">`;
-        svg += `<title>${Portal.esc.html(it.name)}: ${it.covered} covered, ${it.blind} blind spots (${pct}% blind)</title>`;
-        svg += `<rect x="${curX.toFixed(1)}" y="${curY.toFixed(1)}" width="${rw.toFixed(1)}" height="${(rowH - 4).toFixed(1)}" rx="5" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>`;
+        svg = Portal.html`${svg}${Portal.html`<g style="cursor:pointer;" data-action="filterByDomain" data-arg="${it.name}">`}`;
+        svg = Portal.html`${svg}${Portal.html`<title>${it.name}: ${it.covered} covered, ${it.blind} blind spots (${pct}% blind)</title>`}`;
+        svg = Portal.html`${svg}${Portal.html`<rect x="${curX.toFixed(1)}" y="${curY.toFixed(1)}" width="${rw.toFixed(1)}" height="${(rowH - 4).toFixed(1)}" rx="5" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>`}`;
         if (rw > 68) {
-          svg += `<text x="${(curX + 7).toFixed(1)}" y="${(curY + 18).toFixed(1)}" fill="#f1f5f9" font-size="11" font-weight="700">${Portal.esc.html(it.name.slice(0, Math.floor(rw / 7)))}</text>`;
-          svg += `<text x="${(curX + 7).toFixed(1)}" y="${(curY + 34).toFixed(1)}" fill="#cbd5e1" font-size="10">${it.total} src · ${pct}% blind</text>`;
+          svg = Portal.html`${svg}${Portal.html`<text x="${(curX + 7).toFixed(1)}" y="${(curY + 18).toFixed(1)}" fill="#f1f5f9" font-size="11" font-weight="700">${it.name.slice(0, Math.floor(rw / 7))}</text>`}`;
+          svg = Portal.html`${svg}${Portal.html`<text x="${(curX + 7).toFixed(1)}" y="${(curY + 34).toFixed(1)}" fill="#cbd5e1" font-size="10">${it.total} src · ${pct}% blind</text>`}`;
         }
-        svg += '</g>';
+        svg = Portal.html`${svg}</g>`;
         curX += w;
       });
       curY += rowH;
     });
   }
-  svg += '</svg>';
-  box.innerHTML = svg;
+  svg = Portal.html`${svg}</svg>`;
+  box.innerHTML = Portal.html`${svg}`;
 }
 
 function render() {
@@ -138,19 +138,17 @@ function render() {
   renderTreemap();
   const byTier = s.by_tier || {};
   document.getElementById('to-ts').textContent = DATA.generated_at ? `Updated ${DATA.generated_at}` : '';
-  document.getElementById('to-kpis').innerHTML = [
-    [s.total_test_files || 0, 'Test Files'],
-    [s.total_test_cases || 0, 'Test Cases'],
-    [s.mapped_sources || 0, 'Mapped Sources'],
-    [s.mapped_symbols || 0, 'Mapped Symbols'],
-    [byTier.fast || 0, 'Fast Tests (<1s)'],
-    [s.blind_spots_count || (DATA.blind_spots || []).length, 'Blind Spots'],
-  ]
-    .map(
-      ([v, l]) =>
-        `<div class="kpi"><div class="kpi-v">${Portal.esc.html(v)}</div><div class="kpi-l">${Portal.esc.html(l)}</div></div>`,
-    )
-    .join('');
+  document.getElementById('to-kpis').innerHTML = Portal.html.join(
+    [
+      [s.total_test_files || 0, 'Test Files'],
+      [s.total_test_cases || 0, 'Test Cases'],
+      [s.mapped_sources || 0, 'Mapped Sources'],
+      [s.mapped_symbols || 0, 'Mapped Symbols'],
+      [byTier.fast || 0, 'Fast Tests (<1s)'],
+      [s.blind_spots_count || (DATA.blind_spots || []).length, 'Blind Spots'],
+    ].map(([v, l]) => Portal.html`<div class="kpi"><div class="kpi-v">${v}</div><div class="kpi-l">${l}</div></div>`),
+    '',
+  );
 
   const q = (document.getElementById('to-q').value || '').trim().toLowerCase();
   const wrap = document.getElementById('to-table-wrap');
@@ -176,24 +174,25 @@ function render() {
       wrap.innerHTML = '<div class="empty">No matching source-to-test mappings.</div>';
       return;
     }
-    const rows = entries
-      .slice(0, 100)
-      .map(([src, tests]) => {
+    const rows = Portal.html.join(
+      entries.slice(0, 100).map(([src, tests]) => {
         const tlist = (tests || []).slice(0, 5);
-        const badges = tlist
-          .map(
+        const badges = Portal.html.join(
+          tlist.map(
             (t) =>
-              `<div style="margin-bottom:4px;"><span class="tier t-${Portal.esc.html(t.tier || 'fast')}">${Portal.esc.html(t.tier || 'fast')}</span> <span class="link" data-action="openInReader" data-arg="${Portal.esc.html(t.test)}">${Portal.esc.html(t.test)}</span> <span class="pill">${Portal.esc.html(t.confidence || '')}</span></div>`,
-          )
-          .join('');
-        return `<tr>
-        <td><span class="link" data-action="openInReader" data-arg="${Portal.esc.html(src)}">${Portal.esc.html(src)}</span></td>
+              Portal.html`<div style="margin-bottom:4px;"><span class="tier t-${t.tier || 'fast'}">${t.tier || 'fast'}</span> <span class="link" data-action="openInReader" data-arg="${t.test}">${t.test}</span> <span class="pill">${t.confidence || ''}</span></div>`,
+          ),
+          '',
+        );
+        return Portal.html`<tr>
+        <td><span class="link" data-action="openInReader" data-arg="${src}">${src}</span></td>
         <td>${badges}</td>
-        <td><button class="btn" style="padding:4px 9px;font-size:11px;" data-action="selectTestsJson" data-arg="${Portal.esc.html(JSON.stringify(tlist.map((t) => t.test)))}">Select Cmd</button></td>
+        <td><button class="btn" style="padding:4px 9px;font-size:11px;" data-action="selectTestsJson" data-arg="${JSON.stringify(tlist.map((t) => t.test))}">Select Cmd</button></td>
       </tr>`;
-      })
-      .join('');
-    wrap.innerHTML = `<table><thead><tr><th>Source File</th><th>Pertinent Tests (Fastest First)</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>`;
+      }),
+      '',
+    );
+    wrap.innerHTML = Portal.html`<table><thead><tr><th>Source File</th><th>Pertinent Tests (Fastest First)</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>`;
   } else if (activeTab === 'symbols') {
     const entries = Object.entries(DATA.symbol_to_tests || {}).filter(([sym, tests]) => {
       if (!q) return true;
@@ -204,18 +203,24 @@ function render() {
       wrap.innerHTML = '<div class="empty">No matching symbol-to-test mappings.</div>';
       return;
     }
-    const rows = entries
-      .slice(0, 100)
-      .map(([sym, tests]) => {
+    const rows = Portal.html.join(
+      entries.slice(0, 100).map(([sym, tests]) => {
         const tlist = (tests || []).slice(0, 6);
-        return `<tr>
-        <td><code style="color:#f59e0b;">${Portal.esc.html(sym)}</code></td>
-        <td>${tlist.map((t) => `<span class="pill"><span class="link" data-action="openInReader" data-arg="${Portal.esc.html(t)}">${Portal.esc.html(t)}</span></span>`).join('')}</td>
-        <td><button class="btn" style="padding:4px 9px;font-size:11px;" data-action="selectTestsJson" data-arg="${Portal.esc.html(JSON.stringify(tlist))}">Select Cmd</button></td>
+        return Portal.html`<tr>
+        <td><code style="color:#f59e0b;">${sym}</code></td>
+        <td>${Portal.html.join(
+          tlist.map(
+            (t) =>
+              Portal.html`<span class="pill"><span class="link" data-action="openInReader" data-arg="${t}">${t}</span></span>`,
+          ),
+          '',
+        )}</td>
+        <td><button class="btn" style="padding:4px 9px;font-size:11px;" data-action="selectTestsJson" data-arg="${JSON.stringify(tlist)}">Select Cmd</button></td>
       </tr>`;
-      })
-      .join('');
-    wrap.innerHTML = `<table><thead><tr><th>Symbol</th><th>Covering Tests</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>`;
+      }),
+      '',
+    );
+    wrap.innerHTML = Portal.html`<table><thead><tr><th>Symbol</th><th>Covering Tests</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>`;
   } else {
     selectTests([]);
     const spots = (DATA.blind_spots || []).filter((b) => !q || JSON.stringify(b).toLowerCase().includes(q));
@@ -223,17 +228,17 @@ function render() {
       wrap.innerHTML = '<div class="empty">No untested blind spots detected!</div>';
       return;
     }
-    const rows = spots
-      .slice(0, 100)
-      .map(
-        (b) => `<tr>
-      <td><span class="link" data-action="openInReader" data-arg="${Portal.esc.html(b.path)}">${Portal.esc.html(b.path)}</span></td>
-      <td>${Portal.esc.html(b.loc || 0)}</td>
-      <td><span class="badge-blind">${Portal.esc.html(b.reason || 'untested')}</span></td>
+    const rows = Portal.html.join(
+      spots.slice(0, 100).map(
+        (b) => Portal.html`<tr>
+      <td><span class="link" data-action="openInReader" data-arg="${b.path}">${b.path}</span></td>
+      <td>${b.loc || 0}</td>
+      <td><span class="badge-blind">${b.reason || 'untested'}</span></td>
     </tr>`,
-      )
-      .join('');
-    wrap.innerHTML = `<table><thead><tr><th>Untested High-Risk Source</th><th>LOC</th><th>Blind-Spot Reason</th></tr></thead><tbody>${rows}</tbody></table>`;
+      ),
+      '',
+    );
+    wrap.innerHTML = Portal.html`<table><thead><tr><th>Untested High-Risk Source</th><th>LOC</th><th>Blind-Spot Reason</th></tr></thead><tbody>${rows}</tbody></table>`;
   }
 }
 

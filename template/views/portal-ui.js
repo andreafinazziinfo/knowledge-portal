@@ -113,10 +113,7 @@
                 text = 'Live · API ' + be.fastapi.latency_ms + 'ms';
               }
             }
-            pill.innerHTML =
-              '<span style="width:6px;height:6px;border-radius:50%;background:#6fd7a8;display:inline-block;"></span><span>' +
-              window.PortalEsc.html(text) +
-              '</span>';
+            pill.innerHTML = Portal.html`<span style="width:6px;height:6px;border-radius:50%;background:#6fd7a8;display:inline-block;"></span><span>${text}</span>`;
           })
           .catch(function () {});
       }
@@ -369,30 +366,7 @@
       pop.className = 'popover';
       pop.style.cssText =
         'display:none;position:fixed;right:14px;bottom:52px;width:320px;max-width:calc(100vw - 28px);z-index:9991;background:#171717;border:1px solid #333333;border-radius:12px;padding:14px;color:#e5e7eb;font-size:12px;box-shadow:0 16px 40px rgba(0,0,0,0.7);';
-      pop.innerHTML =
-        '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">' +
-        '<strong style="color:#fff;font-size:13px;">' +
-        info.title +
-        '</strong>' +
-        '<button type="button" id="fp-guide-close" style="background:none;border:none;color:#9ca3af;cursor:pointer;font-size:14px;">✕</button>' +
-        '</div>' +
-        '<div style="color:#d4d4d8;line-height:1.45;margin-bottom:6px;"><strong>What it is:</strong> ' +
-        info.what +
-        '</div>' +
-        '<div style="color:#9ca3af;line-height:1.45;margin-bottom:10px;"><strong>How to use it:</strong> ' +
-        info.how +
-        '</div>' +
-        '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">' +
-        '<button type="button" id="fp-copy-ai" style="flex:1;background:#262626;color:#fff;border:1px solid #404040;border-radius:6px;padding:6px 8px;font-size:11px;cursor:pointer;">📋 Copy AI context</button>' +
-        '<a href="' +
-        apiBase +
-        '/llms.txt" target="_blank" rel="noopener" style="text-decoration:none;background:#1f1f1f;color:#38bdf8;border:1px solid #333;border-radius:6px;padding:6px 10px;font-size:11px;">llms.txt ↗</a>' +
-        '</div>' +
-        '<div style="display:flex;gap:6px;">' +
-        '<input id="fp-impact-in" type="text" placeholder="Blast radius (e.g. auth, server)..." style="flex:1;background:#111;color:#fff;border:1px solid #333;border-radius:6px;padding:5px 8px;font-size:11px;">' +
-        '<button type="button" id="fp-impact-go" style="background:#38bdf8;color:#0f0f0f;border:none;border-radius:6px;padding:5px 9px;font-size:11px;font-weight:700;cursor:pointer;">💥</button>' +
-        '</div>' +
-        '<div id="fp-impact-out" style="margin-top:8px;font-size:11px;color:#9ca3af;max-height:110px;overflow-y:auto;"></div>';
+      pop.innerHTML = Portal.html`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><strong style="color:#fff;font-size:13px;">${info.title}</strong><button type="button" id="fp-guide-close" style="background:none;border:none;color:#9ca3af;cursor:pointer;font-size:14px;">✕</button></div><div style="color:#d4d4d8;line-height:1.45;margin-bottom:6px;"><strong>What it is:</strong> ${info.what}</div><div style="color:#9ca3af;line-height:1.45;margin-bottom:10px;"><strong>How to use it:</strong> ${info.how}</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;"><button type="button" id="fp-copy-ai" style="flex:1;background:#262626;color:#fff;border:1px solid #404040;border-radius:6px;padding:6px 8px;font-size:11px;cursor:pointer;">📋 Copy AI context</button><a href="${apiBase}/llms.txt" target="_blank" rel="noopener" style="text-decoration:none;background:#1f1f1f;color:#38bdf8;border:1px solid #333;border-radius:6px;padding:6px 10px;font-size:11px;">llms.txt ↗</a></div><div style="display:flex;gap:6px;"><input id="fp-impact-in" type="text" placeholder="Blast radius (e.g. auth, server)..." style="flex:1;background:#111;color:#fff;border:1px solid #333;border-radius:6px;padding:5px 8px;font-size:11px;"><button type="button" id="fp-impact-go" style="background:#38bdf8;color:#0f0f0f;border:none;border-radius:6px;padding:5px 9px;font-size:11px;font-weight:700;cursor:pointer;">💥</button></div><div id="fp-impact-out" style="margin-top:8px;font-size:11px;color:#9ca3af;max-height:110px;overflow-y:auto;"></div>`;
 
       document.body.appendChild(fab);
       document.body.appendChild(pop);
@@ -444,15 +418,7 @@
               out.textContent = 'No impact data available.';
               return;
             }
-            out.innerHTML =
-              '<strong>Risk: ' +
-              window.PortalEsc.html(d.risk) +
-              '</strong> · d1: ' +
-              window.PortalEsc.html(d.counts.d1) +
-              ' · d2: ' +
-              window.PortalEsc.html(d.counts.d2) +
-              ' · total: ' +
-              window.PortalEsc.html(d.counts.total);
+            out.innerHTML = Portal.html`<strong>Risk: ${d.risk}</strong> · d1: ${d.counts.d1}${' · d2: '}${d.counts.d2}${' · total: '}${d.counts.total}`;
           })
           .catch(function () {
             out.textContent = 'Endpoint /api/impact unreachable.';
@@ -490,10 +456,7 @@
             return { el: c, lbl: lbl, color: st };
           });
           if (!pills.length) return;
-          box.innerHTML =
-            '<div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#9ca3af;margin-bottom:8px;">ADR Chronological Timeline (' +
-            pills.length +
-            ' records · click to jump)</div><div id="adr73-tl" style="display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;"></div>';
+          box.innerHTML = Portal.html`<div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#9ca3af;margin-bottom:8px;">ADR Chronological Timeline (${pills.length} records · click to jump)</div><div id="adr73-tl" style="display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;"></div>`;
           anchor.insertAdjacentElement('afterend', box);
           var tl = box.querySelector('#adr73-tl');
           pills.forEach(function (p) {
@@ -526,29 +489,15 @@
               });
           });
           if (!rows.length) return;
-          var html =
-            '<div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#9ca3af;margin-bottom:8px;">24h Worker Schedule Gantt (00:00 → 24:00 UTC)</div>';
-          html += '<div style="display:flex;flex-direction:column;gap:5px;">';
+          var html = Portal.html`<div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#9ca3af;margin-bottom:8px;">24h Worker Schedule Gantt (00:00 → 24:00 UTC)</div>`;
+          html = Portal.html`${html}<div style="display:flex;flex-direction:column;gap:5px;">`;
           rows.slice(0, 10).forEach(function (r) {
             var leftPct = Math.round((r.start / 24) * 100);
             var widthPct = Math.max(8, Math.round((r.dur / 24) * 100));
-            html +=
-              '<div style="display:flex;align-items:center;gap:10px;font-size:11px;">' +
-              '<span style="width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#d4d4d8;">' +
-              window.PortalEsc.html(r.name) +
-              '</span>' +
-              '<div style="flex:1;height:12px;background:#111;border:1px solid #262626;border-radius:4px;position:relative;overflow:hidden;">' +
-              '<div style="position:absolute;left:' +
-              leftPct +
-              '%;width:' +
-              widthPct +
-              '%;top:1px;bottom:1px;background:' +
-              r.color +
-              ';border-radius:3px;opacity:0.85;"></div>' +
-              '</div></div>';
+            html = Portal.html`${html}${Portal.html`<div style="display:flex;align-items:center;gap:10px;font-size:11px;"><span style="width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#d4d4d8;">${r.name}</span><div style="flex:1;height:12px;background:#111;border:1px solid #262626;border-radius:4px;position:relative;overflow:hidden;"><div style="position:absolute;left:${leftPct}${'%;width:'}${widthPct}${'%;top:1px;bottom:1px;background:'}${r.color};border-radius:3px;opacity:0.85;"></div></div></div>`}`;
           });
-          html += '</div>';
-          box.innerHTML = html;
+          html = Portal.html`${html}</div>`;
+          box.innerHTML = Portal.html`${html}`;
           anchor.insertAdjacentElement('afterend', box);
         } else if (pageName === 'frontend-state.html') {
           var sCards = Array.from(document.querySelectorAll('.card, .store-card, article')).slice(0, 14);
@@ -561,50 +510,26 @@
           if (!stores.length) return;
           var layers = ['Dashboard / Shell', 'Charts & Orderflow', 'Quant & Backtest', 'DataOps & Admin'];
           var hSvg = Math.max(180, stores.length * 22 + 20);
-          var svgParts = ['<svg width="100%" viewBox="0 0 760 ' + hSvg + '" style="display:block;">'];
+          var svgParts = [Portal.html`<svg width="100%" viewBox="0 0 760 ${hSvg}${'" style="display:block;">'}`];
           stores.forEach(function (st, i) {
             var y1 = 18 + i * 20;
             var li = i % layers.length;
             var y2 = 34 + li * Math.floor((hSvg - 50) / Math.max(1, layers.length - 1));
             svgParts.push(
-              '<path d="M210,' +
-                y1 +
-                ' C360,' +
-                y1 +
-                ' 400,' +
-                y2 +
-                ' 550,' +
-                y2 +
-                '" fill="none" stroke="rgba(56,189,248,0.32)" stroke-width="1.5"/>',
+              Portal.html`<path d="M210,${y1}${' C360,'}${y1}${' 400,'}${y2}${' 550,'}${y2}${'" fill="none" stroke="rgba(56,189,248,0.32)" stroke-width="1.5"/>'}`,
             );
             svgParts.push(
-              '<circle cx="210" cy="' +
-                y1 +
-                '" r="3.5" fill="#38bdf8"/><text x="200" y="' +
-                (y1 + 4) +
-                '" text-anchor="end" fill="#e5e7eb" font-size="10.5">' +
-                window.PortalEsc.html(st) +
-                '</text>',
+              Portal.html`<circle cx="210" cy="${y1}" r="3.5" fill="#38bdf8"/><text x="200" y="${y1 + 4}${'" text-anchor="end" fill="#e5e7eb" font-size="10.5">'}${st}</text>`,
             );
           });
           layers.forEach(function (ly, li) {
             var y2 = 34 + li * Math.floor((hSvg - 50) / Math.max(1, layers.length - 1));
             svgParts.push(
-              '<rect x="550" y="' +
-                (y2 - 10) +
-                '" width="180" height="20" rx="5" fill="#1f1f1f" stroke="#34d399"/><text x="640" y="' +
-                (y2 + 4) +
-                '" text-anchor="middle" fill="#34d399" font-size="11" font-weight="600">' +
-                ly +
-                '</text>',
+              Portal.html`<rect x="550" y="${y2 - 10}" width="180" height="20" rx="5" fill="#1f1f1f" stroke="#34d399"/><text x="640" y="${y2 + 4}${'" text-anchor="middle" fill="#34d399" font-size="11" font-weight="600">'}${ly}</text>`,
             );
           });
-          svgParts.push('</svg>');
-          box.innerHTML =
-            '<div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#9ca3af;margin-bottom:8px;">Bipartite Store ↔ View Flow (' +
-            stores.length +
-            ' stores)</div>' +
-            svgParts.join('');
+          svgParts.push(Portal.html`</svg>`);
+          box.innerHTML = Portal.html`<div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#9ca3af;margin-bottom:8px;">Bipartite Store ↔ View Flow (${stores.length} stores)</div>${Portal.html.join(svgParts, '')}`;
           anchor.insertAdjacentElement('afterend', box);
         }
       }, 350);

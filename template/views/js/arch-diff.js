@@ -30,12 +30,13 @@
     },
     { lbl: 'Δ Cycles', val: fmtDelta(s.cycle_delta || 0), col: (s.cycle_delta || 0) <= 0 ? '#34d399' : '#ef4444' },
   ];
-  document.getElementById('ad-kpis').innerHTML = kpis
-    .map(
+  document.getElementById('ad-kpis').innerHTML = Portal.html.join(
+    kpis.map(
       (k) =>
-        `<div class="ad-kpi"><div class="ad-val" style="${k.col ? 'color:' + k.col : ''}">${Portal.esc.html(k.val)}</div><div class="ad-lbl">${Portal.esc.html(k.lbl)}</div></div>`,
-    )
-    .join('');
+        Portal.html`<div class="ad-kpi"><div class="ad-val" style="${k.col ? Portal.html`${'color:'}${k.col}` : ''}">${k.val}</div><div class="ad-lbl">${k.lbl}</div></div>`,
+    ),
+    '',
+  );
 
   const hist = data.history || [];
   document.getElementById('ad-hist-cnt').textContent = `${hist.length} scans`;
@@ -101,30 +102,41 @@
   const noPrevMsg = data.has_previous_snapshot
     ? 'No changes detected.'
     : 'Baseline snapshot recorded — run a second scan to see module/edge diffs.';
-  document.getElementById('list-am').innerHTML = am.length
-    ? am
-        .map(
-          (m) =>
-            `<div class="ad-item ad-add" data-action="__adOpen" data-arg="${Portal.esc.html(m)}">+ ${Portal.esc.html(m)}</div>`,
+  document.getElementById('list-am').innerHTML = Portal.html`${
+    am.length
+      ? Portal.html.join(
+          am.map((m) => Portal.html`<div class="ad-item ad-add" data-action="__adOpen" data-arg="${m}">+ ${m}</div>`),
+          '',
         )
-        .join('')
-    : `<div class="ad-empty">${noPrevMsg}</div>`;
-  document.getElementById('list-rm').innerHTML = rm.length
-    ? rm.map((m) => `<div class="ad-item ad-rem">- ${Portal.esc.html(m)}</div>`).join('')
-    : `<div class="ad-empty">${noPrevMsg}</div>`;
-  document.getElementById('list-ae').innerHTML = ae.length
-    ? ae
-        .map(
-          (e) =>
-            `<div class="ad-item ad-add" data-action="__adOpen" data-arg="${Portal.esc.html(e.source)}">+ ${Portal.esc.html(e.source)} → ${Portal.esc.html(e.target)}</div>`,
+      : Portal.html`<div class="ad-empty">${noPrevMsg}</div>`
+  }`;
+  document.getElementById('list-rm').innerHTML = Portal.html`${
+    rm.length
+      ? Portal.html.join(
+          rm.map((m) => Portal.html`<div class="ad-item ad-rem">- ${m}</div>`),
+          '',
         )
-        .join('')
-    : `<div class="ad-empty">${noPrevMsg}</div>`;
-  document.getElementById('list-re').innerHTML = re.length
-    ? re
-        .map((e) => `<div class="ad-item ad-rem">- ${Portal.esc.html(e.source)} → ${Portal.esc.html(e.target)}</div>`)
-        .join('')
-    : `<div class="ad-empty">${noPrevMsg}</div>`;
+      : Portal.html`<div class="ad-empty">${noPrevMsg}</div>`
+  }`;
+  document.getElementById('list-ae').innerHTML = Portal.html`${
+    ae.length
+      ? Portal.html.join(
+          ae.map(
+            (e) =>
+              Portal.html`<div class="ad-item ad-add" data-action="__adOpen" data-arg="${e.source}">+ ${e.source} → ${e.target}</div>`,
+          ),
+          '',
+        )
+      : Portal.html`<div class="ad-empty">${noPrevMsg}</div>`
+  }`;
+  document.getElementById('list-re').innerHTML = Portal.html`${
+    re.length
+      ? Portal.html.join(
+          re.map((e) => Portal.html`<div class="ad-item ad-rem">- ${e.source} → ${e.target}</div>`),
+          '',
+        )
+      : Portal.html`<div class="ad-empty">${noPrevMsg}</div>`
+  }`;
 
   window.runGitRefDiff = async function () {
     const ref = (document.getElementById('git-ref-inp').value || 'main').trim();
@@ -142,28 +154,32 @@
       const ts = d.impacted_tests || [];
       document.getElementById('gr-cnt').textContent =
         `${d.changed_files_count || 0} changed · ${st.length} stale docs · ${ts.length} tests`;
-      document.getElementById('gr-changed').innerHTML = ch.length
-        ? ch
-            .map(
-              (f) =>
-                `<div class="ad-item ad-add" data-action="__adOpen" data-arg="${Portal.esc.html(f)}">Δ ${Portal.esc.html(f)}</div>`,
+      document.getElementById('gr-changed').innerHTML = Portal.html`${
+        ch.length
+          ? Portal.html.join(
+              ch.map(
+                (f) => Portal.html`<div class="ad-item ad-add" data-action="__adOpen" data-arg="${f}">Δ ${f}</div>`,
+              ),
+              '',
             )
-            .join('')
-        : '<div class="ad-empty">No code changes between base ref and HEAD.</div>';
+          : Portal.html`<div class="ad-empty">No code changes between base ref and HEAD.</div>`
+      }`;
       const rightRows = st
         .map(
           (s) =>
-            `<div class="ad-item ad-rem" data-action="__adOpen" data-arg="${Portal.esc.html(s.doc)}">📝 Stale Doc: <strong>${Portal.esc.html(s.doc)}</strong> (cites ${Portal.esc.html(s.referenced_changed_files.join(', '))})</div>`,
+            Portal.html`<div class="ad-item ad-rem" data-action="__adOpen" data-arg="${s.doc}">📝 Stale Doc: <strong>${s.doc}</strong> (cites ${s.referenced_changed_files.join(', ')})</div>`,
         )
         .concat(
           ts.map(
             (t) =>
-              `<div class="ad-item" data-action="__adOpen" data-arg="${Portal.esc.html(t)}">🧪 Impacted Test: <code>${Portal.esc.html(t)}</code></div>`,
+              Portal.html`<div class="ad-item" data-action="__adOpen" data-arg="${t}">🧪 Impacted Test: <code>${t}</code></div>`,
           ),
         );
-      document.getElementById('gr-stale').innerHTML = rightRows.length
-        ? rightRows.join('')
-        : '<div class="ad-empty">✅ Zero stale docs detected for this diff.</div>';
+      document.getElementById('gr-stale').innerHTML = Portal.html`${
+        rightRows.length
+          ? Portal.html.join(rightRows, '')
+          : Portal.html`<div class="ad-empty">✅ Zero stale docs detected for this diff.</div>`
+      }`;
     } catch (_) {
       document.getElementById('gr-changed').innerHTML =
         '<div class="ad-empty">Git-Ref Diff requires live portal server (/api/pr-context).</div>';
