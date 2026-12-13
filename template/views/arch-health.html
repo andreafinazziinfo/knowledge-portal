@@ -121,7 +121,7 @@
         </section>
         <section class="ah-card">
           <h2>Historical Health Trend <span class="ah-badge" id="cnt-hist">0 scans</span></h2>
-          <div class="ah-hint">Andamento Health Score nel tempo (arch-health-history.json).</div>
+          <div class="ah-hint">Health Score trend over time (arch-health-history.json).</div>
           <div class="ah-svg-box" id="chart-trend"></div>
         </section>
       </div>
@@ -162,7 +162,7 @@
       <div class="ah-grid">
         <section class="ah-card">
           <h2>Hotspot Bubble Map (Git Churn 90d × McCabe) <span class="ah-badge">Bubble</span></h2>
-          <div class="ah-hint">In alto a destra = file complessi modificati spesso. Clicca un punto per aprirlo nel Reader.</div>
+          <div class="ah-hint">Top right = complex, frequently modified files. Click a point to open it in the Reader.</div>
           <div class="ah-svg-box" id="chart-hotspots"></div>
         </section>
         <section class="ah-card">
@@ -174,12 +174,12 @@
       <div class="ah-grid">
         <section class="ah-card">
           <h2>Git Churn × Complexity Hotspots (90d) <span class="ah-badge" id="cnt-hot">0</span></h2>
-          <div class="ah-hint">File toccati spesso nei commit recenti con CodeScene Risk (<code>churn_90d × max_mccabe</code>).</div>
+          <div class="ah-hint">Files touched often in recent commits, with CodeScene Risk (<code>churn_90d × max_mccabe</code>).</div>
           <div class="ah-list" id="list-hotspots"></div>
         </section>
         <section class="ah-card">
           <h2>Hidden Temporal Coupling (No Direct Import) <span class="ah-badge" id="cnt-htc">0</span></h2>
-          <div class="ah-hint">Coppie che cambiano insieme &ge;3× in 90g <strong>senza</strong> un arco di import diretto in <code>graph.json</code>.</div>
+          <div class="ah-hint">File pairs that change together &ge;3× in 90 days <strong>without</strong> a direct import edge in <code>graph.json</code>.</div>
           <div class="ah-list" id="list-htc"></div>
         </section>
       </div>
@@ -191,25 +191,25 @@
         </section>
         <section class="ah-card">
           <h2>All Temporal / Logical Coupling <span class="ah-badge" id="cnt-tc">0</span></h2>
-          <div class="ah-hint">Tutte le coppie di file che cambiano insieme negli stessi commit (&ge;3 co-changes).</div>
+          <div class="ah-hint">All file pairs that change together in the same commits (&ge;3 co-changes).</div>
           <div class="ah-list" id="list-tc"></div>
         </section>
       </div>
       <div class="ah-grid">
         <section class="ah-card">
           <h2>CodeScene Risk Matrix (Churn × McCabe × Low Cov) <span class="ah-badge" id="cnt-cs-risk">0</span></h2>
-          <div class="ah-hint">Rischio reale di regressione: bolle rosse = file complessi, modificati spesso e poco coperti. Clicca → Reader.</div>
+          <div class="ah-hint">Real regression risk: red bubbles = complex, frequently modified, poorly covered files. Click → Reader.</div>
           <div class="ah-svg-box" id="chart-codescene-risk"></div>
         </section>
         <section class="ah-card">
           <h2>Bus Factor by Domain (Single-Author Risk) <span class="ah-badge" id="cnt-bus-dom">0</span></h2>
-          <div class="ah-hint">Domini con hotspot modificati da un solo autore negli ultimi 90 giorni.</div>
+          <div class="ah-hint">Domains with hotspots modified by a single author in the last 90 days.</div>
           <div class="ah-list" id="list-bus-dom"></div>
         </section>
       </div>
       <section class="ah-card" style="margin-bottom:18px;">
         <h2>Ownership &amp; Conway's Law Map (CODEOWNERS + 180d Git) <span class="ah-badge" id="cnt-own">0 domains</span></h2>
-        <div class="ah-hint">Chi mantiene ogni dominio, Bus Factor e alert di Conway friction (single-author bottleneck o multi-team friction).</div>
+        <div class="ah-hint">Who maintains each domain, bus factor and Conway friction alerts (single-author bottleneck o multi-team friction).</div>
         <div class="ah-list" id="list-own"></div>
       </section>
       <section class="ah-card">
@@ -228,7 +228,7 @@
         </section>
         <section class="ah-card">
           <h2>Test Smells Audit (Assert-less · Skip · Sleep) <span class="ah-badge" id="cnt-test-smells">0</span></h2>
-          <div class="ah-hint">Test senza assert/pytest.raises, test skippati o con time.sleep() bloccanti.</div>
+          <div class="ah-hint">Tests without assert/pytest.raises, skipped tests or tests with blocking time.sleep().</div>
           <div class="ah-list" id="list-test-smells"></div>
         </section>
       </div>
@@ -240,7 +240,7 @@
         </section>
         <section class="ah-card">
           <h2>Coverage Report Ingestion (coverage.xml / lcov.info) <span class="ah-badge" id="cov-badge">N/A</span></h2>
-          <div class="ah-hint">Rileva automaticamente report pytest-cov / Vitest se generati nella repo.</div>
+          <div class="ah-hint">Automatically detects pytest-cov / Vitest reports if present in the repo.</div>
           <div class="ah-list" id="list-cov"></div>
         </section>
       </div>
@@ -261,17 +261,17 @@
         </section>
         <section class="ah-card">
           <h2>Reliability &amp; Resilience AST <span class="ah-badge" id="cnt-rel">0</span></h2>
-          <div class="ah-hint">Async blocking I/O, HTTP/subprocess senza timeout=, silent except: pass.</div>
+          <div class="ah-hint">Async blocking I/O, HTTP/subprocess without timeout=, silent except: pass.</div>
           <div class="ah-list" id="list-rel"></div>
         </section>
         <section class="ah-card">
           <h2>API Contract Governance <span class="ah-badge" id="cnt-api">0</span></h2>
-          <div class="ah-hint">Route mutanti (POST/PUT/PATCH/DELETE) senza Depends/auth o response_model + OpenAPI.</div>
+          <div class="ah-hint">Mutating routes (POST/PUT/PATCH/DELETE) without Depends/auth or response_model + OpenAPI.</div>
           <div class="ah-list" id="list-api"></div>
         </section>
         <section class="ah-card">
           <h2>DB &amp; N+1 Query Governance <span class="ah-badge" id="cnt-db-gov">0</span></h2>
-          <div class="ah-hint">Query DB in loop (N+1 AST), SELECT senza WHERE/LIMIT, tabelle schema mai referenziate.</div>
+          <div class="ah-hint">DB queries in loops (N+1 AST), SELECT without WHERE/LIMIT, schema tables never referenced.</div>
           <div class="ah-list" id="list-db-gov"></div>
         </section>
         <section class="ah-card">
@@ -281,12 +281,12 @@
         </section>
         <section class="ah-card">
           <h2>Supply Chain (pyproject.toml &amp; Lockfiles) <span class="ah-badge" id="cnt-sc">0</span></h2>
-          <div class="ah-hint">Dipendenze non pinnate in pyproject.toml (tomllib) e presenza lockfile riproducibili.</div>
+          <div class="ah-hint">Unpinned dependencies in pyproject.toml (tomllib) and presence of reproducible lockfiles.</div>
           <div class="ah-list" id="list-sc"></div>
         </section>
         <section class="ah-card">
           <h2>Security Hygiene Quick-Scan <span class="ah-badge" id="cnt-sec">0</span></h2>
-          <div class="ah-hint">Rileva eval/exec, pickle.loads, shell=True e yaml.load non sicuro in produzione.</div>
+          <div class="ah-hint">Detects eval/exec, pickle.loads, shell=True and unsafe yaml.load in production code.</div>
           <div class="ah-list" id="list-sec"></div>
         </section>
         <section class="ah-card">
@@ -296,7 +296,7 @@
         </section>
         <section class="ah-card">
           <h2>Dependency Pinning Hygiene (req/pkg) <span class="ah-badge" id="cnt-deps">0</span></h2>
-          <div class="ah-hint">Dipendenze non pinnate (senza == o */latest) in requirements/package.json.</div>
+          <div class="ah-hint">Unpinned dependencies (without == or */latest) in requirements/package.json.</div>
           <div class="ah-list" id="list-deps"></div>
         </section>
         <section class="ah-card">

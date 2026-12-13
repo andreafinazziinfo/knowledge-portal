@@ -21,9 +21,7 @@
     return (
       document.querySelector('input[type="search"]') ||
       document.querySelector('input[placeholder*="Search" i]') ||
-      document.querySelector('input[placeholder*="Cerca" i]') ||
       document.querySelector('input[placeholder*="Filter" i]') ||
-      document.querySelector('input[placeholder*="Filtra" i]') ||
       document.querySelector('#searchInput, #search, #omniSearch, .search-input')
     );
   }
@@ -384,7 +382,7 @@
 
       pop.querySelector('#fp-copy-ai').onclick = function () {
         var btn = this;
-        btn.textContent = 'Caricamento...';
+        btn.textContent = 'Loading...';
         fetch(apiBase + '/api/context-pack?q=' + encodeURIComponent(info.topic) + '&max_tokens=3000')
           .then(function (r) {
             return r.ok ? r.json() : null;

@@ -98,7 +98,7 @@ window.addEventListener('DOMContentLoaded', () => {
   rawLinks = rawLinks.filter((l) => _validNodeIds3D.has(l.source) && _validNodeIds3D.has(l.target));
 
   document.getElementById('hud-stats').textContent =
-    `${rawNodes.length.toLocaleString()} nodi WebGL 3D • ${sortedCommIds.length} Nebulose`;
+    `${rawNodes.length.toLocaleString()} WebGL 3D nodes • ${sortedCommIds.length} nebulae`;
 
   const elem = document.getElementById('3d-graph');
   graphInstance = window
@@ -269,7 +269,7 @@ function toggle3DCycles() {
   });
 
   graphInstance.nodeColor('color').linkColor('color');
-  document.getElementById('hud-stats').textContent = `🔴 Rilevati ${cycleNodes.size} nodi in ciclo nel grafo 3D`;
+  document.getElementById('hud-stats').textContent = `🔴 Detected ${cycleNodes.size} nodes in cycles in the 3D graph`;
 }
 
 function toggle3DOrphans() {
@@ -300,7 +300,7 @@ function toggle3DOrphans() {
   });
 
   graphInstance.nodeColor('color');
-  document.getElementById('hud-stats').textContent = `⚪ Individuati ${orphanCount} nodi orfani (isolati) in 3D`;
+  document.getElementById('hud-stats').textContent = `⚪ Found ${orphanCount} orphan (isolated) nodes in 3D`;
 }
 
 function reset3DAnalytics() {

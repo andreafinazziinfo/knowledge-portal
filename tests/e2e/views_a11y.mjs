@@ -1,6 +1,6 @@
 // Accessibility check for every view (and the dashboard shell is NOT included: it is owned elsewhere).
-// Runs axe-core on each template/views/*.html and fails on critical/serious violations;
-// moderate/minor ones are only counted and printed.
+// Runs axe-core on each template/views/*.html and fails on critical/serious/moderate violations;
+// minor ones are only counted and printed.
 //
 //   PORTAL_BASE_URL=http://127.0.0.1:18399  use a running server (scan the sample project first)
 //   (unset)                                 scan sample_project into a temp copy of template/ and serve it
@@ -67,7 +67,7 @@ for (const v of views) {
     if (process.env.A11Y_VERBOSE) for (const n of viol.nodes.slice(0, 8)) lines.push(`        ${n.target.join(' ')}  ${(n.failureSummary || '').split('\n').slice(1, 2).join(' ').trim()}`);
   }
   for (const k of Object.keys(totals)) totals[k] += per[k] || 0;
-  const bad = per.critical + per.serious > 0 || res.error;
+  const bad = per.critical + per.serious + per.moderate > 0 || res.error;
   if (bad) failing.push(v);
   console.log(`${bad ? 'FAIL' : 'ok  '} ${v.padEnd(28)} critical=${per.critical} serious=${per.serious} moderate=${per.moderate} minor=${per.minor}${res.error ? ' ERROR ' + res.error : ''}`);
   if (bad || process.env.A11Y_VERBOSE) for (const l of lines) console.log(l);
@@ -75,5 +75,5 @@ for (const v of views) {
 }
 await browser.close();
 console.log(`\nviews: ${views.length}  critical=${totals.critical} serious=${totals.serious} moderate=${totals.moderate} minor=${totals.minor}`);
-console.log(failing.length ? `A11y FAILED for ${failing.length} view(s): ${failing.join(', ')}` : 'A11y OK (no critical/serious violations)');
+console.log(failing.length ? `A11y FAILED for ${failing.length} view(s): ${failing.join(', ')}` : 'A11y OK (no critical/serious/moderate violations)');
 process.exit(failing.length ? 1 : 0);

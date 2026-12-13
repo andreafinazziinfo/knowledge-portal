@@ -204,6 +204,24 @@ jobs:
           # nothing may have been written into the installed package
           test -z "$(find "$WORK"/venv/lib/python*/site-packages/knowledge_portal/_ui -name 'graph.json' -o -name 'llms.txt')"
 
+  frontend-lint:
+    name: Frontend Lint (ESLint no-unsanitized + Prettier)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "20"
+      - name: Install dev-only lint tooling (runtime stays dependency-free)
+        run: npm ci
+      - name: ESLint
+        run: npx eslint template/dashboard template/views/js template/views/portal-core.js template/views/portal-ui.js template/views/live-reload.js
+      - name: Prettier
+        run: npx prettier --check template/dashboard template/views/js template/views/portal-core.js template/views/portal-ui.js template/views/live-reload.js
+
   docker-build-check:
     name: Container Build Hardening Check
     needs: code-quality

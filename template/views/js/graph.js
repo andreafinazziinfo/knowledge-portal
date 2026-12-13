@@ -83,7 +83,7 @@ function toggleCycles() {
     if (adj.has(u)) adj.get(u).push(v);
   });
 
-  // DFS per trovare nodi in cicli diretti
+  // DFS to find nodes in direct cycles
   const visited = new Set();
   const recStack = new Set();
   const cycleNodes = new Set();
@@ -98,7 +98,7 @@ function toggleCycles() {
       if (!visited.has(v)) {
         dfs(v, path);
       } else if (recStack.has(v)) {
-        // Ciclo trovato!
+        // Cycle found!
         const cycleStartIdx = path.indexOf(v);
         if (cycleStartIdx !== -1) {
           for (let i = cycleStartIdx; i < path.length; i++) {
@@ -119,11 +119,11 @@ function toggleCycles() {
   if (cycleNodes.size === 0) {
     if (info) {
       info.innerHTML =
-        '<div style="color:#ececec; font-weight:700; font-size:13px;">✅ No cycles detected</div><div style="font-size:12px; color:#b4b4b4; margin-top:4px;">Il grafo delle dipendenze è un <strong>DAG aciclico perfetto</strong> (zero accoppiamenti circolari).</div>';
+        '<div style="color:#ececec; font-weight:700; font-size:13px;">✅ No cycles detected</div><div style="font-size:12px; color:#b4b4b4; margin-top:4px;">The dependency graph is a <strong>perfect acyclic DAG</strong> (zero circular couplings).</div>';
     }
   } else {
     if (info) {
-      info.innerHTML = Portal.html`<div style="color:#ef4444; font-weight:700; font-size:13px;">⚠️ ${cycleNodes.size} Nodi in Dipendenze Cicliche</div><div style="font-size:12px; color:#b4b4b4; margin-top:4px;">I nodi ciclici sono evidenziati in <strong>rosso brillante</strong>. Gli altri nodi sono attenuati.</div>`;
+      info.innerHTML = Portal.html`<div style="color:#ef4444; font-weight:700; font-size:13px;">⚠️ ${cycleNodes.size} nodes in cyclic dependencies</div><div style="font-size:12px; color:#b4b4b4; margin-top:4px;">Cyclic nodes are highlighted in <strong>bright red</strong>. Other nodes are dimmed.</div>`;
     }
     if (visNodesDataSet) {
       const updates = allNodesData.map((n) => {
@@ -169,7 +169,7 @@ function toggleOrphans() {
 
   const info = document.getElementById('info-content');
   if (info) {
-    info.innerHTML = Portal.html`<div style="color:#f59e0b; font-weight:700; font-size:13px;">⚪ ${orphanNodes.size} orphan / isolated nodes</div><div style="font-size:12px; color:#b4b4b4; margin-top:4px;">Nodi senza alcuna connessione in entrata o uscita (possibile codice morto o note non referenziate).</div>`;
+    info.innerHTML = Portal.html`<div style="color:#f59e0b; font-weight:700; font-size:13px;">⚪ ${orphanNodes.size} orphan / isolated nodes</div><div style="font-size:12px; color:#b4b4b4; margin-top:4px;">Nodes with no incoming or outgoing connection (possible dead code or unreferenced notes).</div>`;
   }
 
   if (visNodesDataSet) {

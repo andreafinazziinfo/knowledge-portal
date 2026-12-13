@@ -112,7 +112,7 @@ function renderTelemetry(t) {
   const wtbody = document.getElementById('watcher-tbody');
   if (keys.length === 0) {
     wtbody.innerHTML =
-      '<tr><td colspan="3" style="color:#8b8b8b;padding:10px 6px;">Modalita standalone (nessun domain watcher configurato).</td></tr>';
+      '<tr><td colspan="3" style="color:#8b8b8b;padding:10px 6px;">Standalone mode (no domain watcher configured).</td></tr>';
   } else {
     wtbody.innerHTML = Portal.html.join(
       keys.map((k) => {
