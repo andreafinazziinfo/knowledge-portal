@@ -12,6 +12,7 @@ Aspettati comunque uno o due giri di correzioni: e normale, e questa guida ti di
 | `ci.yml` / `polyglot-and-export-tests` (6 job) | dopo `code-quality` | Linux 3.10-3.13 con gate di copertura 86%; Windows e macOS 3.12 senza gate | per Windows/macOS: step "Run Polyglot Unit Tests", sezione `short test summary info` |
 | `ci.yml` / `portal-playwright-e2e` | dopo `code-quality` | scan + server su porta 18999 + `playwright_smoke.mjs` | log del server (stampato in fondo) e screenshot/trace di Playwright |
 | `ci.yml` / `wheel-install-smoke` | dopo `code-quality` | wheel costruita, installata in un venv pulito fuori dal repo, 7 URL rispondono 200 | step "Build wheel and check its content" (conteggio file `_ui`) |
+| `ci.yml` / `frontend-lint` | in parallelo a `code-quality` | `npm ci`, ESLint e Prettier senza avvisi | step "Install dev-only lint tooling": `npm ci` richiede `package-lock.json` committato (oggi in `.gitignore`, vedi `docs/FOLLOWUP_MANUALE.md`) |
 | `ci.yml` / `docker-build-check` | dopo `code-quality` | `docker build` dell'immagine | errori `pip install` dentro il Dockerfile |
 | `codeql.yml` | push `main`, PR, lunedi | analisi `python` e `javascript-typescript` | vedi rischio "default setup" sotto |
 | `scorecard.yml` | push `main`, lunedi, manuale | SARIF caricato in Code scanning | vedi rischio "repo privato" sotto |

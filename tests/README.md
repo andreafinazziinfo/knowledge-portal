@@ -1,12 +1,13 @@
 # Tests
 
-Three independent suites live here.
+Four independent checks live here.
 
 | Suite | Path | Runner | Needs |
 |---|---|---|---|
 | Unit | `tests/unit/` | pytest | `pip install -e '.[test]'` |
 | Security | `tests/security/` | pytest | same (in-process server on an ephemeral port) |
-| E2E | `tests/e2e/` | Node + Playwright | Chromium/Chrome, `npm install --no-save playwright` |
+| E2E | `tests/e2e/` | Node + Playwright | Chromium/Chrome, `npm install --no-save playwright@1.65.2 axe-core@4` |
+| Frontend lint | `template/` JavaScript | ESLint + Prettier (Node) | `npm ci` (dev-only tooling from `package.json`; the runtime has no Node dependency) |
 
 ## Setup
 
@@ -24,6 +25,19 @@ pytest tests --ignore=tests/e2e -q -n auto                           # parallel 
 pytest tests/unit -q                                                 # unit only
 pytest tests/security -q                                             # security regressions only
 pytest tests/unit/generators -q                                      # one area
+```
+
+## Frontend lint (ESLint and Prettier)
+
+The CI job `frontend-lint` runs the same two commands (Node 20). Both must report 0 findings. ESLint uses
+`eslint.config.mjs` (recommended rules, `eslint-plugin-no-unsanitized`, and a local rule that rejects untagged markup
+templates and string-concatenated markup: build HTML with `Portal.html` instead), Prettier uses `.prettierrc`.
+
+```bash
+npm ci
+npx eslint template/dashboard template/views/js template/views/portal-core.js template/views/portal-ui.js template/views/live-reload.js
+npx prettier --check template/dashboard template/views/js template/views/portal-core.js template/views/portal-ui.js template/views/live-reload.js
+npm run format          # rewrite files with Prettier
 ```
 
 ## Property, protocol, snapshot and mutation tests
@@ -86,6 +100,33 @@ temporary project's `.portal/` directory, so the repository is never touched) an
 npm install --no-save playwright
 PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/google-chrome node tests/e2e/xss_regression.mjs
 ```
+
+### Taint fuzzer (`tests/e2e/xss_taint_fuzz.mjs`)
+
+Scans a project, rewrites every string (values and data-like keys) in the generated data so that it carries an XSS
+payload with a unique id, serves a copy of the UI over the poisoned data, opens the dashboard and every view, sweeps the
+mouse over the page and clicks delegated handlers. Any payload that executes is reported with its id and page. The run is
+only meaningful because of two checks that make it fail instead of passing vacuously:
+
+- **self-check**: before browsing, it fetches `/data/graph.json` and exits with status 2 (`FAIL self-check`) when the
+  served data is not the poisoned copy (the server read a different data directory);
+- **5xx**: any HTTP 5xx response from the server during the run fails the test, and the last lines of the server log
+  (`PORTAL_LOG_LEVEL=DEBUG`) are printed.
+
+```bash
+XSS_PORT=18997 PORTAL_PYTHON=$PWD/.venv/bin/python node tests/e2e/xss_taint_fuzz.mjs
+```
+
+Variables: `FUZZ_PROJECT`, `FUZZ_PAYLOAD` (`html`, `js`, `url`, `both`, `all`), `FUZZ_MODE` (`all` or `rare`), `FUZZ_KEYS`,
+`FUZZ_ONLY`, `FUZZ_PARAMS=0`; see the header of the script.
+
+### Other E2E scripts
+
+| Script | Checks |
+|---|---|
+| `views_a11y.mjs` | axe-core on every view; fails on critical, serious and moderate violations |
+| `dashboard_functional.mjs` | dashboard under a strict CSP: no inline scripts, search, reader (read-only), Rebuild with POST and token prompt, keyboard navigation, deep links, axe on every tab |
+| `floorplan_xss.mjs` | generated floorplan built from a malicious `architecture.yaml` |
 
 ### Smoke test (`tests/e2e/playwright_smoke.mjs`)
 
