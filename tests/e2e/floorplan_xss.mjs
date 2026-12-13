@@ -27,7 +27,9 @@ const REPO = path.resolve(process.cwd());
 const PORT = process.env.FP_PORT || '18719';
 const BASE = `http://127.0.0.1:${PORT}`;
 const PY = process.env.PORTAL_PYTHON || 'python';
-const CSP = process.env.PORTAL_CSP || "default-src 'self'; script-src 'self' blob: 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'";
+const CSP =
+  process.env.PORTAL_CSP ||
+  "default-src 'self'; script-src 'self' blob: 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'";
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kp-fp-'));
 const proj = path.join(tmp, 'proj');
@@ -69,31 +71,57 @@ const yfile = path.join(tmp, 'architecture.yaml');
 fs.writeFileSync(yfile, yaml);
 
 let failed = 0;
-const fail = (m) => { failed++; console.error('FAIL: ' + m); };
+const fail = (m) => {
+  failed++;
+  console.error('FAIL: ' + m);
+};
 
-const gen = spawnSync(PY, ['-m', 'knowledge_portal.cli', 'floorplan', yfile,
-  '--output', path.join(proj, '.portal', 'views', 'floorplan.html')], { cwd: REPO, encoding: 'utf8' });
-if (gen.status !== 0) { console.error(gen.stdout, gen.stderr); process.exit(2); }
+const gen = spawnSync(
+  PY,
+  ['-m', 'knowledge_portal.cli', 'floorplan', yfile, '--output', path.join(proj, '.portal', 'views', 'floorplan.html')],
+  { cwd: REPO, encoding: 'utf8' },
+);
+if (gen.status !== 0) {
+  console.error(gen.stdout, gen.stderr);
+  process.exit(2);
+}
 
-const server = spawn(PY, ['-m', 'knowledge_portal.cli', 'serve', '--dir', proj, '--port', PORT],
-  { cwd: REPO, env: { ...process.env, PORTAL_CSP: CSP, PORTAL_ACCESS_LOG: '0' }, stdio: 'ignore' });
-const cleanup = () => { try { server.kill(); } catch {} fs.rmSync(tmp, { recursive: true, force: true }); };
+const server = spawn(PY, ['-m', 'knowledge_portal.cli', 'serve', '--dir', proj, '--port', PORT], {
+  cwd: REPO,
+  env: { ...process.env, PORTAL_CSP: CSP, PORTAL_ACCESS_LOG: '0' },
+  stdio: 'ignore',
+});
+const cleanup = () => {
+  try {
+    server.kill();
+  } catch {}
+  fs.rmSync(tmp, { recursive: true, force: true });
+};
 process.on('exit', cleanup);
 
 for (let i = 0; i < 60; i++) {
-  try { if ((await fetch(BASE + '/views/floorplan.html')).ok) break; } catch {}
+  try {
+    if ((await fetch(BASE + '/views/floorplan.html')).ok) break;
+  } catch {}
   await new Promise((r) => setTimeout(r, 250));
 }
 
-const browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || '/usr/bin/google-chrome' });
+const browser = await chromium.launch({
+  headless: true,
+  executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || '/usr/bin/google-chrome',
+});
 const page = await browser.newPage();
 const violations = [];
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
-page.on('dialog', async (d) => { fail('dialog opened: ' + d.message()); await d.dismiss(); });
+page.on('dialog', async (d) => {
+  fail('dialog opened: ' + d.message());
+  await d.dismiss();
+});
 await page.addInitScript(() => {
   document.addEventListener('securitypolicyviolation', (e) =>
-    (window.__cspv = window.__cspv || []).push(`${e.violatedDirective} ${e.blockedURI || ''}`.trim()));
+    (window.__cspv = window.__cspv || []).push(`${e.violatedDirective} ${e.blockedURI || ''}`.trim()),
+  );
 });
 await page.goto(BASE + '/views/floorplan.html', { waitUntil: 'load' });
 
