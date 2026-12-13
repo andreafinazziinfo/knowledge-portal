@@ -18,6 +18,7 @@ Writes:
 
 from __future__ import annotations
 
+from knowledge_portal.core import astcache
 import ast
 import json
 import os
@@ -251,7 +252,7 @@ def _parse_beat_dict(dnode: ast.Dict, line: int, rel_path: str, schedules: list[
 def _extract_beat_schedules(tree: ast.AST, rel_path: str) -> list[dict[str, Any]]:
     """Extract Celery beat schedule entries from ``beat_schedule`` dicts."""
     schedules: list[dict[str, Any]] = []
-    for node in ast.walk(tree):
+    for node in astcache.walk(tree):
         if isinstance(node, ast.Assign) and isinstance(node.value, ast.Dict):
             for tgt in node.targets:
                 tname = ast.unparse(tgt) if isinstance(tgt, (ast.Name, ast.Attribute)) else ""
@@ -269,7 +270,7 @@ def _extract_ws_and_sse_python(tree: ast.AST, rel_path: str) -> tuple[list[dict[
     ws_streams: list[dict[str, Any]] = []
     sse_streams: list[dict[str, Any]] = []
 
-    for node in ast.walk(tree):
+    for node in astcache.walk(tree):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
 
@@ -307,7 +308,7 @@ def _extract_ws_and_sse_python(tree: ast.AST, rel_path: str) -> tuple[list[dict[
 
         # Detect SSE via StreamingResponse(..., media_type="text/event-stream") or EventSourceResponse
         is_sse = False
-        for sub in ast.walk(node):
+        for sub in astcache.walk(node):
             if not isinstance(sub, ast.Call):
                 continue
             cname = (
@@ -381,7 +382,7 @@ def _collect_constants(
         rel = fpath.relative_to(project_dir).as_posix()
         try:
             text = fpath.read_text(encoding="utf-8", errors="replace")
-            tree = ast.parse(text)
+            tree = astcache.parse(text)
         except (OSError, SyntaxError):
             continue
 
@@ -413,7 +414,7 @@ def _collect_constants(
 def _register_celery_tasks(ex: _Extraction, tree: ast.Module, rel: str) -> list[tuple[int, int, str]]:
     """Register Celery task decorators; returns function spans for caller attribution."""
     func_spans: list[tuple[int, int, str]] = []
-    for node in ast.walk(tree):
+    for node in astcache.walk(tree):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
         end_line = getattr(node, "end_lineno", node.lineno) or node.lineno
@@ -563,7 +564,7 @@ def _scan_calls(
     consts: tuple[dict[str, str], dict[str, str]],
 ) -> None:
     """Record Redis keys and pub/sub channels used by the calls of one module."""
-    for node in ast.walk(tree):
+    for node in astcache.walk(tree):
         if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
             continue
         attr = node.func.attr

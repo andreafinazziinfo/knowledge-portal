@@ -16,6 +16,7 @@ Strictly enforces P4 Gate (excludes frozen/, .git, node_modules, venv).
 
 from __future__ import annotations
 
+from knowledge_portal.core import astcache
 import ast
 import builtins
 import json
@@ -309,7 +310,7 @@ def _extract_imports(tree: ast.Module, rel: str) -> dict[str, tuple[str, str]]:
     imp_map: dict[str, tuple[str, str]] = {}
     pkg_parts = rel.replace("\\", "/").split("/")[:-1]
 
-    for node in ast.walk(tree):
+    for node in astcache.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
                 local = alias.asname or alias.name.split(".")[0]
@@ -515,7 +516,7 @@ class _CallGraphIndex:
 
 def _collect_references(idx: _CallGraphIndex, tree: ast.AST, rel: str) -> None:
     """Track all name/attribute references across ALL Python files (including tests & __init__.py)."""
-    for node in ast.walk(tree):
+    for node in astcache.walk(tree):
         if isinstance(node, ast.Name):
             idx.external_refs[node.id].add(rel)
         elif isinstance(node, ast.Attribute):
@@ -545,7 +546,7 @@ def _analyze_function_body(
     callees_raw: list[tuple[str, str]] = []
     tables: set[str] = set()
     raises: set[str] = set()
-    for sub in ast.walk(fn):
+    for sub in astcache.walk(fn):
         if isinstance(sub, ast.Call):
             obj_name, cname = _call_target(sub)
             if cname and cname not in _BUILTINS and not cname.startswith("__"):
@@ -623,7 +624,7 @@ def _parse_python_source(fpath: Path) -> ast.Module | None:
     try:
         if fpath.stat().st_size > 400_000:
             return None
-        return ast.parse(fpath.read_text(encoding="utf-8", errors="replace"))
+        return astcache.parse(fpath.read_text(encoding="utf-8", errors="replace"))
     except (OSError, SyntaxError, ValueError, RecursionError) as exc:
         logger.debug("skip unparsable %s: %s", fpath, exc)
         return None

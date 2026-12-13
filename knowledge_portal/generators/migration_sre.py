@@ -15,6 +15,7 @@ Knowledge Portal — DB Migration Safety & SRE Resilience Auditor (ADR-080 P1.3)
 
 from __future__ import annotations
 
+from knowledge_portal.core import astcache
 import ast
 import os
 import re
@@ -256,7 +257,7 @@ def _scan_alembic_migration(src: str, rel: str) -> list[dict[str, Any]]:
     findings: list[dict[str, Any]] = []
     lines = src.splitlines()
     try:
-        tree = ast.parse(src)
+        tree = astcache.parse(src)
     except (SyntaxError, ValueError, RecursionError) as exc:
         logger.debug("skip unparsable %s: %s", rel, exc)
         return findings
@@ -265,7 +266,7 @@ def _scan_alembic_migration(src: str, rel: str) -> list[dict[str, Any]]:
     has_lock_timeout = "lock_timeout" in src.lower() or "statement_timeout" in src.lower()
     first_alter_line = 1
 
-    for node in ast.walk(tree):
+    for node in astcache.walk(tree):
         if not isinstance(node, ast.Call):
             continue
         if (
@@ -344,7 +345,7 @@ def _fstring_log_finding(node: ast.Call, rel: str) -> dict[str, Any] | None:
 def _scan_tree_for_http_and_logs(st: _SreState, tree: ast.AST, rel: str) -> bool:
     """Returns True when the file imports an HTTP/LLM client; collects f-string log findings."""
     uses_http_llm = False
-    for node in ast.walk(tree):
+    for node in astcache.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
                 if alias.name.split(".")[0] in _HTTP_LLM_IMPORTS:
@@ -377,7 +378,7 @@ def _scan_sre_python_file(st: _SreState, src: str, rel: str) -> None:
         st.has_circuit_breaker = True
 
     try:
-        tree = ast.parse(src)
+        tree = astcache.parse(src)
     except (SyntaxError, ValueError, RecursionError) as exc:
         logger.debug("skip unparsable %s: %s", rel, exc)
         return

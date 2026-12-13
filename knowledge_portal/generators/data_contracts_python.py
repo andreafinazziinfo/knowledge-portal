@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from knowledge_portal.core import astcache
 import ast
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -90,7 +91,7 @@ def _parse_python_files(project_dir: Path) -> list[tuple[str, str, ast.Module]]:
             continue
         try:
             text = fpath.read_text(encoding="utf-8", errors="replace")
-            tree = ast.parse(text, filename=rel)
+            tree = astcache.parse(text, filename=rel)
         except (OSError, SyntaxError):
             continue
         parsed_files.append((rel, text, tree))
@@ -119,7 +120,7 @@ def _discover_pydantic_and_orm(parsed_files: list[tuple[str, str, ast.Module]]) 
     for _ in range(3):
         changed = False
         for _rel, _text, tree in parsed_files:
-            for node in ast.walk(tree):
+            for node in astcache.walk(tree):
                 if not isinstance(node, ast.ClassDef):
                     continue
                 bases = _extract_base_names(node)
@@ -161,7 +162,7 @@ def _pydantic_fields(node: ast.ClassDef) -> list[dict[str, Any]]:
 
 def _scan_classes(acc: _PyContractAcc, tree: ast.Module, rel: str) -> None:
     """2a. Classes (Pydantic + Custom Exceptions)."""
-    for node in ast.walk(tree):
+    for node in astcache.walk(tree):
         if not isinstance(node, ast.ClassDef):
             continue
         bases = _extract_base_names(node)
@@ -297,13 +298,13 @@ def _record_sql_strings(acc: _PyContractAcc, fn_strings: list[str], rel: str, fn
 
 def _scan_functions(acc: _PyContractAcc, tree: ast.Module, rel: str) -> None:
     """2b. Functions: HTTPException, untyped API routes, DB R/W per function."""
-    for node in ast.walk(tree):
+    for node in astcache.walk(tree):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
         _scan_route_decorators(acc, node, rel)
 
         fn_strings: list[str] = []
-        for sub in ast.walk(node):
+        for sub in astcache.walk(node):
             if isinstance(sub, ast.Call):
                 callee = _callee_name(sub)
                 if callee == "HTTPException":

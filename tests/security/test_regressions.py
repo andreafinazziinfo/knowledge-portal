@@ -230,10 +230,10 @@ def test_read_doc_denies_dotfiles(portal):
 def test_safe_resolve_under_rules(tmp_path):
     root = tmp_path
     (root / "a").mkdir()
-    (root / "a" / "ok.md").write_text("x")
-    (root / "a" / "100%.md").write_text("x")
-    (root / "Dockerfile").write_text("x")
-    (root / ".hidden").write_text("x")
+    (root / "a" / "ok.md").write_text("x", encoding="utf-8")
+    (root / "a" / "100%.md").write_text("x", encoding="utf-8")
+    (root / "Dockerfile").write_text("x", encoding="utf-8")
+    (root / ".hidden").write_text("x", encoding="utf-8")
     for bad in (".hidden", "a/.hidden", "a/x.pem", "a/x.tfstate", "a/id_rsa", "a/id_ed25519", "a/x.kdbx", "a/x.crt",
                 "a/x.jks", "a/x.keystore", "..%2f..%2fetc/passwd", "%2e%2e/x", "a/%2e%2e/%2e%2e/x", "%2e%2ehidden",
                 "a\\..\\..\\x"):
@@ -340,3 +340,26 @@ def test_telemetry_reflects_rebuild_state_and_uptime(portal, monkeypatch):
 
 def test_server_module_path():
     assert Path(__file__).exists()
+
+
+@pytest.mark.parametrize(
+    "rel",
+    [
+        "FROZEN/secret.py",
+        "__PyCache__/x.py",
+        "docs/readme.md.",
+        "docs/readme.md ",
+        "docs/readme.md::$DATA",
+        "C:/Windows/win.ini",
+        "C:secret.md",
+        "id_rsa.",
+        "docs /a.md",
+    ],
+)
+def test_windows_name_aliases_are_rejected_on_every_platform(tmp_path, rel):
+    """Trailing dot/space, ':' and case variants alias other names on Windows/macOS: refuse them everywhere."""
+    from knowledge_portal.http.security import safe_resolve_under
+
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "readme.md").write_text("x", encoding="utf-8")
+    assert safe_resolve_under(tmp_path, rel) is None

@@ -99,15 +99,14 @@ class FtsSearchEngine:
             self._mem_conn = sqlite3.connect(":memory:", check_same_thread=False)
         return self._mem_conn
 
-    def _ensure_index(self) -> sqlite3.Connection:
-        """Return a connection to an index that is up to date with the source JSON files."""
+    def _ensure_index(self, conn: sqlite3.Connection) -> sqlite3.Connection:
+        """Bring the index behind ``conn`` up to date with the source JSON files and return it."""
         omni_file = self._find_omni_file()
         graph_file = self._find_graph_file()
         omni_mt = os.path.getmtime(omni_file) if omni_file else 0.0
         graph_mt = os.path.getmtime(graph_file) if graph_file else 0.0
         sig = (omni_mt, graph_mt)
 
-        conn = self._open_conn()
         if sig == self._last_sig and self._table_exists(conn):
             return conn
 
@@ -330,10 +329,13 @@ class FtsSearchEngine:
             return []
         lim = max(1, min(int(limit or 30), 50))
         with self._lock:
-            conn = self._ensure_index()
-            rows = self._query_rows(conn, q, lim)
-            if self._mem_conn is None:
-                conn.close()
+            conn = self._open_conn()
+            try:
+                conn = self._ensure_index(conn)
+                rows = self._query_rows(conn, q, lim)
+            finally:
+                if conn is not self._mem_conn:
+                    conn.close()  # an open handle blocks deleting the data dir on Windows
 
         results: list[dict[str, Any]] = [
             {

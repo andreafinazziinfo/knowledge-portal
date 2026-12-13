@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from knowledge_portal.core import astcache
 import ast
 import re
 from pathlib import Path
@@ -55,7 +56,7 @@ class PythonParser(ParserBase):
         """Analyze internal calls and SQL table access within a function."""
         called_funcs: set[str] = set()
         tables_accessed: set[str] = set()
-        for sub in ast.walk(node):
+        for sub in astcache.walk(node):
             if isinstance(sub, ast.Call):
                 if isinstance(sub.func, ast.Name):
                     called_funcs.add(sub.func.id)
@@ -149,7 +150,7 @@ class PythonParser(ParserBase):
     def parse_python(self, content: str, rel_path: str) -> None:
         """Extract classes, functions, import edges and process flows from Python source."""
         try:
-            tree = ast.parse(content)
+            tree = astcache.parse(content)
         except (SyntaxError, ValueError, RecursionError, MemoryError):
             logger.debug("skipping unparsable Python file %s", rel_path, exc_info=True)
             return
@@ -158,7 +159,7 @@ class PythonParser(ParserBase):
         if rel_dir == ".":
             rel_dir = ""
 
-        for node in ast.walk(tree):
+        for node in astcache.walk(tree):
             if isinstance(node, ast.Import):
                 for alias in node.names:
                     self.edges.append(

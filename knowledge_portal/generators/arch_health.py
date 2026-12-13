@@ -573,6 +573,7 @@ def generate_arch_health(
     data_dir: Path, project_dir: Path | None = None, rules_file: Path | None = None
 ) -> dict[str, Any]:
     """Read graph.json from data_dir, run 8-pillar audit analyzers, and write arch-health.json."""
+    from knowledge_portal.core import prefetch
     from knowledge_portal.generators.audit.coverage import analyze_coverage_reports
     from knowledge_portal.generators.audit.database import analyze_db_health
     from knowledge_portal.generators.audit.git_risk import analyze_git_crime_scene
@@ -595,12 +596,14 @@ def generate_arch_health(
     report["fitness_gate"] = evaluate_arch_rules(graph_data, project_dir=project_dir, rules_file=rules_file)
     if project_dir is not None and Path(project_dir).exists():
         pdir = Path(project_dir).resolve()
-        report["complexity"] = analyze_code_complexity_and_ai_readiness(pdir)
+        report["complexity"] = prefetch.take(
+            f"complexity:{pdir}", lambda: analyze_code_complexity_and_ai_readiness(pdir)
+        )
         report["git_crime_scene"] = analyze_git_crime_scene(
             pdir, days=90, complexity=report["complexity"], graph_data=graph_data
         )
         report["coverage"] = analyze_coverage_reports(pdir)
-        report["extended_checks"] = analyze_extended_health_checks(pdir)
+        report["extended_checks"] = prefetch.take(f"extended:{pdir}", lambda: analyze_extended_health_checks(pdir))
         from knowledge_portal.generators.call_graph import generate_call_graph
         from knowledge_portal.generators.frontend_hygiene import analyze_frontend_hygiene
         from knowledge_portal.generators.migration_sre import analyze_migration_and_sre
@@ -609,7 +612,7 @@ def generate_arch_health(
         quality_telemetry = analyze_quality_telemetry(pdir, data_dir=data_dir)
         if quality_telemetry.get("coverage", {}).get("available"):
             report["coverage"] = quality_telemetry["coverage"]
-        migration_sre = analyze_migration_and_sre(pdir)
+        migration_sre = prefetch.take(f"migration_sre:{pdir}", lambda: analyze_migration_and_sre(pdir))
         frontend_hygiene = analyze_frontend_hygiene(pdir)
 
         dead_code_file = data_dir / "dead-code.json"
