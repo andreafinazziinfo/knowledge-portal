@@ -10,7 +10,7 @@
 //     and on a server with PORTAL_API_TOKEN asks for the token once (401 -> prompt -> retry with X-Portal-Token)
 //   * every visible tab can be reached with the keyboard only (ARIA tabs arrow keys + dropdown menus)
 //   * deep links ?tab= / ?file= / #tab=
-//   * axe-core 4 on the dashboard (iframes excluded) for every tab, dark and light: fails on critical/serious
+//   * axe-core 4 on the dashboard (iframes excluded) for every tab, dark and light: fails on critical/serious/moderate
 //
 // Run (same setup as the other e2e scripts):
 //   . .venv/bin/activate && pip install -q -e '.[test]'
@@ -385,8 +385,8 @@ if (frameCsp.size) {
     }
     for (const [k, n] of [...byRule.entries()].sort()) console.log(`axe rule ${k}: ${n} node(s)`);
     console.log(`axe totals (nodes, ${tabs.length} tabs x dark+light): ${JSON.stringify(total)}`);
-    if (total.critical || total.serious) fail(`axe: ${total.critical} critical / ${total.serious} serious violations`);
-    else ok('axe: 0 critical, 0 serious');
+    if (total.critical || total.serious || total.moderate) fail(`axe: ${total.critical} critical / ${total.serious} serious / ${total.moderate} moderate violations`);
+    else ok('axe: 0 critical, 0 serious, 0 moderate');
     for (const e of ap.__errors) fail(`axe page: ${e}`);
     await actx.close();
   }
