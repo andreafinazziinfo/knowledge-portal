@@ -10,15 +10,63 @@ Domain-level DSM (Dependency Structure Matrix) + 6-axis Health Radar.
 from __future__ import annotations
 
 import json
-import re
 import time
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .arch_health_scc import _tarjan_scc
 from knowledge_portal.core.log import get_logger
+from knowledge_portal.generators.arch_health_diff import (
+    _load_current_graph as _load_current_graph,
+)
+from knowledge_portal.generators.arch_health_diff import (
+    _load_history as _load_history,
+)
+from knowledge_portal.generators.arch_health_diff import (
+    _load_previous_snapshot as _load_previous_snapshot,
+)
+from knowledge_portal.generators.arch_health_diff import (
+    generate_arch_diff as generate_arch_diff,
+)
+from knowledge_portal.generators.arch_health_paths import (
+    _DENY_SEGMENTS as _DENY_SEGMENTS,
+)
+from knowledge_portal.generators.arch_health_paths import (
+    _is_denied as _is_denied,
+)
+from knowledge_portal.generators.arch_health_rules import (
+    _fan_out_violations as _fan_out_violations,
+)
+from knowledge_portal.generators.arch_health_rules import (
+    _forbidden_edge_violations as _forbidden_edge_violations,
+)
+from knowledge_portal.generators.arch_health_rules import (
+    _locate_rules_file as _locate_rules_file,
+)
+from knowledge_portal.generators.arch_health_rules import (
+    _match_arch_pattern as _match_arch_pattern,
+)
+from knowledge_portal.generators.arch_health_rules import (
+    _path_edges as _path_edges,
+)
+from knowledge_portal.generators.arch_health_rules import (
+    _rules_invalid as _rules_invalid,
+)
+from knowledge_portal.generators.arch_health_rules import (
+    _rules_unavailable as _rules_unavailable,
+)
+from knowledge_portal.generators.arch_health_rules import (
+    evaluate_arch_rules as evaluate_arch_rules,
+)
+
+from .arch_health_scc import _tarjan_scc
+from .arch_health_sections import (
+    fill_empty_sections,
+    fill_empty_security_reports,
+    fill_project_sections,
+    fill_security_reports,
+)
 
 logger = get_logger(__name__)
 
@@ -40,13 +88,6 @@ _ENTRY_HINTS = (
 _TEST_HINTS = ("/tests/", "/test/", "test_", ".spec.", ".test.")
 _UI_HINTS = ("ui/", "frontend/", "views/", "components/", "template/", "pages/")
 _DB_HINTS = ("db/", "database/", "migrations/", "storage/", "models/", "repository/", "sql")
-_DENY_SEGMENTS = ("frozen", ".git", "node_modules", "__pycache__")
-
-
-def _is_denied(path_str: str) -> bool:
-    """True when any path segment is in the deny list (vendor, build, test output, ...)."""
-    parts = [p.lower() for p in path_str.replace("\\", "/").split("/")]
-    return any(seg in _DENY_SEGMENTS for seg in parts)
 
 
 def _domain_of(path_str: str) -> str:
@@ -361,226 +402,12 @@ def compute_arch_health(graph_data: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _match_arch_pattern(path_str: str, pattern: str) -> bool:
-    """Match a relative path against either a glob (supporting `**`) or regex pattern."""
-    norm = path_str.replace("\\", "/").lstrip("./")
-    pat = (pattern or "").strip()
-    if not pat:
-        return False
-    # Regex mode when anchored or using regex operators
-    if pat.startswith("^") or pat.endswith("$") or any(tok in pat for tok in (".*", "(", "|", "\\")):
-        try:
-            return bool(re.search(pat, norm))
-        except re.error:
-            return False
-    # Glob mode: convert `**`, `*`, `?` to regex
-    g = pat.replace("\\", "/").lstrip("./")
-    out: list[str] = []
-    i = 0
-    n = len(g)
-    while i < n:
-        if g[i : i + 3] == "**/":
-            out.append("(?:.*/)?")
-            i += 3
-        elif g[i : i + 2] == "**":
-            out.append(".*")
-            i += 2
-        elif g[i] == "*":
-            out.append("[^/]*")
-            i += 1
-        elif g[i] == "?":
-            out.append("[^/]")
-            i += 1
-        else:
-            out.append(re.escape(g[i]))
-            i += 1
-    regex = "^" + "".join(out) + "$"
-    return bool(re.search(regex, norm))
-
-
-def _locate_rules_file(project_dir: Path | None, rules_file: Path | None) -> Path | None:
-    """Locate the architecture rules file (explicit path or ``.arch-rules.json`` in the project)."""
-    if rules_file is not None and Path(rules_file).is_file():
-        return Path(rules_file).resolve()
-    if project_dir is not None:
-        cand = Path(project_dir).resolve() / ".arch-rules.json"
-        if cand.is_file():
-            return cand
-    return None
-
-
-def _rules_unavailable() -> dict[str, Any]:
-    """Fitness-gate result used when no rules file exists."""
-    return {
-        "available": False,
-        "rules_file": None,
-        "rules_count": 0,
-        "violations_count": 0,
-        "errors_count": 0,
-        "warnings_count": 0,
-        "violations": [],
-        "passed": True,
-    }
-
-
-def _rules_invalid(rpath: Path, exc: Exception) -> dict[str, Any]:
-    """Fitness-gate result used when the rules file cannot be read or parsed."""
-    return {
-        "available": True,
-        "rules_file": str(rpath.name),
-        "rules_count": 0,
-        "violations_count": 1,
-        "errors_count": 1,
-        "warnings_count": 0,
-        "violations": [
-            {
-                "rule_id": "invalid-arch-rules-json",
-                "severity": "ERROR",
-                "source": str(rpath.name),
-                "target": "",
-                "message": f"Failed to parse .arch-rules.json: {exc}",
-            }
-        ],
-        "passed": False,
-    }
-
-
-def _path_edges(graph_data: dict[str, Any]) -> tuple[set[str], set[tuple[str, str]], dict[str, set[str]]]:
-    """Normalized node paths, deduplicated directed file-level edges, and per-file fan-out."""
-    raw_nodes = graph_data.get("nodes") or []
-    raw_edges = graph_data.get("edges") or graph_data.get("links") or []
-
-    id_to_path: dict[str, str] = {}
-    all_paths: set[str] = set()
-    for n in raw_nodes:
-        if not isinstance(n, dict) or n.get("id") is None:
-            continue
-        nid = str(n["id"])
-        p = str(n.get("path") or n.get("label") or nid).replace("\\", "/").lstrip("./")
-        id_to_path[nid] = p
-        all_paths.add(p)
-
-    dir_edges: set[tuple[str, str]] = set()
-    fan_out: dict[str, set[str]] = defaultdict(set)
-    for e in raw_edges:
-        if not isinstance(e, dict):
-            continue
-        s_raw = str(e.get("source", ""))
-        t_raw = str(e.get("target", ""))
-        sp = id_to_path.get(s_raw, s_raw.replace("\\", "/").lstrip("./"))
-        tp = id_to_path.get(t_raw, t_raw.replace("\\", "/").lstrip("./"))
-        if not sp or not tp or sp == tp:
-            continue
-        dir_edges.add((sp, tp))
-        fan_out[sp].add(tp)
-    return all_paths, dir_edges, fan_out
-
-
-def _forbidden_edge_violations(
-    rule: dict[str, Any], rule_id: str, severity: str, msg: str, dir_edges: set[tuple[str, str]]
-) -> list[dict[str, str]]:
-    """Mode A: forbidden edge rule (`from` -> `forbid` / `to_forbidden`)."""
-    from_pat = str(rule.get("from") or "")
-    forbid_pat = str(rule.get("forbid") or rule.get("to_forbidden") or "")
-    allow_from = [str(p) for p in (rule.get("allow_from") or []) if p]
-    out: list[dict[str, str]] = []
-    if not (from_pat and forbid_pat):
-        return out
-    for sp, tp in sorted(dir_edges):
-        if not _match_arch_pattern(sp, from_pat):
-            continue
-        if any(_match_arch_pattern(sp, ap) for ap in allow_from):
-            continue
-        if _match_arch_pattern(tp, forbid_pat):
-            out.append({"rule_id": rule_id, "severity": severity, "source": sp, "target": tp, "message": msg})
-    return out
-
-
-def _fan_out_violations(
-    rule: dict[str, Any], rule_id: str, severity: str, msg: str, all_paths: set[str], fan_out: dict[str, set[str]]
-) -> list[dict[str, str]]:
-    """Mode B: fan-out ceiling rule (`match` + `max_fan_out`)."""
-    match_pat = str(rule.get("match") or "")
-    max_fo = rule.get("max_fan_out")
-    out: list[dict[str, str]] = []
-    if not (match_pat and isinstance(max_fo, int)):
-        return out
-    for sp in sorted(all_paths):
-        if not _match_arch_pattern(sp, match_pat):
-            continue
-        fo = len(fan_out.get(sp, set()))
-        if fo > max_fo:
-            out.append(
-                {
-                    "rule_id": rule_id,
-                    "severity": severity,
-                    "source": sp,
-                    "target": f"fan_out={fo} (max {max_fo})",
-                    "message": msg,
-                }
-            )
-    return out
-
-
-def evaluate_arch_rules(
-    graph_data: dict[str, Any],
-    project_dir: Path | None = None,
-    rules_file: Path | None = None,
-) -> dict[str, Any]:
-    """Evaluate declarative `.arch-rules.json` boundaries against graph.json edges."""
-    rpath = _locate_rules_file(project_dir, rules_file)
-    if rpath is None:
-        return _rules_unavailable()
-
-    try:
-        raw_cfg = json.loads(rpath.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        return _rules_invalid(rpath, exc)
-
-    rules = [r for r in (raw_cfg.get("rules") or []) if isinstance(r, dict)]
-    all_paths, dir_edges, fan_out = _path_edges(graph_data)
-
-    violations: list[dict[str, str]] = []
-    for idx, rule in enumerate(rules):
-        rule_id = str(rule.get("id") or f"rule-{idx + 1}")
-        severity = str(rule.get("severity") or "ERROR").strip().upper()
-        if severity not in ("ERROR", "WARN"):
-            severity = "ERROR"
-        msg = str(rule.get("message") or f"Architecture rule `{rule_id}` violated")
-        violations.extend(_forbidden_edge_violations(rule, rule_id, severity, msg, dir_edges))
-        violations.extend(_fan_out_violations(rule, rule_id, severity, msg, all_paths, fan_out))
-
-    errors_cnt = sum(1 for v in violations if v["severity"] == "ERROR")
-    warns_cnt = sum(1 for v in violations if v["severity"] == "WARN")
-    rel_file = (
-        str(rpath.relative_to(Path(project_dir).resolve())).replace("\\", "/")
-        if (project_dir and rpath.is_relative_to(Path(project_dir).resolve()))
-        else rpath.name
-    )
-    return {
-        "available": True,
-        "rules_file": rel_file,
-        "rules_count": len(rules),
-        "violations_count": len(violations),
-        "errors_count": errors_cnt,
-        "warnings_count": warns_cnt,
-        "violations": violations[:100],
-        "passed": errors_cnt == 0,
-    }
-
-
 def generate_arch_health(
     data_dir: Path, project_dir: Path | None = None, rules_file: Path | None = None
 ) -> dict[str, Any]:
     """Read graph.json from data_dir, run 8-pillar audit analyzers, and write arch-health.json."""
-    from knowledge_portal.core import prefetch
-    from knowledge_portal.generators.audit.coverage import analyze_coverage_reports
     from knowledge_portal.generators.audit.database import analyze_db_health
-    from knowledge_portal.generators.audit.git_risk import analyze_git_crime_scene
-    from knowledge_portal.generators.audit.health_v4 import analyze_health_v4
-    from knowledge_portal.generators.audit.metrics import analyze_code_complexity_and_ai_readiness
     from knowledge_portal.generators.audit.reporting import build_actionable_fix_queue, record_health_history
-    from knowledge_portal.generators.audit.security import analyze_extended_health_checks
 
     data_dir = Path(data_dir)
     graph_file = data_dir / "graph.json"
@@ -595,263 +422,15 @@ def generate_arch_health(
     report = compute_arch_health(graph_data)
     report["fitness_gate"] = evaluate_arch_rules(graph_data, project_dir=project_dir, rules_file=rules_file)
     if project_dir is not None and Path(project_dir).exists():
-        pdir = Path(project_dir).resolve()
-        report["complexity"] = prefetch.take(
-            f"complexity:{pdir}", lambda: analyze_code_complexity_and_ai_readiness(pdir)
-        )
-        report["git_crime_scene"] = analyze_git_crime_scene(
-            pdir, days=90, complexity=report["complexity"], graph_data=graph_data
-        )
-        report["coverage"] = analyze_coverage_reports(pdir)
-        report["extended_checks"] = prefetch.take(f"extended:{pdir}", lambda: analyze_extended_health_checks(pdir))
-        from knowledge_portal.generators.call_graph import generate_call_graph
-        from knowledge_portal.generators.frontend_hygiene import analyze_frontend_hygiene
-        from knowledge_portal.generators.migration_sre import analyze_migration_and_sre
-        from knowledge_portal.generators.quality_telemetry import analyze_quality_telemetry
-
-        quality_telemetry = analyze_quality_telemetry(pdir, data_dir=data_dir)
-        if quality_telemetry.get("coverage", {}).get("available"):
-            report["coverage"] = quality_telemetry["coverage"]
-        migration_sre = prefetch.take(f"migration_sre:{pdir}", lambda: analyze_migration_and_sre(pdir))
-        frontend_hygiene = analyze_frontend_hygiene(pdir)
-
-        dead_code_file = data_dir / "dead-code.json"
-        dead_code_data: dict[str, Any]
-        if dead_code_file.exists():
-            try:
-                dead_code_data = json.loads(dead_code_file.read_text(encoding="utf-8"))
-            except (OSError, ValueError) as exc:
-                logger.debug("dead-code.json unreadable, regenerating: %s", exc)
-                dead_code_data = generate_call_graph(pdir, data_dir).get("dead_code") or {}
-        else:
-            dead_code_data = generate_call_graph(pdir, data_dir).get("dead_code") or {}
-
-        hv4 = analyze_health_v4(
-            pdir,
-            data_dir=data_dir,
-            complexity=report["complexity"],
-            git_crime_scene=report["git_crime_scene"],
-            coverage=report["coverage"],
-        )
-        hv4["dead_code_symbols"] = dead_code_data
-        hv4["quality_telemetry"] = quality_telemetry
-        hv4["migration_sre"] = migration_sre
-        hv4["frontend_hygiene"] = frontend_hygiene
-
-        mig_sev = (migration_sre.get("migration_safety") or {}).get("by_severity") or {}
-        sre_gaps = (migration_sre.get("sre_resilience") or {}).get("gaps") or []
-        fe_findings = frontend_hygiene.get("findings") or []
-        hv4["severity_summary"].extend(
-            [
-                {
-                    "category": "Migration & SRE",
-                    "critical": int(mig_sev.get("CRITICAL", 0)),
-                    "high": int(mig_sev.get("HIGH", 0)) + sum(1 for g in sre_gaps if g.get("severity") == "HIGH"),
-                    "medium": int(mig_sev.get("MEDIUM", 0)) + sum(1 for g in sre_gaps if g.get("severity") == "MEDIUM"),
-                },
-                {
-                    "category": "Frontend & a11y",
-                    "critical": sum(1 for f in fe_findings if f.get("severity") == "CRITICAL"),
-                    "high": sum(1 for f in fe_findings if f.get("severity") == "HIGH"),
-                    "medium": sum(1 for f in fe_findings if f.get("severity") == "MEDIUM"),
-                },
-                {
-                    "category": "Dead Code",
-                    "critical": 0,
-                    "high": 0,
-                    "medium": int((dead_code_data.get("summary") or {}).get("vue_component_count", 0)),
-                },
-            ]
-        )
-        report["health_v4"] = hv4
+        fill_project_sections(report, data_dir, Path(project_dir).resolve(), graph_data)
     else:
-        report["complexity"] = {
-            "files_analyzed": 0,
-            "avg_maintainability_index": None,
-            "avg_mccabe": None,
-            "top_complex_files": [],
-            "perf_bloat": {"large_files_count": 0, "large_files": [], "sql_select_star_files": 0, "sql_smells": []},
-            "ai_readiness": {
-                "score": None,
-                "docstring_coverage_pct": 0.0,
-                "type_hint_coverage_pct": 0.0,
-                "python_functions_analyzed": 0,
-            },
-        }
-        report["git_crime_scene"] = {
-            "available": False,
-            "hotspots": [],
-            "temporal_coupling": [],
-            "bus_factor_risks": [],
-        }
-        report["coverage"] = {"available": False, "overall_pct": None, "files_measured": 0, "lowest_covered": []}
-        report["extended_checks"] = {
-            "code_clones": {"count": 0, "top_clones": []},
-            "dependency_hygiene": {"unpinned_count": 0, "unpinned": []},
-            "security_hygiene": {"findings_count": 0, "findings": []},
-            "test_ratio": {"prod_files": 0, "test_files": 0, "ratio_pct": 0.0},
-        }
-        report["health_v4"] = {
-            "codescene_risk": {"top_risks": [], "temporal_coupling_enriched": [], "bus_factor_by_domain": []},
-            "owasp_audit": {
-                "findings_count": 0,
-                "by_severity": {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0},
-                "findings": [],
-            },
-            "reliability_ast": {
-                "total_issues": 0,
-                "silent_except_count": 0,
-                "missing_timeout_count": 0,
-                "async_blocking_count": 0,
-                "mutable_default_count": 0,
-                "unclosed_resource_count": 0,
-                "swallowed_exception_count": 0,
-                "late_binding_closure_count": 0,
-                "silent_except": [],
-                "missing_timeout": [],
-                "async_blocking": [],
-                "mutable_defaults": [],
-                "unclosed_resources": [],
-                "swallowed_exceptions": [],
-                "late_binding_closures": [],
-            },
-            "frontend_runtime_bugs": {
-                "total_issues": 0,
-                "by_rule": {},
-                "by_severity": {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0},
-                "findings": [],
-            },
-            "runtime_bugs_v2": {
-                "total_issues": 0,
-                "python_count": 0,
-                "frontend_count": 0,
-                "by_rule": {},
-                "by_severity": {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0},
-                "findings": [],
-            },
-            "observability": {
-                "prod_print_count": 0,
-                "prod_console_log_count": 0,
-                "has_health_probe": False,
-                "has_ready_probe": False,
-                "probe_files": [],
-                "samples": [],
-            },
-            "db_governance": {
-                "n_plus_one_count": 0,
-                "n_plus_one_loops": [],
-                "unbounded_select_count": 0,
-                "unbounded_selects": [],
-                "unreferenced_tables_count": 0,
-                "unreferenced_tables": [],
-            },
-            "api_governance": {
-                "mutating_routes_scanned": 0,
-                "unprotected_count": 0,
-                "unprotected_mutating_routes": [],
-                "missing_response_model_count": 0,
-                "missing_response_model": [],
-                "openapi_spec": {"present": False, "path": None, "age_days": None},
-            },
-            "test_quality": {"by_domain": [], "test_smells_count": 0, "test_smells": []},
-            "supply_chain_and_ai": {
-                "pyproject_unpinned_count": 0,
-                "pyproject_unpinned": [],
-                "lockfiles_present": [],
-                "has_lockfile": False,
-                "context_bombs_count": 0,
-                "context_bombs": [],
-                "llms_txt_drift": {"status": "missing", "path": None, "drift_hours": None},
-            },
-            "dead_code_symbols": {
-                "summary": {
-                    "python_count": 0,
-                    "js_export_count": 0,
-                    "vue_component_count": 0,
-                    "js_count": 0,
-                    "total": 0,
-                },
-                "python_dead_symbols": [],
-                "js_unused_exports": [],
-                "vue_unused_components": [],
-            },
-            "quality_telemetry": {
-                "available": False,
-                "sources_found": [],
-                "summary": {
-                    "sources_count": 0,
-                    "coverage_pct": None,
-                    "coverage_domains": 0,
-                    "junit_total": 0,
-                    "junit_failed": 0,
-                    "ruff_issues": 0,
-                    "mypy_errors": 0,
-                    "tsc_errors": 0,
-                },
-            },
-            "migration_sre": {
-                "migration_safety": {
-                    "files_scanned": 0,
-                    "total_issues": 0,
-                    "by_rule": {},
-                    "by_severity": {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0},
-                    "findings": [],
-                },
-                "sre_resilience": {"score_pct": 0, "gaps": [], "fstring_logging_count": 0},
-                "findings": [],
-            },
-            "frontend_hygiene": {
-                "summary": {
-                    "fe_files_scanned": 0,
-                    "lazy_route_coverage_pct": 100.0,
-                    "god_stores_count": 0,
-                    "has_error_boundary": False,
-                    "a11y_issues_count": 0,
-                    "total_issues": 0,
-                },
-                "findings": [],
-            },
-            "semantic_clones": {
-                "method": "python_ast_normalized_v1",
-                "functions_analyzed": 0,
-                "clone_groups_count": 0,
-                "duplicated_functions_count": 0,
-                "top_clones": [],
-            },
-            "severity_summary": [],
-        }
+        fill_empty_sections(report)
 
     report["db_health"] = analyze_db_health(data_dir)
     if project_dir is not None and Path(project_dir).exists():
-        from knowledge_portal.generators.cve_ingestor import generate_cve_report
-        from knowledge_portal.generators.sarif_ingestor import generate_sarif_findings
-
-        p_res = Path(project_dir).resolve()
-        report["cve_report"] = generate_cve_report(p_res, data_dir)
-        report["sarif_findings"] = generate_sarif_findings(p_res, data_dir)
+        fill_security_reports(report, data_dir, Path(project_dir).resolve())
     else:
-        report["cve_report"] = {
-            "available": False,
-            "sources": [],
-            "summary": {"total": 0, "critical": 0, "high": 0, "medium": 0, "low": 0, "sbom_correlated": 0},
-            "vulnerabilities": [],
-        }
-        report["sarif_findings"] = {
-            "available": False,
-            "summary": {
-                "available": False,
-                "sources_count": 0,
-                "sources": [],
-                "total": 0,
-                "critical": 0,
-                "high": 0,
-                "medium": 0,
-                "low": 0,
-                "by_tool": {},
-                "by_severity": {},
-            },
-            "findings": [],
-        }
+        fill_empty_security_reports(report)
     report["history"] = record_health_history(data_dir, report["summary"])
     report["fix_queue"] = build_actionable_fix_queue(report)
 
@@ -860,102 +439,3 @@ def generate_arch_health(
     out_file.write_text(json.dumps(report, indent=2), encoding="utf-8")
     generate_arch_diff(data_dir)
     return report
-
-
-def _load_current_graph(curr_path: Path) -> tuple[set[str], set[tuple[str, str]]]:
-    """Load module ids and edges from the current graph.json (empty when missing or invalid)."""
-    curr_mods: set[str] = set()
-    curr_edges: set[tuple[str, str]] = set()
-    if curr_path.exists():
-        try:
-            g = json.loads(curr_path.read_text(encoding="utf-8"))
-            for n in g.get("nodes") or []:
-                if isinstance(n, dict):
-                    p = str(n.get("path") or n.get("id") or "").replace("\\", "/")
-                    if p and not _is_denied(p):
-                        curr_mods.add(p)
-            for e in g.get("edges") or g.get("links") or []:
-                if isinstance(e, dict):
-                    s = str(e.get("source", "")).replace("\\", "/")
-                    t = str(e.get("target", "")).replace("\\", "/")
-                    if s and t and s != t and not _is_denied(s) and not _is_denied(t):
-                        curr_edges.add((s, t))
-        except (OSError, ValueError, TypeError, AttributeError) as exc:
-            logger.debug("ignore malformed current graph: %s", exc)
-    return curr_mods, curr_edges
-
-
-def _load_previous_snapshot(prev_path: Path) -> tuple[bool, set[str], set[tuple[str, str]]]:
-    """Load the previous graph snapshot: (has_previous, modules, edges)."""
-    has_prev = prev_path.exists()
-    prev_mods: set[str] = set()
-    prev_edges: set[tuple[str, str]] = set()
-    if has_prev:
-        try:
-            pg = json.loads(prev_path.read_text(encoding="utf-8"))
-            prev_mods = {str(m).replace("\\", "/") for m in (pg.get("modules") or []) if m and not _is_denied(str(m))}
-            for e in pg.get("edges") or []:
-                if isinstance(e, dict):
-                    s = str(e.get("source", "")).replace("\\", "/")
-                    t = str(e.get("target", "")).replace("\\", "/")
-                    if s and t and s != t:
-                        prev_edges.add((s, t))
-        except (OSError, ValueError, TypeError, AttributeError) as exc:
-            logger.debug("ignore malformed previous graph: %s", exc)
-            has_prev = False
-    return has_prev, prev_mods, prev_edges
-
-
-def _load_history(hist_path: Path) -> list[dict[str, Any]]:
-    """Load the health history list (empty when missing or invalid)."""
-    history: list[dict[str, Any]] = []
-    if hist_path.exists():
-        try:
-            loaded = json.loads(hist_path.read_text(encoding="utf-8"))
-            if isinstance(loaded, list):
-                history = loaded
-        except (OSError, ValueError) as exc:
-            logger.debug("ignore unreadable health history %s: %s", hist_path, exc)
-    return history
-
-
-def generate_arch_diff(data_dir: Path) -> dict[str, Any]:
-    """Compare graph-prev.json vs graph.json + arch-health-history.json and write arch-diff.json (ADR-074)."""
-    data_dir = Path(data_dir)
-    curr_mods, curr_edges = _load_current_graph(data_dir / "graph.json")
-    has_prev, prev_mods, prev_edges = _load_previous_snapshot(data_dir / "graph-prev.json")
-    history = _load_history(data_dir / "arch-health-history.json")
-
-    score_delta = 0
-    cycle_delta = 0
-    if len(history) >= 2:
-        score_delta = int(history[-1].get("health_score", 0)) - int(history[-2].get("health_score", 0))
-        cycle_delta = int(history[-1].get("cycle_count", 0)) - int(history[-2].get("cycle_count", 0))
-
-    added_mods = sorted(curr_mods - prev_mods)[:80] if has_prev else []
-    removed_mods = sorted(prev_mods - curr_mods)[:80] if has_prev else []
-    added_edges = [{"source": s, "target": t} for s, t in sorted(curr_edges - prev_edges)[:80]] if has_prev else []
-    removed_edges = [{"source": s, "target": t} for s, t in sorted(prev_edges - curr_edges)[:80]] if has_prev else []
-
-    diff_data = {
-        "generated_at": time.time(),
-        "has_previous_snapshot": has_prev,
-        "summary": {
-            "current_modules": len(curr_mods),
-            "current_edges": len(curr_edges),
-            "added_modules": len(curr_mods - prev_mods) if has_prev else 0,
-            "removed_modules": len(prev_mods - curr_mods) if has_prev else 0,
-            "added_edges": len(curr_edges - prev_edges) if has_prev else 0,
-            "removed_edges": len(prev_edges - curr_edges) if has_prev else 0,
-            "score_delta": score_delta,
-            "cycle_delta": cycle_delta,
-        },
-        "added_modules": added_mods,
-        "removed_modules": removed_mods,
-        "added_edges": added_edges,
-        "removed_edges": removed_edges,
-        "history": history,
-    }
-    out_diff = data_dir / "arch-diff.json"
-    out_diff.write_text(json.dumps(diff_data, indent=2), encoding="utf-8")
-    return diff_data
