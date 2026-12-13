@@ -6,7 +6,6 @@ import contextlib
 import json
 import math
 import os
-import signal
 import warnings
 from pathlib import Path
 from typing import Any
@@ -21,7 +20,7 @@ from knowledge_portal.codemode.limits import (
     _current_vm_bytes,
     _env_float,
 )
-from knowledge_portal.codemode.pool import _get_pool
+from knowledge_portal.codemode.pool import _get_pool, _is_cpu_limit_exit
 
 
 def _data_fingerprint(data_dir: Path) -> list[int]:
@@ -49,11 +48,14 @@ def _child_main(conn: Any, engine: Any, code: str, max_steps: int, mem_mb: float
         import resource
 
         # RLIMIT_AS counts the whole (inherited) address space, so allow `mem_mb` on top of it.
-        limit = int(_current_vm_bytes() + mem_mb * 1024 * 1024)
-        _, hard = resource.getrlimit(resource.RLIMIT_AS)
-        if hard != resource.RLIM_INFINITY:
-            limit = min(limit, hard)
-        resource.setrlimit(resource.RLIMIT_AS, (limit, hard))
+        # Where the current size is unknown (no /proc: macOS) an absolute cap would be far below the
+        # interpreter's own footprint, so only the CPU limit applies there.
+        if _current_vm_bytes():
+            limit = int(_current_vm_bytes() + mem_mb * 1024 * 1024)
+            _, hard = resource.getrlimit(resource.RLIMIT_AS)
+            if hard != resource.RLIM_INFINITY:
+                limit = min(limit, hard)
+            resource.setrlimit(resource.RLIMIT_AS, (limit, hard))
         cpu = max(1, math.ceil(timeout_s))
         _, cpu_hard = resource.getrlimit(resource.RLIMIT_CPU)
         resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu_hard if cpu_hard != resource.RLIM_INFINITY else cpu + 1))
@@ -170,7 +172,7 @@ def _run_in_process(engine: Any, code: str, max_steps: int) -> dict[str, Any] | 
             proc.kill()
             proc.join(2)
         if raw is None:
-            if proc.exitcode == -signal.SIGXCPU:
+            if _is_cpu_limit_exit(proc.exitcode):
                 raise CodeModeLimitError("Code Mode execution timed out")
             raise CodeModeLimitError(f"Code Mode worker terminated unexpectedly (exit code {proc.exitcode})")
     finally:

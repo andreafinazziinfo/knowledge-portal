@@ -12,6 +12,7 @@ Strictly enforces P4 Gate (excludes frozen/, .git, node_modules, venv, tests).
 
 from __future__ import annotations
 
+from knowledge_portal.core import astcache
 import ast
 import json
 import os
@@ -103,7 +104,7 @@ def _detect_router_prefix_and_tags(tree: ast.AST) -> tuple[str, list[str]]:
     """Detect file-level APIRouter(prefix="...") or Blueprint(..., url_prefix="...")."""
     router_prefix = ""
     router_tags: list[str] = []
-    for node in ast.walk(tree):
+    for node in astcache.walk(tree):
         if isinstance(node, ast.Call):
             _, fname = _call_parts(node)
             if fname in ("apirouter", "blueprint"):
@@ -235,7 +236,7 @@ def _decorator_endpoints(
 def _extract_python_routes(rel: str, src: str) -> list[dict[str, Any]]:
     """Extract FastAPI/Flask-style endpoints from Python source via the AST."""
     try:
-        tree = ast.parse(src)
+        tree = astcache.parse(src)
     except (SyntaxError, ValueError, RecursionError) as exc:
         logger.debug("skip unparsable %s: %s", rel, exc)
         return []
@@ -243,7 +244,7 @@ def _extract_python_routes(rel: str, src: str) -> list[dict[str, Any]]:
     router_prefix, router_tags = _detect_router_prefix_and_tags(tree)
 
     endpoints: list[dict[str, Any]] = []
-    for node in ast.walk(tree):
+    for node in astcache.walk(tree):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
         doc = (ast.get_docstring(node) or "").strip()

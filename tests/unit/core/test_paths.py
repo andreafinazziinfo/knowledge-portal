@@ -6,7 +6,6 @@ from pathlib import Path
 
 from knowledge_portal.core import paths as P
 from knowledge_portal.core.paths import portal_dir_for, resolve_paths, resolve_ui_dir
-from unit._helpers import REPO_ROOT
 
 
 def test_default_is_project_local_dot_portal(tmp_path):
@@ -42,7 +41,9 @@ def test_process_environment_is_used_by_default(tmp_path, monkeypatch):
 
 def test_ui_dir_source_checkout_falls_back_to_repo_template(monkeypatch):
     monkeypatch.setattr("importlib.resources.files", lambda _pkg: (_ for _ in ()).throw(ModuleNotFoundError("x")))
-    assert resolve_ui_dir() == REPO_ROOT / "template"
+    # The fallback is relative to the imported package (<repo>/template for a checkout, site-packages/template
+    # for a wheel), not to the tests' own location: the release workflow runs this suite against the wheel.
+    assert resolve_ui_dir() == Path(P.__file__).resolve().parents[2] / "template"
 
 
 def test_ui_dir_prefers_installed_package_data(tmp_path, monkeypatch):

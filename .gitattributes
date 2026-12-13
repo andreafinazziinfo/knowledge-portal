@@ -1,0 +1,9 @@
+# Keep LF in the working tree on every platform: golden fixtures, the vendored-asset manifest hashes and
+# generated docs are compared byte-wise (Git for Windows would otherwise check out CRLF).
+* text=auto eol=lf
+*.png binary
+*.ttf binary
+*.wasm binary
+*.woff binary
+*.woff2 binary
+*.ico binary

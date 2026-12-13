@@ -22,7 +22,14 @@ def run_git(project_dir: Path, args: list[str], timeout: float) -> subprocess.Co
         return None
     try:
         return subprocess.run(  # noqa: S603  (fixed executable, validated arguments, no shell)
-            [git, *args], cwd=str(project_dir), capture_output=True, text=True, timeout=timeout, check=False
+            [git, *args],
+            cwd=str(project_dir),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            check=False,
         )
     except (OSError, subprocess.SubprocessError):
         logger.warning("git %s failed to run", " ".join(args[:2]), exc_info=True)

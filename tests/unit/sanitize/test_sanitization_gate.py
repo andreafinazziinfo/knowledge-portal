@@ -22,7 +22,7 @@ def hashes_file(tmp_path, monkeypatch):
         f"{_h(DUMMY)}\n"
         f"{_h('dummy.local')}\n"
         f"{_h('allowedword')} ok.md,other.md\n"
-    )
+    , encoding="utf-8")
     monkeypatch.setenv("SANITIZE_HASHES_FILE", str(f))
     monkeypatch.delenv("SANITIZE_KEYWORDS", raising=False)
     monkeypatch.delenv("SANITIZE_KEYWORDS_FILE", raising=False)
@@ -42,7 +42,7 @@ def _run(root, capsys):
 
 
 def test_clean_tree_passes(repo, hashes_file, capsys):
-    (repo / "a.py").write_text("print('hello world')\n")
+    (repo / "a.py").write_text("print('hello world')\n", encoding="utf-8")
     assert _run(repo, capsys)[0] == 0
 
 
@@ -58,7 +58,7 @@ def test_clean_tree_passes(repo, hashes_file, capsys):
     ],
 )
 def test_hashed_tokens_detected_without_echoing(repo, hashes_file, capsys, text):
-    (repo / "a.py").write_text(text + "\n")
+    (repo / "a.py").write_text(text + "\n", encoding="utf-8")
     rc, out = _run(repo, capsys)
     assert rc == 1
     assert "a.py:1" in out
@@ -66,24 +66,24 @@ def test_hashed_tokens_detected_without_echoing(repo, hashes_file, capsys, text)
 
 
 def test_per_file_allowlist(repo, hashes_file, capsys):
-    (repo / "ok.md").write_text("allowedword here\n")
+    (repo / "ok.md").write_text("allowedword here\n", encoding="utf-8")
     assert _run(repo, capsys)[0] == 0
-    (repo / "bad.md").write_text("allowedword here\n")
+    (repo / "bad.md").write_text("allowedword here\n", encoding="utf-8")
     assert _run(repo, capsys)[0] == 1
 
 
 def test_env_keywords(repo, hashes_file, monkeypatch, capsys):
     monkeypatch.setenv("SANITIZE_KEYWORDS", "Secretcodename, another")
-    (repo / "a.py").write_text("# uses secretcodename-v2 internally\n")
+    (repo / "a.py").write_text("# uses secretcodename-v2 internally\n", encoding="utf-8")
     rc, out = _run(repo, capsys)
     assert rc == 1 and "secretcodename" not in out.lower()
 
 
 def test_keywords_file(repo, hashes_file, tmp_path, monkeypatch, capsys):
     kw = tmp_path / "kw.txt"
-    kw.write_text("# private\nmycodename\n")
+    kw.write_text("# private\nmycodename\n", encoding="utf-8")
     monkeypatch.setenv("SANITIZE_KEYWORDS_FILE", str(kw))
-    (repo / "a.py").write_text("x = 'MyCodeName'\n")
+    (repo / "a.py").write_text("x = 'MyCodeName'\n", encoding="utf-8")
     assert _run(repo, capsys)[0] == 1
 
 
@@ -97,7 +97,7 @@ def test_keywords_file(repo, hashes_file, tmp_path, monkeypatch, capsys):
     ],
 )
 def test_generic_patterns(repo, hashes_file, capsys, text):
-    (repo / "a.py").write_text(text + "\n")
+    (repo / "a.py").write_text(text + "\n", encoding="utf-8")
     rc, out = _run(repo, capsys)
     assert rc == 1
     assert "abcdefgh12345678" not in out
@@ -105,8 +105,8 @@ def test_generic_patterns(repo, hashes_file, capsys, text):
 
 def test_ignored_dirs_and_extensions(repo, hashes_file, capsys):
     (repo / "vendor").mkdir()
-    (repo / "vendor" / "lib.js").write_text(DUMMY)
-    (repo / "data.bin").write_text(DUMMY)
+    (repo / "vendor" / "lib.js").write_text(DUMMY, encoding="utf-8")
+    (repo / "data.bin").write_text(DUMMY, encoding="utf-8")
     assert _run(repo, capsys)[0] == 0
 
 
@@ -121,7 +121,7 @@ def test_bad_directory(tmp_path, hashes_file):
 
 
 def test_shipped_hash_file_is_hashes_only():
-    for raw in sanitize.DEFAULT_HASHES_FILE.read_text().splitlines():
+    for raw in sanitize.DEFAULT_HASHES_FILE.read_text(encoding="utf-8").splitlines():
         line = raw.split("#", 1)[0].strip()
         if line:
             assert len(line.split()[0]) == 64

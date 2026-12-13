@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import sys
 from collections.abc import Callable
@@ -380,6 +381,10 @@ _HANDLERS: dict[str, Callable[[argparse.Namespace, argparse.ArgumentParser], Non
 def main() -> None:
     """Entry point of the ``knowledge-portal`` command."""
     configure_logging()
+    for stream in (sys.stdout, sys.stderr):
+        # A legacy Windows code page (cp1252) cannot encode every character the reports contain.
+        with contextlib.suppress(AttributeError, ValueError, OSError):
+            stream.reconfigure(errors="replace")  # type: ignore[union-attr]
     parser = build_parser()
     args = parser.parse_args()
     handler = _HANDLERS.get(args.command)

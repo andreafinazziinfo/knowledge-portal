@@ -350,6 +350,8 @@ def _scan_repositories(root: Path) -> list[dict[str, Any]]:
                 cwd=str(root),
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=5,
                 check=False,
             )

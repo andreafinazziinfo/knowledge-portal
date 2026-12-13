@@ -11,6 +11,7 @@ Outputs `data/test-oracle.json` and `data/test_oracle.js`.
 
 from __future__ import annotations
 
+from knowledge_portal.core import astcache
 import ast
 import json
 import os
@@ -278,7 +279,7 @@ def _collect_patch_call(node: ast.Call, mod_to_file: dict[str, str], facts: _PyT
 
 def _collect_py_test_facts(tree: ast.AST, mod_to_file: dict[str, str], facts: _PyTestFacts) -> None:
     """Walk a test module's AST and collect imports, patches, fixtures and markers."""
-    for node in ast.walk(tree):
+    for node in astcache.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
                 resolved = _resolve_py_module(alias.name, mod_to_file)
@@ -332,7 +333,7 @@ def _analyze_python_test(
     facts = _PyTestFacts()
 
     try:
-        tree: ast.AST | None = ast.parse(text, filename=rel)
+        tree: ast.AST | None = astcache.parse(text, filename=rel)
     except SyntaxError:
         tree = None
     if tree is not None:

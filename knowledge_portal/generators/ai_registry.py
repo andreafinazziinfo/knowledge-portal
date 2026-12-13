@@ -12,6 +12,7 @@ Strictly enforces P4 Gate (excludes frozen/).
 
 from __future__ import annotations
 
+from knowledge_portal.core import astcache
 import ast
 import json
 import os
@@ -106,7 +107,7 @@ def _scan_python_prompts(
     tree: ast.AST, rel: str, prompts: list[dict[str, Any]], guardrails: list[dict[str, Any]]
 ) -> None:
     """Prompt-looking Python constants (catalog) and f-string prompt assignments (injection surface)."""
-    for node in ast.walk(tree):
+    for node in astcache.walk(tree):
         if not isinstance(node, ast.Assign):
             continue
         for tgt in node.targets:
@@ -198,7 +199,7 @@ def _scan_source_file(
 
     if ext == ".py":
         try:
-            tree = ast.parse(src)
+            tree = astcache.parse(src)
         except (SyntaxError, ValueError, RecursionError) as exc:
             logger.debug("skip unparsable %s: %s", rel, exc)
             return

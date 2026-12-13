@@ -52,7 +52,7 @@ def proc_factory(tmp_path: Path):
         env = {**os.environ, "PORTAL_ACCESS_LOG": "0", "PORTAL_SHUTDOWN_TIMEOUT_S": "5", **extra_env}
         proc = subprocess.Popen(  # noqa: S603
             [sys.executable, "-c", _LAUNCH, str(port), str(tpl), str(tmp_path)],
-            env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+            env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
         )
         started.append(proc)
         for _ in range(100):
