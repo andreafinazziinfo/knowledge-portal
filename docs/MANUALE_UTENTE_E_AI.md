@@ -71,8 +71,8 @@ knowledge-portal export ./sample_project --output ./dist --name "My Project"
 
 ### 🌐 Vista 2: Grafo 3D WebGL (Three.js Force-Directed)
 - **Nuovo HUD Analitico e Controlli**:
-  - `🔴 Cicli`: Esegue l'algoritmo Depth-First Search (DFS) in tempo reale sul grafo tridimensionale. I nodi che formano dipendenze cicliche vengono evidenziati con luce rossa pulsante e ingranditi del 180%, mentre il resto del grafo viene attenuato.
-  - `⚪ Orfani`: Identifica istantaneamente i nodi isolati privi di connessioni in ingresso o in uscita, evidenziandoli in arancione ambrato.
+  - `🔴 Cycles`: Esegue l'algoritmo Depth-First Search (DFS) in tempo reale sul grafo tridimensionale. I nodi che formano dipendenze cicliche vengono evidenziati con luce rossa pulsante e ingranditi del 180%, mentre il resto del grafo viene attenuato.
+  - `⚪ Orphans`: Identifica istantaneamente i nodi isolati privi di connessioni in ingresso o in uscita, evidenziandoli in arancione ambrato.
   - `↺ Reset Camera`: Riporta fluidamente la camera alla prospettiva panoramica ideale.
 - **Camera Fly-To Fluid con Interpolazione Tween**: Cliccando su un nodo 3D, la camera si avvicina in volo morbido (Fly-To) posizionandosi all'angolo ottimale per ispezionare il nodo e le sue relazioni.
 - **Card Ispettore Fluttuante**: Mostra identificativo univoco, percorso file, linea di codice sorgente, docstring e pulsanti rapidi per l'isolamento dei vicini 3D.

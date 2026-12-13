@@ -88,9 +88,8 @@ docker compose up -d
 PORTAL_PROJECT_DIR=/percorso/progetto docker compose up -d  # per scegliere un altro progetto
 ```
 
-Attenzione: il healthcheck di `docker-compose.yml` oggi chiama `/api/telemetry`, mentre quello del `Dockerfile` chiama
-`/healthz` (consigliato: non dipende da `PORTAL_REQUIRE_AUTH`). Se imposti `PORTAL_REQUIRE_AUTH=all`, usa `/healthz`
-anche nel compose.
+Sia il `Dockerfile` sia `docker-compose.yml` usano `/healthz` come healthcheck: non richiede token anche con
+`PORTAL_REQUIRE_AUTH=all`.
 
 ### Dove finiscono i dati generati
 
@@ -254,7 +253,7 @@ printf '%s\n%s\n' \
 
 ## 4. Guida alle Viste Principali
 
-L'interfaccia è in inglese (restano poche etichette italiane, per esempio `Cicli` e `Orfani` nei grafi e `Copia SQL` in DB Lineage) ed è di **sola lettura**: non c'è un editor nel browser. La barra in alto ha i tab
+L'interfaccia è in inglese ed è di **sola lettura**: non c'è un editor nel browser. La barra in alto ha i tab
 Home, Mission Control, Reader, Graph Studio e Health & Audit, più i menu a tendina con le altre viste (40 pagine in
 `template/views/`). Il pulsante **Rebuild** (`POST /api/rebuild`) rigenera i dati senza riavviare il server; il pulsante
 a forma di luna/sole cambia tema. Se il server richiede un token (`PORTAL_API_TOKEN`), alla prima risposta `401` la UI lo
@@ -262,11 +261,11 @@ chiede una volta e lo tiene in `sessionStorage` per quella scheda. `Ctrl+K` apre
 fuoco il campo di ricerca della vista, `Esc` chiude modali e filtri.
 
 - **Grafo 2D e 3D**: trascina e usa la rotella per spostarti; un clic su un nodo mostra file, riga e collegamenti.
-  I pulsanti **Cicli** (🔴) e **Orfani** (⚪) evidenziano dipendenze circolari e nodi isolati; **Isolate neighbours**
+  I pulsanti **Cycles** (🔴) e **Orphans** (⚪) evidenziano dipendenze circolari e nodi isolati; **Isolate neighbours**
   mostra solo i vicini del nodo scelto; **Open in Reader** apre il file nel Reader. In 3D c'è anche **Reset Camera**.
 - **Graph Studio**: 18 modalità (network, architettura, gerarchia) e **📷 Snapshot** per esportare la vista in SVG/PNG.
 - **DB Lineage**: catalogo tabelle (colonne, PK, FK), grafo relazionale Vis.js, anteprima DDL e query JOIN generata,
-  **Copia SQL** ed **Export JSON**. Senza file `.sql` la vista mostra un messaggio vuoto.
+  **Copy SQL** ed **Export JSON**. Senza file `.sql` la vista mostra un messaggio vuoto.
 - **Floorplan SVG**: mappa dei servizi da `architecture.yaml`, ricerca ("Search services..."), zoom e cassetto di dettaglio.
 - **Reader Markdown**: albero dei file a sinistra, indice dei contenuti, pulsante **Copy** sui blocchi di codice, backlinks;
   i diagrammi Mermaid si aprono in un lightbox con zoom e reset (`Esc` per chiudere). Il Markdown dei progetti scansionati

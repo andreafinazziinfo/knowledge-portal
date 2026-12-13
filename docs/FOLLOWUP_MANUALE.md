@@ -30,9 +30,6 @@ volta la CI verde su `main`:
       prestazioni. Ora comprende anche il job `frontend-lint` (ESLint e Prettier, richiede Node 20 e `npm ci`). Cosa guardare e come riprodurre ogni job in locale è in `docs/CI_FIRST_RUN.md`, con i comandi PowerShell e Docker per riprodurre ogni job.
       I punti più a rischio sono i job Windows e macOS e il workflow Docker. Se qualcosa fallisce, basta
       chiedere: i log si possono leggere e correggere da qui.
-- [ ] **`package-lock.json` da committare**: oggi è elencato in `.gitignore`, ma il job `frontend-lint` esegue `npm ci`,
-      che senza lockfile fallisce. Rimuovere la riga `package-lock.json` da `.gitignore`, poi in locale
-      `npm install` (genera il lockfile con le versioni esatte di `package.json`) e committare `package-lock.json`.
 
 ## 2. Docker (🐧)
 

@@ -140,7 +140,7 @@ function render() {
           (fk) => Portal.html`
       <div class="fk-row" data-action="filterTargetTable" data-arg="${fk.target_table}">
         <span><b>${fk.column || 'FK'}</b> ➔ ${fk.target_table}</span>
-        <span style="color:var(--muted);font-size:10px">Filtra target</span>
+        <span style="color:var(--muted);font-size:10px">Filter targets</span>
       </div>
     `,
         ),
@@ -231,7 +231,7 @@ function copySqlCode() {
   if (btn) {
     btn.textContent = '✓ Copiato!';
     setTimeout(() => {
-      btn.textContent = '📋 Copia SQL';
+      btn.textContent = '📋 Copy SQL';
     }, 2000);
   }
 }

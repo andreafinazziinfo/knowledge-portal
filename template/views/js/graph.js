@@ -29,7 +29,7 @@ let network = null;
 let visNodesDataSet = null;
 let allNodesData = [];
 
-// ── Graph Analytics Engine (Cicli & Orfani) ──
+// ── Graph Analytics Engine (cycles & orphans) ──
 let analyticsMode = null; // 'cycles' | 'orphans' | null
 
 function resetAnalyticsView() {

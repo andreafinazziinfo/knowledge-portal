@@ -31,17 +31,15 @@ Cosa è stato fatto in #18 (tutto integrato in `final/wave-c`):
   ciclomatica ≤ 20 per funzione (regola `C90` di ruff); facciate deprecate con `DeprecationWarning` e sezione "Public API"
   in `docs/ARCHITECTURE.md`.
 - **Frontend**: ESLint 9 (`eslint-plugin-no-unsanitized`) e Prettier con job CI `frontend-lint`; `Portal.html` annidabile
-  (SafeHtml) usato ovunque; rimossi i pulsanti Diff, IDE e Console; accessibilità a 0 violazioni anche moderate; UI in
-  inglese (restano poche etichette italiane: `Cicli`/`Orfani` nei grafi, `Copia SQL` e `Con Foreign Keys` in DB Lineage);
-  telemetria con POST.
+  (SafeHtml) usato ovunque; rimossi i pulsanti Diff, IDE e Console; accessibilità a 0 violazioni anche moderate; UI
+  interamente in inglese; telemetria con POST; `package-lock.json` versionato per `npm ci` in CI.
 - **Correzioni**: l'indice FTS usava un lock per istanza (race su `DROP/CREATE`, errori 500 su `/api/search`): lock e stato
   ora condivisi per file; le disconnessioni dei client non generano più errori rumorosi; il fuzzer XSS ora legge davvero i
   dati avvelenati (prima serviva dati puliti e non dimostrava nulla), con autoverifica e fallimento su ogni 5xx.
 
 La CI completa di GitHub parte solo sulle PR verso `main`: finché la catena non è unita, i workflow
 (tranne `bench.yml`) non sono mai girati. Cosa aspettarsi e come leggere i fallimenti è in
-`docs/CI_FIRST_RUN.md`. Punto noto da sistemare prima: `package-lock.json` è in `.gitignore` ma il job `frontend-lint`
-usa `npm ci` (vedi `docs/FOLLOWUP_MANUALE.md`, sezione 1).
+`docs/CI_FIRST_RUN.md`.
 
 ## Lavori rimasti
 
