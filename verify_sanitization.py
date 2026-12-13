@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from knowledge_portal.sanitize import main  # noqa: E402
+from knowledge_portal.sanitize import main
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))
