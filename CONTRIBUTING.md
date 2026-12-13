@@ -17,13 +17,13 @@ python3 -m venv .venv && . .venv/bin/activate
 pip install -e '.[test]'
 ```
 
-Python 3.10 or newer is required (CI runs 3.10, 3.11 and 3.12).
+Python 3.10 or newer is required (CI runs 3.10 to 3.13 on Linux, plus 3.12 on Windows and macOS). Node 20 is only needed for the optional frontend lint and the browser tests.
 
 ## Running the tests
 
 ```bash
 pytest tests --ignore=tests/e2e -q                                             # all Python suites
-pytest tests --ignore=tests/e2e -q --cov=knowledge_portal --cov-fail-under=75  # the CI gate
+pytest tests --ignore=tests/e2e -q --cov=knowledge_portal --cov-branch --cov-fail-under=86   # the CI gate (Linux)
 pytest tests/unit -q                                                           # unit tests only
 pytest tests/security -q                                                       # security regressions
 pytest tests/unit/codemode -q                                                  # one area
@@ -34,7 +34,7 @@ regressions that exercise the HTTP server end to end live in `tests/security/`. 
 (E2E) suite needs Node and Playwright and is described in [tests/README.md](tests/README.md):
 
 ```bash
-npm install --no-save playwright
+npm install --no-save playwright@1.65.2 axe-core@4
 PORTAL_BASE_URL=http://127.0.0.1:18999 node tests/e2e/playwright_smoke.mjs
 ```
 
@@ -45,12 +45,25 @@ Test servers must bind `127.0.0.1` on an ephemeral port and be shut down by the 
 CI runs exactly these; run them before pushing:
 
 ```bash
-ruff check knowledge_portal
-mypy knowledge_portal --ignore-missing-imports
+ruff check knowledge_portal tests scripts
+ruff format --check knowledge_portal
+mypy                                  # strict, configured in pyproject.toml
+interrogate knowledge_portal          # docstring coverage >= 80% (pip install interrogate)
 bandit -r knowledge_portal -s B104 -ll
 python verify_sanitization.py .
 python scripts/vendor_manifest.py --check
+python scripts/gen_docs.py --check
 ```
+
+Ruff caps cyclomatic complexity at 20 per function. For the JavaScript under `template/` (needs Node):
+
+```bash
+npm ci
+npx eslint template/dashboard template/views/js template/views/portal-core.js template/views/portal-ui.js template/views/live-reload.js
+npx prettier --check template/dashboard template/views/js template/views/portal-core.js template/views/portal-ui.js template/views/live-reload.js   # npm run format rewrites
+```
+
+HTML must be built with the `Portal.html` tag, never by concatenating strings (a local ESLint rule enforces it).
 
 If you change anything under `template/assets` or `template/vendor`, regenerate the manifest
 with `python scripts/vendor_manifest.py --write` and commit it.

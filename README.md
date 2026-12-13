@@ -30,7 +30,7 @@ Numbers below were measured on this repository; see [docs/BENCHMARKS.md](docs/BE
 - **Health and audit**: dependency cycles, complexity metrics, dead code, SQL and CI/CD checks, SBOM and CVE correlation, SARIF 2.1.0 export, and a `gate` command for CI.
 - **MCP server**: 37 read-only tools and 22 `portal://` resources (`tools/list` and `resources/list`). A `--code-mode` variant exposes only 2 tools (`portal_discover`, `portal_codemode`; a sandboxed, read-only query interface).
 - **Token budgeting**: heavy MCP tools (25 of 37) default to `detail="summary"`. Measured against `detail="full"` with the project's token estimator, summary responses are 70.2% smaller on the sample project and 91.4% smaller on this repository in aggregate. Small payloads can be slightly larger in summary mode; see the benchmark table.
-- **Incremental scan**: file-hash cache. On this repository a scan takes about 10 s without cache and about 2.8 s with a warm cache (2 CPUs); the sample project takes 1.3 s vs 0.15 s.
+- **Fast scan**: a shared AST cache and a background prefetch of the heavy audit analyzers make a cold scan of this repository about 2x faster than before (about 7 s to about 3.8 s on 2 CPUs, 278 Python files); a warm scan with the file-hash cache takes about 0.2 s. See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) section 3.1 for methodology, noise and reproduction commands.
 - **Offline-friendly**: vendored front-end libraries under `template/`, and unit tests that check the views for external CDN links. The portal makes no outbound calls of its own.
 
 ## Quick start
@@ -46,51 +46,83 @@ pip install -e .          # or: pip install knowledge-portal (the web UI ships i
 # <project>/.portal/ (gitignored), never into the package or the UI directory.
 knowledge-portal scan ./sample_project
 
-# Serve the portal for that project at http://127.0.0.1:8000
+# Serve the portal for that project at http://127.0.0.1:8000/dashboard.html
 knowledge-portal serve --dir ./sample_project --port 8000
 
 # Or export a self-contained static site
 knowledge-portal export ./sample_project --output ./dist
 ```
 
-Generated data location: `<project>/.portal/data/` (plus `<project>/.portal/llms.txt`, `llms-full.txt`).
-Override it with `--data-dir DIR` (`scan`, `serve`, `export`, `mcp`, `query`, ...; `scan --output` is kept as an alias) or the
+### Data directory
+
+Generated data lives in `<project>/.portal/data/`; `llms.txt`, `llms-full.txt` and the incremental cache
+(`.portal-cache.json`) live in `<project>/.portal/`. Override the data directory with `--data-dir DIR`
+(`scan`, `serve`, `export`, `mcp`, `status`, `query`, `report`, `gate`, `pr-comment`; `scan --output` is an alias) or the
 `PORTAL_DATA_DIR` environment variable. Precedence: flag, then env, then `<project>/.portal/data`.
-Until a scan has run, the dashboard shows a "run `knowledge-portal scan`" banner and `/data/*` answers 404 JSON.
+Until a scan has run, the dashboard shows a "run `knowledge-portal scan`" banner, `/data/*` answers 404 JSON and
+`/readyz` answers 503.
 
-`serve` binds to `127.0.0.1` by default. Docker: see [docs/MANUALE_OPERATIVO.md](docs/MANUALE_OPERATIVO.md).
+### Network exposure
 
-### Security settings
-
-Intended for local, single-user use. If you bind beyond loopback, configure these environment variables (details in [SECURITY.md](SECURITY.md)):
+`serve` binds to `127.0.0.1` by default; pass `--host 0.0.0.0` to expose it. The server is meant for local,
+single-user use. Requests whose `Host` header is not on the allowlist get `403`; POST endpoints accept only
+`Content-Type: application/json` (otherwise `415`). If you bind beyond loopback, set the variables below.
+`GET /healthz` (liveness) and `GET /readyz` (readiness, `503` with `reasons` until data exists) need no token.
 
 | Variable | Purpose |
 |---|---|
-| `PORTAL_API_TOKEN` | Bearer token for API access. Required for non-loopback binds; a random one is generated and printed once if unset. |
+| `PORTAL_API_TOKEN` | Token for mutating requests (`X-Portal-Token` or `Authorization: Bearer`). For a non-loopback bind without `PORTAL_READ_ONLY=1`, a random one is generated and printed once if unset. |
+| `PORTAL_REQUIRE_AUTH` | `mutations` (default) or `all`: `all` also protects `GET /api/*`, `/data/*` and `/llms*.txt`; only probes and static UI files stay open. Recommended for any shared deployment. |
 | `PORTAL_READ_ONLY=1` | Disable mutating endpoints (default in the Docker image). |
-| `PORTAL_ALLOWED_HOSTS` | Host-header allowlist (DNS-rebinding protection). |
+| `PORTAL_ALLOWED_HOSTS` | Extra Host-header values, comma-separated (DNS-rebinding protection; `*` disables the check). |
 | `PORTAL_CORS_ORIGINS` | Origins allowed for cross-origin requests (none by default). |
+| `PORTAL_RATE_LIMIT` | Per-IP limit on expensive endpoints, default `30/min` (also `5/s`, `100/hour`; `0` disables); `429` with `Retry-After`. |
 | `PORTAL_ENABLE_CODEMODE=1` | Enable the Code Mode HTTP endpoint (off by default; runs sandboxed code). |
+| `PORTAL_CODEMODE_WORKERS`, `_RECYCLE_AFTER`, `_TIMEOUT_S`, `_MAX_MEM_MB`, `_ISOLATION` | Code Mode worker pool and per-execution limits. |
 | `PORTAL_CSP` | Override the Content-Security-Policy. |
+| `PORTAL_LOG_LEVEL`, `PORTAL_LOG_FORMAT` | Logging on stderr: `DEBUG`/`INFO`/`WARNING` (default)/`ERROR`; `text` (default) or `json`. |
+| `PORTAL_ACCESS_LOG` | JSON access log on stdout, on by default; `0` turns it off. |
+| `PORTAL_SHUTDOWN_TIMEOUT_S` | Grace period for in-flight requests on SIGTERM/SIGINT (default `10`). |
 
-Report vulnerabilities privately via GitHub Security Advisories.
+Details, health endpoints and recommendations are in [SECURITY.md](SECURITY.md). Report vulnerabilities privately via
+GitHub Security Advisories.
+
+### Docker
+
+The image runs as a non-root user, read-only by default (`PORTAL_READ_ONLY=1`) and keeps generated data in the
+`/portal-data` volume (`PORTAL_DATA_DIR=/portal-data/data`), so the project can be mounted read-only. Scan first, then serve:
+
+```bash
+docker volume create portal-data
+docker run --rm -v "$PWD":/project:ro -v portal-data:/portal-data ghcr.io/andreafinazziinfo/knowledge-portal:latest scan /project
+docker run -d -p 127.0.0.1:8000:8000 -v "$PWD":/project:ro -v portal-data:/portal-data ghcr.io/andreafinazziinfo/knowledge-portal:latest
+```
+
+`docker compose run --rm knowledge-portal scan /project` followed by `docker compose up` does the same
+(`PORTAL_PROJECT_DIR` selects the project, default `./sample_project`). The container healthcheck calls `/healthz`. Publish the port on
+loopback unless you set a token, and extend `PORTAL_ALLOWED_HOSTS` when you reach the container under another name.
+More in [docs/MANUALE_OPERATIVO.md](docs/MANUALE_OPERATIVO.md) (Italian).
 
 ## MCP setup
 
-Scan first so the server has data (`--data-dir` is optional: it defaults to `<project>/.portal/data`), then register it with your MCP client (stdio transport). Example client configuration:
+Scan first so the server has data (`--data-dir` is optional: it defaults to `<project>/.portal/data`), then register it
+with your MCP client (stdio transport). Example client configuration:
 
 ```json
 {
   "mcpServers": {
     "knowledge-portal": {
       "command": "knowledge-portal",
-      "args": ["mcp", "--dir", "/path/to/project", "--data-dir", "/path/to/project/.portal/data"]
+      "args": ["mcp", "--dir", "/path/to/project"]
     }
   }
 }
 ```
 
-Add `"--code-mode"` to `args` for the compact 2-tool variant. `--url` points live-telemetry tools at a running portal (default `http://127.0.0.1:8000`). Useful tools: `portal_search`, `portal_slice_for_task`, `portal_check_diff`, `portal_impact`, `portal_health_audit`, `portal_test_oracle`, `portal_handoff_pack`.
+For the compact surface with only 2 tools (`portal_discover`, `portal_codemode`) add `"--code-mode"` to `args`; in that mode
+`tools/call` for any other tool answers JSON-RPC error `-32601`. `--url` points live-telemetry tools at a running portal
+(default `http://127.0.0.1:8000`). Useful tools: `portal_search`, `portal_slice_for_task`, `portal_check_diff`,
+`portal_impact`, `portal_health_audit`, `portal_test_oracle`, `portal_handoff_pack`. The full list is in [docs/MCP_TOOLS.md](docs/MCP_TOOLS.md).
 
 ## CLI
 
@@ -131,24 +163,29 @@ More in the [full gallery](docs/GALLERY.md).
 ## Documentation
 
 - [docs/README.md](docs/README.md): index of all documentation
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): architecture, security model, testing and CI
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): architecture, security model, public API and deprecations, testing and CI
 - [docs/API_HTTP.md](docs/API_HTTP.md) ([OpenAPI](docs/openapi.json)) and [docs/MCP_TOOLS.md](docs/MCP_TOOLS.md): generated HTTP and MCP references
 - [docs/MANUALE_OPERATIVO.md](docs/MANUALE_OPERATIVO.md): installation, server configuration, Docker, CI/CD (Italian)
 - [docs/MANUALE_UTENTE_E_AI.md](docs/MANUALE_UTENTE_E_AI.md): user guide and JSON query protocol for AI agents (Italian)
 - [docs/BENCHMARKS.md](docs/BENCHMARKS.md): measured token budget, counts and scan times
 - [docs/GALLERY.md](docs/GALLERY.md): all screenshots
-- [SECURITY.md](SECURITY.md) and [CHANGELOG.md](CHANGELOG.md)
+- [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md)
 
 ## Development
 
 ```bash
 pip install -e '.[test]'
 python3 verify_sanitization.py .        # sanitization gate, must report 0 violations
-ruff check . && mypy knowledge_portal/ --ignore-missing-imports
-python3 -m pytest tests/unit -q
+ruff check knowledge_portal tests scripts && ruff format --check knowledge_portal && mypy
+python3 -m pytest tests --ignore=tests/e2e -q -n auto
+python3 scripts/gen_docs.py --check     # generated docs (API_HTTP.md, openapi.json, MCP_TOOLS.md) are current
+npm ci && npx eslint template/dashboard template/views/js template/views/portal-core.js template/views/portal-ui.js template/views/live-reload.js   # optional, needs Node
 ```
 
-CI runs lint, type checking, Bandit, the sanitization gate, tests with coverage, CodeQL, and Docker image publishing (`.github/workflows/`). Contributions: fork, branch, run the checks above, open a pull request.
+CI runs lint, strict type checking, docstring coverage, Bandit, the sanitization gate, tests with a coverage gate on a
+Linux, Windows and macOS matrix, browser E2E, a wheel-install smoke test, ESLint and Prettier on the front-end, a Docker
+build check, CodeQL and Docker image publishing (`.github/workflows/`). See [CONTRIBUTING.md](CONTRIBUTING.md) and
+[tests/README.md](tests/README.md).
 
 ## License
 
