@@ -8,7 +8,8 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-from knowledge_portal.server import PortalRequestHandler, safe_resolve_under
+from knowledge_portal.http.handler import PortalRequestHandler
+from knowledge_portal.http.security import safe_resolve_under
 
 
 class TestServerSecurity(unittest.TestCase):

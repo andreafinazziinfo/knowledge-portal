@@ -5,17 +5,23 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from knowledge_portal.mcp_budget import (
-    apply_detail_budget,
-    build_handoff_pack,
-    check_diff as _budget_check_diff,
-    query_async_topology as _budget_query_async_topology,
-    query_contract as _budget_query_contract,
-    query_test_oracle as _budget_query_test_oracle,
-    query_vertical_slice as _budget_query_vertical_slice,
-    slice_for_task as _budget_slice_for_task,
-)
 from knowledge_portal.mcp.engine_codemode import CodeModeQueries
+from knowledge_portal.mcp_tools.budget_core import apply_detail_budget
+from knowledge_portal.mcp_tools.diff_check import check_diff as _budget_check_diff
+from knowledge_portal.mcp_tools.handoff import build_handoff_pack
+from knowledge_portal.mcp_tools.queries import (
+    query_async_topology as _budget_query_async_topology,
+)
+from knowledge_portal.mcp_tools.queries import (
+    query_contract as _budget_query_contract,
+)
+from knowledge_portal.mcp_tools.queries import (
+    query_test_oracle as _budget_query_test_oracle,
+)
+from knowledge_portal.mcp_tools.queries import (
+    query_vertical_slice as _budget_query_vertical_slice,
+)
+from knowledge_portal.mcp_tools.slicing import slice_for_task as _budget_slice_for_task
 
 
 class TokenEfficientQueries(CodeModeQueries):

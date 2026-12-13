@@ -10,7 +10,7 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-from knowledge_portal.server import PortalRequestHandler
+from knowledge_portal.http.handler import PortalRequestHandler
 from unit._helpers import REPO_ROOT
 
 

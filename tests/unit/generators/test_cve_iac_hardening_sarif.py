@@ -8,7 +8,8 @@ from knowledge_portal.generators.audit_report import render_markdown_report, ren
 from knowledge_portal.generators.compliance_evidence import generate_compliance_evidence
 from knowledge_portal.generators.cve_ingestor import generate_cve_report
 from knowledge_portal.generators.iac_topology import generate_iac_topology
-from knowledge_portal.mcp_server import PortalMcpEngine, handle_jsonrpc_request
+from knowledge_portal.mcp_server import PortalMcpEngine
+from knowledge_portal.mcp.transport import handle_jsonrpc_request
 
 
 def test_p03_iac_hardening_cve_ingestion_sarif_and_mcp(tmp_path: Path) -> None:

@@ -6,7 +6,7 @@ import threading
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-from knowledge_portal.server import PortalRequestHandler
+from knowledge_portal.http.handler import PortalRequestHandler
 from unit._helpers import _init_sample_git_repo
 
 

@@ -3,6 +3,7 @@
 import importlib
 import json
 import pkgutil
+import warnings
 from pathlib import Path
 
 import pytest
@@ -10,6 +11,7 @@ import pytest
 import knowledge_portal.http as http_pkg
 from knowledge_portal import server
 
+PUBLIC_NAMES = {"run_server", "iter_routes"}
 PKG_DIR = Path(http_pkg.__file__).parent
 
 HISTORICAL_NAMES = [
@@ -25,8 +27,27 @@ HISTORICAL_NAMES = [
 
 @pytest.mark.parametrize("name", HISTORICAL_NAMES)
 def test_facade_exports_historical_name(name):
-    assert hasattr(server, name)
-    assert name in server.__all__
+    if name in PUBLIC_NAMES:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            assert hasattr(server, name)
+        assert name in server.__all__
+    else:
+        vars(server).pop(name, None)  # a name assigned by an earlier test (patching) is no longer lazy
+        with pytest.warns(DeprecationWarning, match=rf"knowledge_portal\.server\.{name} is deprecated.*2\.0") as rec:
+            assert hasattr(server, name)
+        assert rec[0].filename == __file__  # attributed to the importing code (stacklevel=2)
+
+
+def test_public_api_is_the_only_star_export():
+    assert sorted(server.__all__) == ["iter_routes", "run_server"]
+
+
+def test_importing_the_facade_module_does_not_warn():
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        importlib.reload(server)
+        from knowledge_portal.server import iter_routes, run_server  # noqa: F401
 
 
 def test_http_modules_are_under_500_lines():
@@ -39,8 +60,11 @@ def test_http_modules_are_under_500_lines():
 def test_iter_routes_lists_every_registered_route():
     routes = list(server.iter_routes())
     assert len(routes) == len({(m, p) for m, p, _ in routes})
-    assert {("GET", p) for p in server._GET_ROUTES} <= {(m, p) for m, p, _ in routes}
-    assert {("POST", p) for p in server._POST_ROUTES} == {(m, p) for m, p, _ in routes if m == "POST"}
+    from knowledge_portal.http.routes_api import _GET_ROUTES
+    from knowledge_portal.http.routes_post import _POST_ROUTES
+
+    assert {("GET", p) for p in _GET_ROUTES} <= {(m, p) for m, p, _ in routes}
+    assert {("POST", p) for p in _POST_ROUTES} == {(m, p) for m, p, _ in routes if m == "POST"}
     assert ("GET", "/healthz") in {(m, p) for m, p, _ in routes}
     assert all(callable(h) for _, _, h in routes)
 
@@ -48,7 +72,8 @@ def test_iter_routes_lists_every_registered_route():
 def test_facade_assignment_reaches_the_owning_module(monkeypatch):
     from knowledge_portal.http import engine_cache
 
-    monkeypatch.setattr(server, "_ENGINE_TTL_SEC", 123.0)
+    with pytest.warns(DeprecationWarning):
+        monkeypatch.setattr(server, "_ENGINE_TTL_SEC", 123.0)
     assert engine_cache._ENGINE_TTL_SEC == 123.0
     monkeypatch.undo()
     assert engine_cache._ENGINE_TTL_SEC != 123.0

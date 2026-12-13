@@ -18,288 +18,109 @@ import os
 import re
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-_IGNORE_DIRS = frozenset(
-    {
-        "node_modules",
-        "dist",
-        "build",
-        ".venv",
-        "venv",
-        "__pycache__",
-        ".idea",
-        ".vscode",
-        "target",
-        "vendor",
-        "bin",
-        "obj",
-        "frozen",
-    }
+from knowledge_portal.generators.iac_topology_compose import (
+    _ComposeParser as _ComposeParser,
 )
-_USES_RE = re.compile(r"uses:\s*([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:@[A-Za-z0-9_./-]+)?)")
-_SHA_PIN_RE = re.compile(r"@[0-9a-f]{40}$")
-_GHA_SCRIPT_INJECTION_RE = re.compile(
-    r"\$\{\{\s*github\.event\.(?:issue\.(?:title|body)|pull_request\.(?:title|body|head\.ref|head\.label)|comment\.body|review\.body|head_commit\.message|discussion\.(?:title|body)|commits\[[^\]]*\]\.message)\s*\}\}"
+from knowledge_portal.generators.iac_topology_consts import (
+    _COMPOSE_ONESHOT_HINTS as _COMPOSE_ONESHOT_HINTS,
 )
-_GHA_PERMISSIONS_RE = re.compile(r"(?m)^\s*permissions\s*:")
-_GHA_WRITE_ALL_RE = re.compile(r"(?m)^\s*permissions\s*:\s*write-all\b")
-_GHA_PR_TARGET_RE = re.compile(r"(?m)^\s*pull_request_target\s*:|\bon\s*:\s*\[[^\]]*\bpull_request_target\b")
-_GHA_ISSUE_COMMENT_RE = re.compile(r"(?m)^\s*issue_comment\s*:|\bon\s*:\s*\[[^\]]*\bissue_comment\b")
-_GHA_SELF_HOSTED_RE = re.compile(r"runs-on\s*:.*self-hosted", re.IGNORECASE)
-_TF_RES_RE = re.compile(r'resource\s+"([^"]+)"\s+"([^"]+)"')
-_NGINX_PROXY_RE = re.compile(r"proxy_pass\s+([^;\s]+);")
-_NGINX_LISTEN_RE = re.compile(r"listen\s+([0-9:.*\[\]]+)")
-_NGINX_SERVER_NAME_RE = re.compile(r"(?m)^\s*server_name\s+([^;]+);")
-_NGINX_UPSTREAM_RE = re.compile(r"(?m)^\s*upstream\s+([A-Za-z0-9_.-]+)\s*\{")
-_NGINX_LOCATION_RE = re.compile(r"(?m)^\s*location\s+([^{;\n]+?)\s*\{")
-_NGINX_INCLUDE_RE = re.compile(r"(?m)^\s*include\s+([^;\s]+);")
-_NGINX_REWRITE_RE = re.compile(r"(?m)^\s*rewrite\s+([^;]+);")
-_NGINX_TRY_FILES_RE = re.compile(r"(?m)^\s*try_files\s+([^;]+);")
-_NGINX_ADD_HEADER_RE = re.compile(r"(?m)^\s*add_header\s+([A-Za-z0-9_-]+)\s+([^;]+);")
-_NGINX_SECURITY_HEADERS = frozenset(
-    {
-        "content-security-policy",
-        "strict-transport-security",
-        "x-frame-options",
-        "x-content-type-options",
-        "referrer-policy",
-        "cross-origin-opener-policy",
-        "cross-origin-resource-policy",
-        "cross-origin-embedder-policy",
-        "permissions-policy",
-    }
+from knowledge_portal.generators.iac_topology_consts import (
+    _GHA_ISSUE_COMMENT_RE as _GHA_ISSUE_COMMENT_RE,
 )
-_SH_ENV_RE = re.compile(r"\$\{?([A-Z][A-Z0-9_]{2,})\}?")
-_SH_BUILTIN_ENVS = frozenset(
-    {
-        "PATH",
-        "HOME",
-        "PWD",
-        "USER",
-        "SHELL",
-        "IFS",
-        "LINENO",
-        "FUNCNAME",
-        "BASH_SOURCE",
-        "SHLVL",
-        "OLDPWD",
-        "UID",
-        "EUID",
-        "PIPESTATUS",
-        "RANDOM",
-        "SECONDS",
-        "REPLY",
-        "OPTIND",
-        "OPTARG",
-        "TERM",
-        "LANG",
-        "LC_ALL",
-        "HOSTNAME",
-    }
+from knowledge_portal.generators.iac_topology_consts import (
+    _GHA_PERMISSIONS_RE as _GHA_PERMISSIONS_RE,
 )
-_SH_INFRA_CMDS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("docker-compose", re.compile(r"\bdocker[\s-]+compose\b")),
-    ("docker", re.compile(r"\bdocker\b")),
-    ("pgbackrest", re.compile(r"\bpgbackrest\b")),
-    ("psql", re.compile(r"\bpsql\b")),
-    ("pg_dump", re.compile(r"\bpg_dump\b")),
-    ("systemctl", re.compile(r"\bsystemctl\b")),
-    ("rclone", re.compile(r"\brclone\b")),
-    ("rsync", re.compile(r"\brsync\b")),
-    ("curl", re.compile(r"\bcurl\b")),
-    ("kubectl", re.compile(r"\bkubectl\b")),
-    ("helm", re.compile(r"\bhelm\b")),
-    ("terraform", re.compile(r"\bterraform\b")),
-    ("nginx", re.compile(r"\bnginx\b")),
-    ("redis-cli", re.compile(r"\bredis-cli\b")),
-    ("crontab", re.compile(r"\bcrontab\b")),
-    ("ssh", re.compile(r"\bssh\b")),
+from knowledge_portal.generators.iac_topology_consts import (
+    _GHA_PR_TARGET_RE as _GHA_PR_TARGET_RE,
 )
-_COMPOSE_ONESHOT_HINTS = ("init", "migrate", "migration", "seed", "backup", "cli", "tool", "certbot")
-
-
-def _extract_brace_block(text: str, open_idx: int) -> str:
-    """Extract balanced `{ ... }` body starting at `open_idx`."""
-    depth = 0
-    for idx in range(open_idx, len(text)):
-        ch = text[idx]
-        if ch == "{":
-            depth += 1
-        elif ch == "}":
-            depth -= 1
-            if depth == 0:
-                return text[open_idx + 1 : idx]
-    return text[open_idx + 1 :]
-
-
-def _parse_nginx_conf(rel: str, text: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """Parse an Nginx .conf file for listen, upstream, locations, proxy_pass, and security headers."""
-    # Strip full-line comments to avoid false positives from commented examples
-    uncommented_lines = [ln for ln in text.splitlines() if not ln.lstrip().startswith("#")]
-    clean = "\n".join(uncommented_lines)
-
-    listens = sorted(set(_NGINX_LISTEN_RE.findall(clean)))
-    proxies = sorted(set(_NGINX_PROXY_RE.findall(clean)))
-    server_names = sorted({tok for m in _NGINX_SERVER_NAME_RE.findall(clean) for tok in m.split() if tok})
-    upstreams = sorted(set(_NGINX_UPSTREAM_RE.findall(clean)))
-    includes = sorted(set(_NGINX_INCLUDE_RE.findall(clean)))
-    has_gzip = bool(re.search(r"(?m)^\s*gzip\s+on\s*;", clean))
-
-    security_headers: dict[str, str] = {}
-    nginx_misconfigs: list[dict[str, Any]] = []
-    for hdr_name, hdr_val in _NGINX_ADD_HEADER_RE.findall(clean):
-        if hdr_name.lower() in _NGINX_SECURITY_HEADERS:
-            val_clean = hdr_val.strip()
-            security_headers[hdr_name] = val_clean[:200]
-            if hdr_name.lower() == "content-security-policy" and "'unsafe-eval'" in val_clean.lower():
-                nginx_misconfigs.append(
-                    {
-                        "severity": "MEDIUM",
-                        "rule": "NGINX_CSP_UNSAFE_EVAL",
-                        "file": rel,
-                        "line": 1,
-                        "detail": "Nginx Content-Security-Policy allows `'unsafe-eval'`.",
-                        "remediation": "Remove `'unsafe-eval'` from CSP or scope strictly to isolated worker routes.",
-                    }
-                )
-
-    locations: list[dict[str, Any]] = []
-    server_includes_sec = any("security" in inc.lower() for inc in includes)
-    for m in _NGINX_LOCATION_RE.finditer(clean):
-        loc_path = m.group(1).strip()
-        brace_idx = clean.find("{", m.start())
-        body = _extract_brace_block(clean, brace_idx) if brace_idx != -1 else ""
-        loc_proxies = sorted(set(_NGINX_PROXY_RE.findall(body)))
-        loc_rewrites = [r.strip() for r in _NGINX_REWRITE_RE.findall(body)]
-        loc_try = [t.strip() for t in _NGINX_TRY_FILES_RE.findall(body)]
-        loc_includes = sorted(set(_NGINX_INCLUDE_RE.findall(body)))
-        loc_headers = [h[0] for h in _NGINX_ADD_HEADER_RE.findall(body)]
-        locations.append(
-            {
-                "path": loc_path,
-                "proxy_pass": loc_proxies[:4],
-                "rewrite": loc_rewrites[:3],
-                "try_files": loc_try[:2],
-                "includes": loc_includes[:4],
-                "has_add_header": bool(loc_headers),
-            }
-        )
-        if (
-            server_includes_sec
-            and loc_headers
-            and not any("security" in inc.lower() for inc in loc_includes)
-            and not any(h.lower() in _NGINX_SECURITY_HEADERS for h in loc_headers)
-        ):
-            nginx_misconfigs.append(
-                {
-                    "severity": "MEDIUM",
-                    "rule": "NGINX_HEADER_INHERITANCE_LOSS",
-                    "file": rel,
-                    "line": 1,
-                    "detail": f"Location `{loc_path}` defines `add_header` without re-including security headers.",
-                    "remediation": "Include the shared security-headers.conf inside any location block that sets `add_header`.",
-                }
-            )
-
-    entry: dict[str, Any] = {
-        "file": rel,
-        "listen": listens[:8],
-        "server_name": server_names[:6],
-        "upstreams": upstreams[:10],
-        "proxy_pass": proxies[:12],
-        "locations": locations[:30],
-        "includes": includes[:12],
-        "gzip": has_gzip,
-        "security_headers": security_headers,
-    }
-    return entry, nginx_misconfigs
-
-
-def _classify_shell_role(rel: str, text_low: str) -> str:
-    """Classify a shell script into an operational entrypoint role."""
-    rlow = rel.lower()
-    if any(k in rlow for k in ("dr_test", "dr-drill", "restore", "recovery")):
-        return "dr_drill"
-    if any(k in rlow for k in ("backup", "pgbackrest", "dump", "rclone", "snapshot")):
-        return "backup"
-    if any(
-        k in rlow
-        for k in ("deploy", "release", "rollout", "install", "bootstrap", "setup", "provision", "entrypoint", "start")
-    ):
-        return "deploy"
-    if any(k in rlow for k in ("notify", "alert", "telegram", "slack", "webhook")):
-        return "notify"
-    if any(k in rlow for k in ("ci", "lint", "test", "check", "verify", "audit", "gate", "smoke")):
-        return "ci"
-    if any(k in rlow for k in ("health", "monitor", "probe", "watchdog", "status")):
-        return "healthcheck"
-    if "pgbackrest" in text_low or "pg_dump" in text_low:
-        return "backup"
-    if "docker compose" in text_low or "systemctl" in text_low:
-        return "deploy"
-    return "ops"
-
-
-def scan_shell_scripts(project_dir: Path) -> list[dict[str, Any]]:
-    """Scan all `*.sh` scripts in `project_dir` extracting role, env var names (never values), and infra commands."""
-    project_dir = Path(project_dir).resolve()
-    scripts: list[dict[str, Any]] = []
-    for root, dirs, files in os.walk(project_dir):
-        dirs[:] = [d for d in dirs if d not in _IGNORE_DIRS and not d.startswith(".")]
-        for fname in sorted(files):
-            if not fname.lower().endswith(".sh"):
-                continue
-            fpath = Path(root) / fname
-            rel = str(fpath.relative_to(project_dir)).replace("\\", "/")
-            if _is_ignored(rel):
-                continue
-            try:
-                text = fpath.read_text(encoding="utf-8", errors="ignore")
-            except OSError:
-                continue
-            lines = text.splitlines()
-            uncommented = "\n".join(ln for ln in lines if not ln.lstrip().startswith("#"))
-            text_low = uncommented.lower()
-            strict_mode = bool(
-                re.search(r"(?m)^\s*set\s+-[a-zA-Z]*e", uncommented)
-                and ("pipefail" in uncommented or re.search(r"(?m)^\s*set\s+-[a-zA-Z]*u", uncommented))
-            )
-            env_vars = sorted({m for m in _SH_ENV_RE.findall(uncommented) if m not in _SH_BUILTIN_ENVS})[:25]
-            infra_cmds = [name for name, pat in _SH_INFRA_CMDS if pat.search(uncommented)]
-            role = _classify_shell_role(rel, text_low)
-            scripts.append(
-                {
-                    "path": rel,
-                    "entrypoint_role": role,
-                    "strict_mode": strict_mode,
-                    "env_vars_referenced": env_vars,
-                    "infra_commands": infra_cmds,
-                }
-            )
-    scripts.sort(key=lambda s: str(s["path"]))
-    return scripts
-
-
-def _is_ignored(rel: str) -> bool:
-    """True when any path segment is an ignored directory."""
-    parts = [p.lower() for p in rel.replace("\\", "/").split("/")]
-    return any(p in _IGNORE_DIRS for p in parts)
-
-
-@dataclass
-class _IacState:
-    """Mutable collection of IaC findings gathered while walking the project."""
-
-    dockerfiles: list[dict[str, Any]] = field(default_factory=list)
-    compose_services: list[dict[str, Any]] = field(default_factory=list)
-    nginx_proxies: list[dict[str, Any]] = field(default_factory=list)
-    ci_workflows: list[dict[str, Any]] = field(default_factory=list)
-    terraform_resources: list[dict[str, Any]] = field(default_factory=list)
-    k8s_workloads: list[dict[str, Any]] = field(default_factory=list)
-    misconfigs: list[dict[str, Any]] = field(default_factory=list)
+from knowledge_portal.generators.iac_topology_consts import (
+    _GHA_SCRIPT_INJECTION_RE as _GHA_SCRIPT_INJECTION_RE,
+)
+from knowledge_portal.generators.iac_topology_consts import (
+    _GHA_SELF_HOSTED_RE as _GHA_SELF_HOSTED_RE,
+)
+from knowledge_portal.generators.iac_topology_consts import (
+    _GHA_WRITE_ALL_RE as _GHA_WRITE_ALL_RE,
+)
+from knowledge_portal.generators.iac_topology_consts import (
+    _IGNORE_DIRS as _IGNORE_DIRS,
+)
+from knowledge_portal.generators.iac_topology_consts import (
+    _NGINX_ADD_HEADER_RE as _NGINX_ADD_HEADER_RE,
+)
+from knowledge_portal.generators.iac_topology_consts import (
+    _NGINX_INCLUDE_RE as _NGINX_INCLUDE_RE,
+)
+from knowledge_portal.generators.iac_topology_consts import (
+    _NGINX_LISTEN_RE as _NGINX_LISTEN_RE,
+)
+from knowledge_portal.generators.iac_topology_consts import (
+    _NGINX_LOCATION_RE as _NGINX_LOCATION_RE,
+)
+from knowledge_portal.generators.iac_topology_consts import (
+    _NGINX_PROXY_RE as _NGINX_PROXY_RE,
+)
+from knowledge_portal.generators.iac_topology_consts import (
+    _NGINX_REWRITE_RE as _NGINX_REWRITE_RE,
+)
+from knowledge_portal.generators.iac_topology_consts import (
+    _NGINX_SECURITY_HEADERS as _NGINX_SECURITY_HEADERS,
+)
+from knowledge_portal.generators.iac_topology_consts import (
+    _NGINX_SERVER_NAME_RE as _NGINX_SERVER_NAME_RE,
+)
+from knowledge_portal.generators.iac_topology_consts import (
+    _NGINX_TRY_FILES_RE as _NGINX_TRY_FILES_RE,
+)
+from knowledge_portal.generators.iac_topology_consts import (
+    _NGINX_UPSTREAM_RE as _NGINX_UPSTREAM_RE,
+)
+from knowledge_portal.generators.iac_topology_consts import (
+    _SH_BUILTIN_ENVS as _SH_BUILTIN_ENVS,
+)
+from knowledge_portal.generators.iac_topology_consts import (
+    _SH_ENV_RE as _SH_ENV_RE,
+)
+from knowledge_portal.generators.iac_topology_consts import (
+    _SH_INFRA_CMDS as _SH_INFRA_CMDS,
+)
+from knowledge_portal.generators.iac_topology_consts import (
+    _SHA_PIN_RE as _SHA_PIN_RE,
+)
+from knowledge_portal.generators.iac_topology_consts import (
+    _TF_RES_RE as _TF_RES_RE,
+)
+from knowledge_portal.generators.iac_topology_consts import (
+    _USES_RE as _USES_RE,
+)
+from knowledge_portal.generators.iac_topology_consts import _IacState as _IacState
+from knowledge_portal.generators.iac_topology_consts import (
+    _is_ignored as _is_ignored,
+)
+from knowledge_portal.generators.iac_topology_gha import (
+    _gha_line_findings as _gha_line_findings,
+)
+from knowledge_portal.generators.iac_topology_gha import (
+    _gha_permission_findings as _gha_permission_findings,
+)
+from knowledge_portal.generators.iac_topology_gha import (
+    _gha_trigger_findings as _gha_trigger_findings,
+)
+from knowledge_portal.generators.iac_topology_scripts import (
+    _classify_shell_role as _classify_shell_role,
+)
+from knowledge_portal.generators.iac_topology_scripts import (
+    _extract_brace_block as _extract_brace_block,
+)
+from knowledge_portal.generators.iac_topology_scripts import (
+    _parse_nginx_conf as _parse_nginx_conf,
+)
+from knowledge_portal.generators.iac_topology_scripts import (
+    scan_shell_scripts as scan_shell_scripts,
+)
 
 
 def _read_lines(fpath: Path) -> list[str] | None:
@@ -374,126 +195,6 @@ def _handle_dockerfile(st: _IacState, fpath: Path, rel: str, low: str) -> None:
 # ── 2. docker-compose*.yml (ADR-080 P0.3 hardening: privileged, docker.sock, host network, healthcheck) ──
 
 
-class _ComposeParser:
-    """Line-oriented parser for docker-compose files that records services and misconfigurations."""
-
-    def __init__(self, st: _IacState, rel: str) -> None:
-        self.st = st
-        self.rel = rel
-        self.in_svc = False
-        self.cur: dict[str, Any] | None = None
-        self.cur_line = 1
-        self.has_healthcheck = False
-        self.in_ports = False
-        self.in_deps = False
-        self.in_vols = False
-
-    def finalize(self) -> None:
-        """Flush the service being parsed into the state."""
-        svc = self.cur
-        if not svc:
-            return
-        self.st.compose_services.append(svc)
-        sname_low = str(svc.get("name", "")).lower()
-        if not self.has_healthcheck and not any(h in sname_low for h in _COMPOSE_ONESHOT_HINTS):
-            self.st.misconfigs.append(
-                {
-                    "severity": "LOW",
-                    "rule": "COMPOSE_NO_HEALTHCHECK",
-                    "file": self.rel,
-                    "line": self.cur_line,
-                    "detail": f"Service `{svc['name']}` has no `healthcheck:` directive defined.",
-                    "remediation": "Add a `healthcheck:` block so orchestrators can detect unhealthy containers.",
-                }
-            )
-
-    def _flag(self, severity: str, rule: str, lineno: int, detail: str, remediation: str) -> None:
-        """Record one compose misconfiguration."""
-        self.st.misconfigs.append(
-            {
-                "severity": severity,
-                "rule": rule,
-                "file": self.rel,
-                "line": lineno,
-                "detail": detail,
-                "remediation": remediation,
-            }
-        )
-
-    def _service_property(self, s: str, lineno: int) -> None:
-        """Handle a ``key: value`` line inside a service block."""
-        cur = self.cur
-        if cur is None:
-            return
-        self.in_ports = s == "ports:"
-        self.in_deps = s == "depends_on:"
-        self.in_vols = s == "volumes:"
-        if s.startswith("image:"):
-            cur["image"] = s.split(":", 1)[1].strip().strip("\"'")
-        elif s.startswith("healthcheck:"):
-            self.has_healthcheck = True
-        elif re.match(r"^privileged\s*:\s*true\b", s, re.IGNORECASE):
-            self._flag(
-                "CRITICAL",
-                "COMPOSE_PRIVILEGED",
-                lineno,
-                f"Service `{cur['name']}` runs with `privileged: true` (full host root capabilities).",
-                "Remove `privileged: true` and grant only specific Linux capabilities via `cap_add`.",
-            )
-        elif re.match(r"^network_mode\s*:\s*[\"']?host[\"']?\b", s, re.IGNORECASE):
-            self._flag(
-                "MEDIUM",
-                "COMPOSE_HOST_NETWORK",
-                lineno,
-                f"Service `{cur['name']}` uses `network_mode: host` (bypasses container network isolation).",
-                "Use a dedicated bridge network with explicit port mappings instead of host networking.",
-            )
-
-    def _list_item(self, s: str, lineno: int) -> None:
-        """Handle a ``- item`` line (ports, depends_on, volumes) inside a service block."""
-        cur = self.cur
-        if cur is None:
-            return
-        val = s[2:].strip().strip("\"'")
-        if self.in_ports:
-            cur["ports"].append(val)
-        elif self.in_deps:
-            cur["depends_on"].append(val)
-        elif self.in_vols and "/var/run/docker.sock" in val:
-            self._flag(
-                "HIGH",
-                "COMPOSE_DOCKER_SOCK",
-                lineno,
-                f"Service `{cur['name']}` mounts `/var/run/docker.sock` (container escape / host root risk).",
-                "Avoid mounting docker.sock directly or proxy read-only calls through a restricted socket proxy.",
-            )
-
-    def feed(self, lineno: int, ln: str) -> None:
-        """Consume one compose file line."""
-        s = ln.strip()
-        if not s or s.startswith("#"):
-            return
-        indent = len(ln) - len(ln.lstrip(" "))
-        if indent == 0 and s == "services:":
-            self.in_svc = True
-            return
-        if indent == 0 and s.endswith(":"):
-            self.finalize()
-            self.in_svc = False
-            self.cur = None
-            return
-        if self.in_svc and indent == 2 and s.endswith(":"):
-            self.finalize()
-            self.cur = {"name": s[:-1], "image": "build", "ports": [], "depends_on": [], "file": self.rel}
-            self.cur_line = lineno
-            self.has_healthcheck = False
-            self.in_ports = self.in_deps = self.in_vols = False
-        elif self.in_svc and self.cur and indent == 4:
-            self._service_property(s, lineno)
-        elif self.in_svc and self.cur and indent >= 6 and s.startswith("- "):
-            self._list_item(s, lineno)
-
-
 def _handle_compose(st: _IacState, fpath: Path, rel: str, low: str) -> None:
     """Parse a docker-compose file into services and misconfigurations."""
     lines = _read_lines(fpath)
@@ -506,120 +207,6 @@ def _handle_compose(st: _IacState, fpath: Path, rel: str, low: str) -> None:
 
 
 # ── 3. GitHub Actions Workflows (ADR-080 P0.3: uncapped unpinned actions + supply-chain hardening) ──
-
-
-def _gha_permission_findings(text: str, rel: str) -> list[dict[str, Any]]:
-    """GHA_WRITE_ALL / GHA_MISSING_PERMISSIONS."""
-    m_wa = _GHA_WRITE_ALL_RE.search(text)
-    if m_wa:
-        wa_line = text[: m_wa.start()].count("\n") + 1
-        return [
-            {
-                "severity": "CRITICAL",
-                "rule": "GHA_WRITE_ALL",
-                "file": rel,
-                "line": wa_line,
-                "detail": "Workflow grants `permissions: write-all` to GITHUB_TOKEN.",
-                "remediation": "Restrict token permissions to least privilege (e.g. `permissions: { contents: read }`).",
-            }
-        ]
-    if not _GHA_PERMISSIONS_RE.search(text):
-        return [
-            {
-                "severity": "MEDIUM",
-                "rule": "GHA_MISSING_PERMISSIONS",
-                "file": rel,
-                "line": 1,
-                "detail": "Workflow does not declare an explicit `permissions:` block.",
-                "remediation": "Add top-level `permissions: { contents: read }` and elevate only specific jobs.",
-            }
-        ]
-    return []
-
-
-def _gha_trigger_findings(text: str, rel: str) -> list[dict[str, Any]]:
-    """GHA_PULL_REQUEST_TARGET and GHA_ISSUE_COMMENT_SELF_HOSTED."""
-    out: list[dict[str, Any]] = []
-    m_prt = _GHA_PR_TARGET_RE.search(text)
-    if m_prt:
-        prt_line = text[: m_prt.start()].count("\n") + 1
-        checks_out_head = "pull_request.head" in text
-        out.append(
-            {
-                "severity": "CRITICAL" if checks_out_head else "HIGH",
-                "rule": "GHA_PULL_REQUEST_TARGET",
-                "file": rel,
-                "line": prt_line,
-                "detail": "Workflow uses `pull_request_target` trigger"
-                + (
-                    " with PR head checkout (untrusted code execution with repo secrets!)."
-                    if checks_out_head
-                    else " (runs with write token/secrets on fork PRs)."
-                ),
-                "remediation": "Use `pull_request` trigger or never checkout/execute untrusted PR head code inside `pull_request_target`.",
-            }
-        )
-    m_ic = _GHA_ISSUE_COMMENT_RE.search(text)
-    if m_ic and _GHA_SELF_HOSTED_RE.search(text) and "author_association" not in text:
-        ic_line = text[: m_ic.start()].count("\n") + 1
-        out.append(
-            {
-                "severity": "CRITICAL",
-                "rule": "GHA_ISSUE_COMMENT_SELF_HOSTED",
-                "file": rel,
-                "line": ic_line,
-                "detail": "`issue_comment` workflow runs on `self-hosted` runner without `author_association` guard.",
-                "remediation": "Restrict execution to trusted maintainers (`github.event.comment.author_association == 'OWNER'`).",
-            }
-        )
-    return out
-
-
-def _gha_line_findings(wf_lines: list[str], rel: str) -> tuple[list[dict[str, Any]], int, int]:
-    """Per-line checks: uncapped GHA_UNPINNED_ACTION + GHA_SCRIPT_INJECTION in run: blocks."""
-    findings: list[dict[str, Any]] = []
-    actions_count = 0
-    unpinned_actions = 0
-    in_run_block = False
-    run_indent = 0
-    for lineno, ln in enumerate(wf_lines, 1):
-        s = ln.strip()
-        indent = len(ln) - len(ln.lstrip(" "))
-        if s.startswith("run:") or s.startswith("- run:"):
-            in_run_block = True
-            run_indent = indent
-        elif s and not s.startswith("#") and indent <= run_indent and not s.startswith("|") and not s.startswith(">"):
-            in_run_block = False
-
-        if in_run_block and _GHA_SCRIPT_INJECTION_RE.search(ln):
-            findings.append(
-                {
-                    "severity": "HIGH",
-                    "rule": "GHA_SCRIPT_INJECTION",
-                    "file": rel,
-                    "line": lineno,
-                    "detail": "Untrusted `${{ github.event.* }}` expression interpolated directly inside `run:` shell script.",
-                    "remediation": 'Pass the expression via an `env:` variable and reference it as `"$VAR"` in shell.',
-                }
-            )
-
-        m = _USES_RE.search(ln)
-        if m:
-            act = m.group(1)
-            actions_count += 1
-            if not _SHA_PIN_RE.search(act) and not act.startswith("./"):
-                unpinned_actions += 1
-                findings.append(
-                    {
-                        "severity": "MEDIUM",
-                        "rule": "GHA_UNPINNED_ACTION",
-                        "file": rel,
-                        "line": lineno,
-                        "detail": f"GitHub Action `{act}` is not pinned to a full commit SHA.",
-                        "remediation": "Pin third-party actions to a 40-char commit SHA (`uses: owner/action@<sha> # vX`).",
-                    }
-                )
-    return findings, actions_count, unpinned_actions
 
 
 def _handle_workflow(st: _IacState, fpath: Path, rel: str, low: str) -> None:

@@ -4,7 +4,8 @@ from pathlib import Path
 
 from knowledge_portal.generators.arch_health import generate_arch_health
 from knowledge_portal.generators.audit_report import render_markdown_report, render_sarif_report
-from knowledge_portal.mcp_server import PortalMcpEngine, handle_jsonrpc_request
+from knowledge_portal.mcp_server import PortalMcpEngine
+from knowledge_portal.mcp.transport import handle_jsonrpc_request
 
 
 # ── End-to-End Arch Health + MCP v2 + SARIF + Tab 10 ─────────────────────────

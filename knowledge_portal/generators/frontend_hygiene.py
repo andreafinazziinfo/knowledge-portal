@@ -14,6 +14,7 @@ import json
 import os
 import re
 from collections import Counter
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 from knowledge_portal.core.log import get_logger
@@ -67,18 +68,12 @@ def _line_of_offset(text: str, offset: int) -> int:
     return text.count("\n", 0, max(0, offset)) + 1
 
 
-def _scan_bundle_stats(project_dir: Path) -> dict[str, Any]:
-    """Read bundler ``stats.json`` files and summarize bundle size and the largest chunks."""
-    dist_cands = [
-        project_dir / "frontend" / "dist",
-        project_dir / "dist",
-        project_dir / "web" / "dist",
-    ]
-    chunks: list[dict[str, Any]] = []
+def _scan_dist_dir(
+    project_dir: Path, dist_cands: list[Path], chunks: list[dict[str, Any]]
+) -> tuple[int, int, str | None]:
+    """Collect JS/CSS asset sizes of the first dist directory that has assets; returns ``(js, css, dist_rel)``."""
     js_bytes = 0
     css_bytes = 0
-    dist_rel = None
-
     for d in dist_cands:
         if not d.exists() or not d.is_dir():
             continue
@@ -108,8 +103,46 @@ def _scan_bundle_stats(project_dir: Path) -> dict[str, Any]:
                 }
             )
         if found_any:
-            dist_rel = str(d.relative_to(project_dir)).replace("\\", "/")
-            break
+            return js_bytes, css_bytes, str(d.relative_to(project_dir)).replace("\\", "/")
+    return js_bytes, css_bytes, None
+
+
+def _read_stats_json(sc: Path, project_dir: Path, chunks: list[dict[str, Any]]) -> tuple[int, int, str | None]:
+    """Collect asset sizes from a bundler ``stats.json``; returns ``(js, css, stats_rel)`` (rel None on failure)."""
+    js_bytes = 0
+    css_bytes = 0
+    try:
+        raw = json.loads(sc.read_text(encoding="utf-8", errors="replace"))
+        for asset in raw.get("assets") or []:
+            if isinstance(asset, dict) and asset.get("name"):
+                sz = int(asset.get("size", 0) or 0)
+                name = str(asset["name"])
+                if name.endswith(".js"):
+                    js_bytes += sz
+                elif name.endswith(".css"):
+                    css_bytes += sz
+                chunks.append(
+                    {
+                        "file": name,
+                        "type": "js" if name.endswith(".js") else "other",
+                        "size_kb": round(sz / 1024.0, 1),
+                    }
+                )
+        return js_bytes, css_bytes, str(sc.relative_to(project_dir)).replace("\\", "/")
+    except (OSError, ValueError, TypeError, AttributeError) as exc:
+        logger.debug("skip bundle stats %s: %s", sc, exc)
+        return js_bytes, css_bytes, None
+
+
+def _scan_bundle_stats(project_dir: Path) -> dict[str, Any]:
+    """Read bundler ``stats.json`` files and summarize bundle size and the largest chunks."""
+    dist_cands = [
+        project_dir / "frontend" / "dist",
+        project_dir / "dist",
+        project_dir / "web" / "dist",
+    ]
+    chunks: list[dict[str, Any]] = []
+    js_bytes, css_bytes, dist_rel = _scan_dist_dir(project_dir, dist_cands, chunks)
 
     for sc in (
         project_dir / "frontend" / "dist" / "stats.json",
@@ -117,26 +150,11 @@ def _scan_bundle_stats(project_dir: Path) -> dict[str, Any]:
         project_dir / "bundle-stats.json",
     ):
         if sc.is_file() and not chunks:
-            try:
-                raw = json.loads(sc.read_text(encoding="utf-8", errors="replace"))
-                for asset in raw.get("assets") or []:
-                    if isinstance(asset, dict) and asset.get("name"):
-                        sz = int(asset.get("size", 0) or 0)
-                        name = str(asset["name"])
-                        if name.endswith(".js"):
-                            js_bytes += sz
-                        elif name.endswith(".css"):
-                            css_bytes += sz
-                        chunks.append(
-                            {
-                                "file": name,
-                                "type": "js" if name.endswith(".js") else "other",
-                                "size_kb": round(sz / 1024.0, 1),
-                            }
-                        )
-                dist_rel = str(sc.relative_to(project_dir)).replace("\\", "/")
-            except (OSError, ValueError, TypeError, AttributeError) as exc:
-                logger.debug("skip bundle stats %s: %s", sc, exc)
+            js_add, css_add, rel = _read_stats_json(sc, project_dir, chunks)
+            js_bytes += js_add
+            css_bytes += css_add
+            if rel is not None:
+                dist_rel = rel
 
     if not chunks:
         return {
@@ -284,22 +302,59 @@ def _a11y_file_findings(src: str, rel: str, ext: str) -> list[dict[str, Any]]:
     return _a11y_chunk_findings(src, 0, rel)
 
 
-def analyze_frontend_hygiene(project_dir: Path, max_files: int = 2000) -> dict[str, Any]:
-    """Scan frontend source tree for route lazy-loading, god-stores, error boundaries, a11y, and bundle size."""
-    project_dir = Path(project_dir).resolve()
-    fe_files_scanned = 0
+def _bundle_chunk_findings(bundle_stats: dict[str, Any]) -> list[dict[str, Any]]:
+    """Findings for JS bundle chunks larger than 500 KB."""
+    return [
+        {
+            "rule": "FE_LARGE_BUNDLE_CHUNK",
+            "severity": "MEDIUM",
+            "category": "frontend",
+            "path": str(ch["file"]),
+            "line": 1,
+            "detail": f"JS bundle chunk `{ch['file']}` is {ch['size_kb']} KB (> 500 KB threshold)",
+            "remediation": "Split vendor/feature chunks via Vite `manualChunks` or dynamic `import()`.",
+        }
+        for ch in bundle_stats.get("largest_chunks") or []
+        if ch.get("type") == "js" and float(ch.get("size_kb", 0)) > 500.0
+    ]
 
-    lazy_routes_count = 0
-    eager_routes: list[dict[str, Any]] = []
-    god_stores: list[dict[str, Any]] = []
-    stores_scanned = 0
-    error_boundary_files: list[str] = []
-    a11y_findings: list[dict[str, Any]] = []
 
+def _missing_boundary_findings(fe_files_scanned: int, error_boundary_files: list[str]) -> list[dict[str, Any]]:
+    """A ``FE_MISSING_ERROR_BOUNDARY`` finding when a non-trivial frontend has no global error boundary."""
+    if fe_files_scanned >= 5 and not error_boundary_files:
+        return [
+            {
+                "rule": "FE_MISSING_ERROR_BOUNDARY",
+                "severity": "MEDIUM",
+                "category": "frontend",
+                "path": "frontend/src",
+                "line": 1,
+                "detail": "No global error boundary (`onErrorCaptured`, `app.config.errorHandler`, or `componentDidCatch`) found",
+                "remediation": "Register `app.config.errorHandler` and/or an `onErrorCaptured` root boundary component.",
+            }
+        ]
+    return []
+
+
+def _sort_findings(all_findings: list[dict[str, Any]]) -> None:
+    """Sort findings in place by severity, then path and line."""
+    sev_order = {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3}
+    all_findings.sort(
+        key=lambda f: (
+            sev_order.get(str(f.get("severity", "MEDIUM")), 4),
+            str(f.get("path", "")),
+            int(f.get("line", 1)),
+        )
+    )
+
+
+def _iter_frontend_sources(project_dir: Path, max_files: int) -> Iterator[tuple[str, str, str, str]]:
+    """Yield ``(rel, fname, ext, source)`` of frontend files (tests / frozen / > 400 KB skipped, ``max_files`` per directory)."""
+    scanned = 0
     for root, dirs, files in os.walk(project_dir):
         dirs[:] = [d for d in dirs if d not in _IGNORE_DIRS and not d.startswith(".")]
         for fname in sorted(files):
-            if fe_files_scanned >= max_files:
+            if scanned >= max_files:
                 break
             ext = os.path.splitext(fname)[1].lower()
             if ext not in (".vue", ".ts", ".tsx", ".js", ".jsx"):
@@ -314,66 +369,51 @@ def analyze_frontend_hygiene(project_dir: Path, max_files: int = 2000) -> dict[s
                 src = fpath.read_text(encoding="utf-8", errors="replace")
             except OSError:
                 continue
-            fe_files_scanned += 1
-            low_rel = rel.lower()
+            scanned += 1
+            yield rel, fname, ext, src
 
-            if _ERROR_BOUNDARY_RE.search(src) and len(error_boundary_files) < 15:
-                error_boundary_files.append(rel)
 
-            if "/router/" in f"/{low_rel}" or low_rel.endswith(("router.ts", "router.js", "routes.ts", "routes.js")):
-                lazy_routes_count += len(_LAZY_ROUTE_RE.findall(src))
-                eager_routes.extend(_eager_route_findings(src, rel))
+def analyze_frontend_hygiene(project_dir: Path, max_files: int = 2000) -> dict[str, Any]:
+    """Scan frontend source tree for route lazy-loading, god-stores, error boundaries, a11y, and bundle size."""
+    project_dir = Path(project_dir).resolve()
+    fe_files_scanned = 0
 
-            if ("/stores/" in f"/{low_rel}" or "/store/" in f"/{low_rel}") and ext in (".ts", ".js"):
-                stores_scanned += 1
-                god = _god_store_finding(src, rel, fname)
-                if god is not None:
-                    god_stores.append(god)
+    lazy_routes_count = 0
+    eager_routes: list[dict[str, Any]] = []
+    god_stores: list[dict[str, Any]] = []
+    stores_scanned = 0
+    error_boundary_files: list[str] = []
+    a11y_findings: list[dict[str, Any]] = []
 
-            if ext in (".vue", ".tsx", ".jsx"):
-                a11y_findings.extend(_a11y_file_findings(src, rel, ext))
+    for rel, fname, ext, src in _iter_frontend_sources(project_dir, max_files):
+        fe_files_scanned += 1
+        low_rel = rel.lower()
+
+        if _ERROR_BOUNDARY_RE.search(src) and len(error_boundary_files) < 15:
+            error_boundary_files.append(rel)
+
+        if "/router/" in f"/{low_rel}" or low_rel.endswith(("router.ts", "router.js", "routes.ts", "routes.js")):
+            lazy_routes_count += len(_LAZY_ROUTE_RE.findall(src))
+            eager_routes.extend(_eager_route_findings(src, rel))
+
+        if ("/stores/" in f"/{low_rel}" or "/store/" in f"/{low_rel}") and ext in (".ts", ".js"):
+            stores_scanned += 1
+            god = _god_store_finding(src, rel, fname)
+            if god is not None:
+                god_stores.append(god)
+
+        if ext in (".vue", ".tsx", ".jsx"):
+            a11y_findings.extend(_a11y_file_findings(src, rel, ext))
 
     bundle_stats = _scan_bundle_stats(project_dir)
-    bundle_findings: list[dict[str, Any]] = [
-        {
-            "rule": "FE_LARGE_BUNDLE_CHUNK",
-            "severity": "MEDIUM",
-            "category": "frontend",
-            "path": str(ch["file"]),
-            "line": 1,
-            "detail": f"JS bundle chunk `{ch['file']}` is {ch['size_kb']} KB (> 500 KB threshold)",
-            "remediation": "Split vendor/feature chunks via Vite `manualChunks` or dynamic `import()`.",
-        }
-        for ch in bundle_stats.get("largest_chunks") or []
-        if ch.get("type") == "js" and float(ch.get("size_kb", 0)) > 500.0
-    ]
-
-    extra_findings: list[dict[str, Any]] = []
-    if fe_files_scanned >= 5 and not error_boundary_files:
-        extra_findings.append(
-            {
-                "rule": "FE_MISSING_ERROR_BOUNDARY",
-                "severity": "MEDIUM",
-                "category": "frontend",
-                "path": "frontend/src",
-                "line": 1,
-                "detail": "No global error boundary (`onErrorCaptured`, `app.config.errorHandler`, or `componentDidCatch`) found",
-                "remediation": "Register `app.config.errorHandler` and/or an `onErrorCaptured` root boundary component.",
-            }
-        )
+    bundle_findings = _bundle_chunk_findings(bundle_stats)
+    extra_findings = _missing_boundary_findings(fe_files_scanned, error_boundary_files)
 
     total_routes = lazy_routes_count + len(eager_routes)
     lazy_cov_pct = round(100.0 * lazy_routes_count / total_routes, 1) if total_routes > 0 else 100.0
 
     all_findings = god_stores + eager_routes + extra_findings + bundle_findings + a11y_findings[:80]
-    sev_order = {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3}
-    all_findings.sort(
-        key=lambda f: (
-            sev_order.get(str(f.get("severity", "MEDIUM")), 4),
-            str(f.get("path", "")),
-            int(f.get("line", 1)),
-        )
-    )
+    _sort_findings(all_findings)
     by_rule = dict(Counter(f["rule"] for f in all_findings))
 
     return {

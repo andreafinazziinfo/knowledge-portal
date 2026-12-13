@@ -42,12 +42,10 @@ class _Accumulators:
     referenced_tables: set[str] = field(default_factory=set)
 
 
-def _codescene_risk(
-    complexity: dict[str, Any] | None,
-    git_crime_scene: dict[str, Any] | None,
-    coverage: dict[str, Any] | None,
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, dict[str, Any]]]:
-    """Check #1: CodeScene risk matrix (churn x McCabe x low coverage) + enriched temporal coupling."""
+def _risk_lookup_maps(
+    complexity: dict[str, Any] | None, coverage: dict[str, Any] | None
+) -> tuple[dict[str, dict[str, Any]], dict[str, float], float]:
+    """Return ``(complexity by path, coverage % by path, default coverage %)`` for the risk matrix."""
     comp_map: dict[str, dict[str, Any]] = {}
     for f in (complexity or {}).get("top_complex_files") or []:
         if isinstance(f, dict) and f.get("path"):
@@ -57,6 +55,32 @@ def _codescene_risk(
         if isinstance(c, dict) and c.get("path"):
             cov_map[str(c["path"])] = float(c.get("coverage_pct", 0.0))
     default_cov = float((coverage or {}).get("overall_pct") or 50.0)
+    return comp_map, cov_map, default_cov
+
+
+def _enrich_temporal_coupling(
+    git_crime_scene: dict[str, Any] | None, hotspot_commits: dict[str, int]
+) -> list[dict[str, Any]]:
+    """Temporal-coupling pairs with a coupling ratio relative to the commits of the less-changed file."""
+    coupling_enriched: list[dict[str, Any]] = []
+    for tc in (git_crime_scene or {}).get("temporal_coupling") or []:
+        if isinstance(tc, dict):
+            fa = str(tc.get("file_a", ""))
+            fb = str(tc.get("file_b", ""))
+            co = int(tc.get("co_changes", 0))
+            denom = max(1, min(hotspot_commits.get(fa, co), hotspot_commits.get(fb, co)))
+            ratio = round(min(100.0, 100.0 * co / denom), 1)
+            coupling_enriched.append({"file_a": fa, "file_b": fb, "co_changes": co, "coupling_ratio_pct": ratio})
+    return coupling_enriched
+
+
+def _codescene_risk(
+    complexity: dict[str, Any] | None,
+    git_crime_scene: dict[str, Any] | None,
+    coverage: dict[str, Any] | None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, dict[str, Any]]]:
+    """Check #1: CodeScene risk matrix (churn x McCabe x low coverage) + enriched temporal coupling."""
+    comp_map, cov_map, default_cov = _risk_lookup_maps(complexity, coverage)
 
     hotspot_commits: dict[str, int] = {}
     top_risks: list[dict[str, Any]] = []
@@ -91,16 +115,7 @@ def _codescene_risk(
         )
     top_risks.sort(key=lambda r: -float(r["risk_score"]))
 
-    coupling_enriched: list[dict[str, Any]] = []
-    for tc in (git_crime_scene or {}).get("temporal_coupling") or []:
-        if isinstance(tc, dict):
-            fa = str(tc.get("file_a", ""))
-            fb = str(tc.get("file_b", ""))
-            co = int(tc.get("co_changes", 0))
-            denom = max(1, min(hotspot_commits.get(fa, co), hotspot_commits.get(fb, co)))
-            ratio = round(min(100.0, 100.0 * co / denom), 1)
-            coupling_enriched.append({"file_a": fa, "file_b": fb, "co_changes": co, "coupling_ratio_pct": ratio})
-    return top_risks, coupling_enriched, bus_by_dom
+    return top_risks, _enrich_temporal_coupling(git_crime_scene, hotspot_commits), bus_by_dom
 
 
 def _openapi_freshness(project_dir: Path) -> dict[str, Any]:

@@ -5,8 +5,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from knowledge_portal.mcp_budget import estimate_tokens
-from knowledge_portal.mcp_server import TOOLS_SPEC, PortalMcpEngine, handle_jsonrpc_request
+from knowledge_portal.mcp_tools.budget_core import estimate_tokens
+from knowledge_portal.mcp_server import PortalMcpEngine
+from knowledge_portal.mcp.tools_spec import TOOLS_SPEC
+from knowledge_portal.mcp.transport import handle_jsonrpc_request
 
 
 def _seed_large_dataset(root: Path) -> Path:

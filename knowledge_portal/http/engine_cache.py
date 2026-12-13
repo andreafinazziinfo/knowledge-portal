@@ -42,7 +42,7 @@ def _data_fingerprint(data_dir: Path) -> tuple[int, int]:
 
 def get_engine(project_dir: Path, data_dir: Path) -> Any:
     """Return the shared PortalMcpEngine for these dirs, rebuilding it if the data changed."""
-    from knowledge_portal.mcp_server import PortalMcpEngine
+    from knowledge_portal.mcp.engine import PortalMcpEngine
 
     key = (str(project_dir), str(data_dir))
     now = time.monotonic()

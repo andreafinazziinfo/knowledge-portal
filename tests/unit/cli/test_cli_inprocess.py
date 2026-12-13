@@ -104,7 +104,7 @@ def test_audit_clean_and_dirty(monkeypatch, tmp_path, capsys):
 
 
 def test_serve_invokes_run_server(monkeypatch, tmp_path, isolated_template):
-    import knowledge_portal.server as server_mod
+    import knowledge_portal.http.lifecycle as server_mod
 
     calls: dict = {}
     monkeypatch.setattr(server_mod, "run_server", lambda **kw: calls.update(kw))

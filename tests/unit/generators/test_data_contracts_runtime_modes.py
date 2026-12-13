@@ -7,8 +7,9 @@ from pathlib import Path
 
 from knowledge_portal.generators.data_contracts import generate_data_contracts
 from knowledge_portal.generators.runtime_modes import generate_runtime_modes
-from knowledge_portal.mcp_budget import estimate_tokens
-from knowledge_portal.mcp_server import PortalMcpEngine, handle_jsonrpc_request
+from knowledge_portal.mcp_tools.budget_core import estimate_tokens
+from knowledge_portal.mcp_server import PortalMcpEngine
+from knowledge_portal.mcp.transport import handle_jsonrpc_request
 from unit._helpers import REPO_ROOT, read_view_source
 
 

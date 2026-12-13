@@ -6,12 +6,9 @@ import time
 
 import pytest
 
-from knowledge_portal.codemode_sandbox import (
-    CodeModeLimitError,
-    CodeModeSecurityError,
-    execute_codemode,
-    get_codemode_sdk_reference,
-)
+from knowledge_portal.codemode.errors import CodeModeLimitError, CodeModeSecurityError
+from knowledge_portal.codemode.isolation import execute_codemode
+from knowledge_portal.codemode.sdk_reference import get_codemode_sdk_reference
 
 
 class FakeEngine:

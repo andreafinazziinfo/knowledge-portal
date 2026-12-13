@@ -15,7 +15,7 @@ python scripts/bench/bench_scan.py --json scan.json                    # section
 
 Each MCP tool whose schema exposes `detail` (25 of 37 tools) was called through
 `handle_jsonrpc_request` (`tools/call`) with both settings. Size is the length of the returned text
-payload; tokens use the project's own estimator (`knowledge_portal.mcp_budget.estimate_tokens`,
+payload; tokens use the project's own estimator (`knowledge_portal.mcp_tools.budget_core.estimate_tokens`,
 `ceil(len/3.8)`), not a real model tokenizer. Tools that require arguments were called with
 `portal_search query=service` and `portal_impact target=app`; all other tools use defaults.
 Projects: `sample_project/` and this repository, each scanned first with

@@ -108,19 +108,19 @@ def _is_test_or_generated(rel: str) -> bool:
     return bool(("/data/" in f"/{low}" or low.startswith("template/data/")) and name.endswith(".js"))
 
 
-def _infer_role(rel: str, lang: str, text: str, routes: list[str]) -> str:
-    """Infer a module's role (view, component, store, route, service, ...) from path, language and content."""
-    low = rel.lower()
-    if lang == "vue":
-        return "vue_view" if ("/views/" in low or "/pages/" in low) else "vue_component"
-    if lang in ("typescript", "javascript"):
-        if "defineStore(" in text or "/stores/" in low:
-            return "pinia_store"
-        if "/composables/" in low or Path(rel).stem.startswith("use"):
-            return "composable"
-        if "/api/" in low or "fetch(" in text or "axios" in text:
-            return "api_client"
-        return "ts_module" if lang == "typescript" else "js_module"
+def _infer_js_role(rel: str, lang: str, text: str, low: str) -> str:
+    """Role of a TypeScript / JavaScript module."""
+    if "defineStore(" in text or "/stores/" in low:
+        return "pinia_store"
+    if "/composables/" in low or Path(rel).stem.startswith("use"):
+        return "composable"
+    if "/api/" in low or "fetch(" in text or "axios" in text:
+        return "api_client"
+    return "ts_module" if lang == "typescript" else "js_module"
+
+
+def _infer_python_role(low: str, text: str, routes: list[str]) -> str:
+    """Role of a Python module (router, worker, generator, repository, model, service, cli, ...)."""
     if routes or "APIRouter(" in text or "@router." in text:
         return "fastapi_router"
     if "Blueprint(" in text or "@app.route" in text:
@@ -136,6 +136,16 @@ def _infer_role(rel: str, lang: str, text: str, routes: list[str]) -> str:
     if "argparse" in text or low.endswith("cli.py"):
         return "cli"
     return "python_module"
+
+
+def _infer_role(rel: str, lang: str, text: str, routes: list[str]) -> str:
+    """Infer a module's role (view, component, store, route, service, ...) from path, language and content."""
+    low = rel.lower()
+    if lang == "vue":
+        return "vue_view" if ("/views/" in low or "/pages/" in low) else "vue_component"
+    if lang in ("typescript", "javascript"):
+        return _infer_js_role(rel, lang, text, low)
+    return _infer_python_role(low, text, routes)
 
 
 def _extract_tables(text: str) -> list[str]:
@@ -167,6 +177,51 @@ def _extract_tables(text: str) -> list[str]:
     return found[:5]
 
 
+_INTERNAL_ROOTS = ("app", "knowledge_portal", "scripts", "src", "core", "services")
+
+
+def _python_exports_and_imports(tree: ast.Module) -> tuple[list[str], list[str]]:
+    """Public top-level names and internal ``from`` import modules of a Python module."""
+    exports: list[str] = []
+    imports_internal: list[str] = []
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            if not node.name.startswith("_"):
+                exports.append(node.name)
+        elif (
+            isinstance(node, ast.ImportFrom)
+            and node.module
+            and (node.level > 0 or node.module.split(".")[0] in _INTERNAL_ROOTS)
+            and node.module not in imports_internal
+        ):
+            imports_internal.append(node.module)
+    return exports, imports_internal
+
+
+def _is_sync_io_call(sub: ast.AST) -> bool:
+    """True for ``time.sleep`` / ``requests.get`` / ``subprocess.run``-style calls."""
+    return (
+        isinstance(sub, ast.Call)
+        and isinstance(sub.func, ast.Attribute)
+        and sub.func.attr in _SYNC_IO_IN_ASYNC
+        and isinstance(sub.func.value, ast.Name)
+        and sub.func.value.id in ("time", "requests", "subprocess")
+    )
+
+
+def _python_risk_counts(tree: ast.Module) -> tuple[int, int]:
+    """Return ``(swallowed except-pass handlers, blocking sync I/O calls inside async functions)``."""
+    swallowed = 0
+    sync_in_async = 0
+    for walked in astcache.walk(tree):
+        if isinstance(walked, ast.ExceptHandler):
+            if len(walked.body) == 1 and isinstance(walked.body[0], ast.Pass):
+                swallowed += 1
+        elif isinstance(walked, ast.AsyncFunctionDef):
+            sync_in_async += sum(1 for sub in astcache.walk(walked) if _is_sync_io_call(sub))
+    return swallowed, sync_in_async
+
+
 def _extract_python_card(fpath: Path, rel: str) -> dict[str, Any]:
     """Build the module card of a Python file (exports, routes, tables, risk flags)."""
     text = fpath.read_text(encoding="utf-8", errors="replace")
@@ -191,43 +246,8 @@ def _extract_python_card(fpath: Path, rel: str) -> dict[str, Any]:
         if doc:
             purpose = doc.strip().splitlines()[0].strip()[:120]
 
-        for node in tree.body:
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                if not node.name.startswith("_"):
-                    exports.append(node.name)
-            elif (
-                isinstance(node, ast.ImportFrom)
-                and node.module
-                and (
-                    node.level > 0
-                    or node.module.split(".")[0]
-                    in (
-                        "app",
-                        "knowledge_portal",
-                        "scripts",
-                        "src",
-                        "core",
-                        "services",
-                    )
-                )
-                and node.module not in imports_internal
-            ):
-                imports_internal.append(node.module)
-
-        for walked in astcache.walk(tree):
-            if isinstance(walked, ast.ExceptHandler):
-                if len(walked.body) == 1 and isinstance(walked.body[0], ast.Pass):
-                    swallowed += 1
-            elif isinstance(walked, ast.AsyncFunctionDef):
-                for sub in astcache.walk(walked):
-                    if (
-                        isinstance(sub, ast.Call)
-                        and isinstance(sub.func, ast.Attribute)
-                        and sub.func.attr in _SYNC_IO_IN_ASYNC
-                        and isinstance(sub.func.value, ast.Name)
-                        and sub.func.value.id in ("time", "requests", "subprocess")
-                    ):
-                        sync_in_async += 1
+        exports, imports_internal = _python_exports_and_imports(tree)
+        swallowed, sync_in_async = _python_risk_counts(tree)
     except SyntaxError:
         risk_flags.append("SYNTAX_ERROR")
 
@@ -325,13 +345,8 @@ def _enforce_token_cap(card: dict[str, Any], limit: int = _MAX_CARD_TOKENS) -> d
     return trimmed
 
 
-def generate_module_cards(project_dir: Path, data_dir: Path) -> dict[str, Any]:
-    """Generate compact <= 180 token/file module cards for Python/TS/JS/Vue sources."""
-    project_dir = Path(project_dir).resolve()
-    data_dir = Path(data_dir)
-    data_dir.mkdir(parents=True, exist_ok=True)
-
-    # Optionally enrich fast_tests from test-oracle.json
+def _load_oracle_map(data_dir: Path) -> dict[str, list[dict[str, Any]]]:
+    """``source_to_tests`` of ``test-oracle.json`` (used to enrich ``fast_tests``); empty when unavailable."""
     oracle_map: dict[str, list[dict[str, Any]]] = {}
     oracle_file = data_dir / "test-oracle.json"
     if oracle_file.is_file():
@@ -341,6 +356,27 @@ def generate_module_cards(project_dir: Path, data_dir: Path) -> dict[str, Any]:
                 oracle_map = raw_o["source_to_tests"]
         except (OSError, ValueError, TypeError, AttributeError) as exc:
             logger.debug("ignore unreadable %s: %s", oracle_file, exc)
+    return oracle_map
+
+
+def _build_card(fpath: Path, rel: str, ext: str) -> dict[str, Any]:
+    """Build the module card of a source file according to its extension."""
+    if ext == ".py":
+        return _extract_python_card(fpath, rel)
+    if ext == ".vue":
+        return _extract_js_vue_card(fpath, rel, "vue")
+    if ext in (".ts", ".tsx"):
+        return _extract_js_vue_card(fpath, rel, "typescript")
+    return _extract_js_vue_card(fpath, rel, "javascript")
+
+
+def generate_module_cards(project_dir: Path, data_dir: Path) -> dict[str, Any]:
+    """Generate compact <= 180 token/file module cards for Python/TS/JS/Vue sources."""
+    project_dir = Path(project_dir).resolve()
+    data_dir = Path(data_dir)
+    data_dir.mkdir(parents=True, exist_ok=True)
+
+    oracle_map = _load_oracle_map(data_dir)
 
     cards: dict[str, dict[str, Any]] = {}
     by_lang: Counter[str] = Counter()
@@ -357,14 +393,7 @@ def generate_module_cards(project_dir: Path, data_dir: Path) -> dict[str, Any]:
             if "frozen/" in rel.lower() or _is_test_or_generated(rel):
                 continue
             try:
-                if ext == ".py":
-                    card = _extract_python_card(fpath, rel)
-                elif ext == ".vue":
-                    card = _extract_js_vue_card(fpath, rel, "vue")
-                elif ext in (".ts", ".tsx"):
-                    card = _extract_js_vue_card(fpath, rel, "typescript")
-                else:
-                    card = _extract_js_vue_card(fpath, rel, "javascript")
+                card = _build_card(fpath, rel, ext)
             except (OSError, SyntaxError, ValueError, RecursionError) as exc:
                 logger.debug("skip unparsable %s: %s", rel, exc)
                 continue

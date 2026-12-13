@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from knowledge_portal.server import get_template_dir
+from knowledge_portal.http.handler import get_template_dir
 
 
 @pytest.mark.parametrize(

@@ -257,3 +257,14 @@ CREATE TABLE orders (
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_polyglot_parser_reexports_are_deprecated():
+    import pytest
+
+    from knowledge_portal.scanner import polyglot
+    from knowledge_portal.scanner.lang.python import PythonParser
+
+    with pytest.warns(DeprecationWarning, match=r"polyglot\.PythonParser is deprecated.*2\.0"):
+        assert polyglot.PythonParser is PythonParser
+    assert polyglot.scan_polyglot_codebase and polyglot.PolyglotScanner  # real API never warns

@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from knowledge_portal.mcp_budget import apply_detail_budget, estimate_tokens, validate_args
+from knowledge_portal.mcp_tools.budget_core import apply_detail_budget, estimate_tokens, validate_args
 from knowledge_portal.mcp_tools.budget_core import _filter_items, _load_or_generate, _truncate_to_token_cap
 
 

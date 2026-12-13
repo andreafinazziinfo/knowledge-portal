@@ -87,6 +87,62 @@ def _norm_severity(level: str, props: dict[str, Any]) -> str:
     return "INFO"
 
 
+def _result_location(res: dict[str, Any]) -> tuple[str, int]:
+    """``(path, line)`` of the first physical location of a SARIF result (``("", 1)`` when absent)."""
+    fpath = ""
+    line = 1
+    locs = res.get("locations") or []
+    if isinstance(locs, list) and locs and isinstance(locs[0], dict):
+        phys = locs[0].get("physicalLocation") or {}
+        if isinstance(phys, dict):
+            art = phys.get("artifactLocation") or {}
+            if isinstance(art, dict):
+                fpath = str(art.get("uri") or "").replace("\\", "/").lstrip("./")
+            reg = phys.get("region") or {}
+            if isinstance(reg, dict) and reg.get("startLine"):
+                try:
+                    line = int(reg["startLine"])
+                except (TypeError, ValueError):
+                    line = 1
+    return fpath, line
+
+
+def _run_findings(run: dict[str, Any], file_name: str, rel: str) -> tuple[str, list[dict[str, Any]]]:
+    """Normalised findings of one SARIF ``run``; returns ``(tool_name, findings)``."""
+    driver = ((run.get("tool") or {}).get("driver") or {}) if isinstance(run.get("tool"), dict) else {}
+    tool_name = _norm_tool(str(driver.get("name") or ""), file_name)
+    rules_props: dict[str, dict[str, Any]] = {}
+    for rule in driver.get("rules") or []:
+        if isinstance(rule, dict) and rule.get("id"):
+            rp = rule.get("properties")
+            rules_props[str(rule["id"])] = rp if isinstance(rp, dict) else {}
+
+    out: list[dict[str, Any]] = []
+    for res in run.get("results") or []:
+        if not isinstance(res, dict):
+            continue
+        rule_id = str(res.get("ruleId") or "SARIF")
+        msg_obj = res.get("message")
+        msg = str(msg_obj.get("text") if isinstance(msg_obj, dict) else (msg_obj or ""))[:200].strip()
+        raw_rp = res.get("properties")
+        res_props: dict[str, Any] = raw_rp if isinstance(raw_rp, dict) else {}
+        merged_props: dict[str, Any] = {**rules_props.get(rule_id, {}), **res_props}
+        sev = _norm_severity(str(res.get("level") or ""), merged_props)
+        fpath, line = _result_location(res)
+        out.append(
+            {
+                "tool": tool_name,
+                "rule_id": rule_id,
+                "severity": sev,
+                "path": fpath,
+                "line": line,
+                "message": msg,
+                "source": rel,
+            }
+        )
+    return tool_name, out
+
+
 def generate_sarif_findings(project_dir: Path, data_dir: Path) -> dict[str, Any]:
     """Ingest all local SARIF 2.1.0 files into a unified normalized findings catalog."""
     project_dir = Path(project_dir).resolve()
@@ -113,54 +169,11 @@ def generate_sarif_findings(project_dir: Path, data_dir: Path) -> dict[str, Any]
         for run in raw.get("runs") or []:
             if not isinstance(run, dict):
                 continue
-            driver = ((run.get("tool") or {}).get("driver") or {}) if isinstance(run.get("tool"), dict) else {}
-            tool_name = _norm_tool(str(driver.get("name") or ""), cand.name)
-            rules_props: dict[str, dict[str, Any]] = {}
-            for rule in driver.get("rules") or []:
-                if isinstance(rule, dict) and rule.get("id"):
-                    rp = rule.get("properties")
-                    rules_props[str(rule["id"])] = rp if isinstance(rp, dict) else {}
-
-            for res in run.get("results") or []:
-                if not isinstance(res, dict):
-                    continue
-                rule_id = str(res.get("ruleId") or "SARIF")
-                msg_obj = res.get("message")
-                msg = str(msg_obj.get("text") if isinstance(msg_obj, dict) else (msg_obj or ""))[:200].strip()
-                raw_rp = res.get("properties")
-                res_props: dict[str, Any] = raw_rp if isinstance(raw_rp, dict) else {}
-                merged_props: dict[str, Any] = {**rules_props.get(rule_id, {}), **res_props}
-                sev = _norm_severity(str(res.get("level") or ""), merged_props)
-
-                fpath = ""
-                line = 1
-                locs = res.get("locations") or []
-                if isinstance(locs, list) and locs and isinstance(locs[0], dict):
-                    phys = locs[0].get("physicalLocation") or {}
-                    if isinstance(phys, dict):
-                        art = phys.get("artifactLocation") or {}
-                        if isinstance(art, dict):
-                            fpath = str(art.get("uri") or "").replace("\\", "/").lstrip("./")
-                        reg = phys.get("region") or {}
-                        if isinstance(reg, dict) and reg.get("startLine"):
-                            try:
-                                line = int(reg["startLine"])
-                            except (TypeError, ValueError):
-                                line = 1
-
+            tool_name, run_findings = _run_findings(run, cand.name, rel)
+            for finding in run_findings:
                 by_tool[tool_name] += 1
-                by_severity[sev] += 1
-                findings.append(
-                    {
-                        "tool": tool_name,
-                        "rule_id": rule_id,
-                        "severity": sev,
-                        "path": fpath,
-                        "line": line,
-                        "message": msg,
-                        "source": rel,
-                    }
-                )
+                by_severity[finding["severity"]] += 1
+                findings.append(finding)
 
     findings.sort(key=lambda f: (_SEV_ORDER.get(str(f["severity"]), 9), str(f["tool"]), str(f["path"]), int(f["line"])))
 

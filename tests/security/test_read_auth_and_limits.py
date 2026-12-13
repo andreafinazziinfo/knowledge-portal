@@ -6,18 +6,19 @@ import json
 
 import pytest
 
-from knowledge_portal import __version__, server
+from knowledge_portal import __version__
+from knowledge_portal.http import handler, ratelimit, routes_probe
 
 TOKEN = "s3cret-token-value"
 
 
 @pytest.fixture(autouse=True)
 def _fresh_limiter(monkeypatch):
-    monkeypatch.setattr(server, "_LIMITER_STATE", None)
+    monkeypatch.setattr(ratelimit, "_LIMITER_STATE", None)
     monkeypatch.delenv("PORTAL_REQUIRE_AUTH", raising=False)
     monkeypatch.delenv("PORTAL_RATE_LIMIT", raising=False)
-    server._READY_CACHE.clear()
-    monkeypatch.setitem(server.PortalRequestHandler._rebuild_state, "phase", "idle")
+    routes_probe._READY_CACHE.clear()
+    monkeypatch.setitem(handler.PortalRequestHandler._rebuild_state, "phase", "idle")
 
 
 def test_healthz_always_ok(portal):
@@ -37,7 +38,7 @@ def test_readyz_reasons_then_ready(portal, monkeypatch):
     status, body = portal.get_json("/readyz")
     assert status == 200 and body["status"] == "ready" and "reasons" not in body
 
-    monkeypatch.setitem(server.PortalRequestHandler._rebuild_state, "phase", "error")
+    monkeypatch.setitem(handler.PortalRequestHandler._rebuild_state, "phase", "error")
     status, body = portal.get_json("/readyz")
     assert status == 503 and body["reasons"] == ["rebuild_failed"]
 

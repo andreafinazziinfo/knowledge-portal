@@ -165,8 +165,8 @@ _ENGINE_DESC: dict[str, str] = {
 
 
 def _find_attr(name: str) -> Any:
-    """Look ``name`` up in knowledge_portal.server, then in knowledge_portal.http.* submodules."""
-    mods = [importlib.import_module("knowledge_portal.server")]
+    """Look ``name`` up in the knowledge_portal.http package and its submodules."""
+    mods: list[Any] = []
     try:
         pkg = importlib.import_module("knowledge_portal.http")
         mods.extend(

@@ -25,38 +25,9 @@ def _load_json_safe(path: Path) -> Any:
         return None
 
 
-def generate_llms_manifests(
-    project_dir: Path,
-    data_dir: Path,
-    output_dir: Path,
-    project_name: str | None = None,
-) -> dict[str, Path]:
-    """Generate llms.txt (concise) and llms-full.txt (comprehensive) in output_dir."""
-    project_dir = Path(project_dir).resolve()
-    data_dir = Path(data_dir).resolve()
-    output_dir = Path(output_dir).resolve()
-    output_dir.mkdir(parents=True, exist_ok=True)
-
-    name = project_name or project_dir.name
-    graph = _load_json_safe(data_dir / "graph.json") or {}
-    health = _load_json_safe(data_dir / "arch-health.json") or {}
-    stack = _load_json_safe(data_dir / "stack-inventory.json") or {}
-    flows = (
-        _load_json_safe(data_dir / "process-flows.json")
-        or _load_json_safe(data_dir.parent / "views" / "data" / "process-flows.json")
-        or {}
-    )
-    schema = (
-        _load_json_safe(data_dir / "database-schema.json")
-        or _load_json_safe(data_dir.parent / "views" / "data" / "database-schema.json")
-        or {}
-    )
-
-    nodes = graph.get("nodes") or []
-    edges = graph.get("edges") or graph.get("links") or []
-    h_sum = health.get("summary") or {}
-
-    llms_lines = [
+def _summary_lines(name: str, nodes: list[Any], edges: list[Any], h_sum: dict[str, Any]) -> list[str]:
+    """The concise ``llms.txt`` body (snapshot metrics, views, endpoints, MCP usage)."""
+    return [
         f"# {name} — Knowledge Portal",
         "",
         "> Interactive software architecture, AST knowledge graph, and AI query engine.",
@@ -89,8 +60,10 @@ def generate_llms_manifests(
         "",
     ]
 
-    full_lines = list(llms_lines)
 
+def _hub_and_cycle_sections(health: dict[str, Any]) -> list[str]:
+    """Extended sections: connected-module hubs and dependency cycles."""
+    full_lines: list[str] = []
     god_files = health.get("god_files") or []
     if god_files:
         full_lines.append("## Core Architectural Hubs (Top Connected Modules)")
@@ -106,7 +79,12 @@ def generate_llms_manifests(
         for idx, cyc in enumerate(cycles[:10], 1):
             full_lines.append(f"- Cycle #{idx}: " + " -> ".join(cyc[:8]))
         full_lines.append("")
+    return full_lines
 
+
+def _stack_flow_schema_sections(stack: Any, flows: Any, schema: Any) -> list[str]:
+    """Extended sections: technology stack, execution flows and database tables."""
+    full_lines: list[str] = []
     if isinstance(stack, dict) and stack:
         full_lines.append("## Technology Stack Summary")
         langs = stack.get("languages") or stack.get("summary") or {}
@@ -133,6 +111,45 @@ def generate_llms_manifests(
                 cols = tbl.get("columns") or []
                 full_lines.append(f"- `{tbl.get('name')}` ({len(cols)} columns)")
         full_lines.append("")
+    return full_lines
+
+
+def generate_llms_manifests(
+    project_dir: Path,
+    data_dir: Path,
+    output_dir: Path,
+    project_name: str | None = None,
+) -> dict[str, Path]:
+    """Generate llms.txt (concise) and llms-full.txt (comprehensive) in output_dir."""
+    project_dir = Path(project_dir).resolve()
+    data_dir = Path(data_dir).resolve()
+    output_dir = Path(output_dir).resolve()
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    name = project_name or project_dir.name
+    graph = _load_json_safe(data_dir / "graph.json") or {}
+    health = _load_json_safe(data_dir / "arch-health.json") or {}
+    stack = _load_json_safe(data_dir / "stack-inventory.json") or {}
+    flows = (
+        _load_json_safe(data_dir / "process-flows.json")
+        or _load_json_safe(data_dir.parent / "views" / "data" / "process-flows.json")
+        or {}
+    )
+    schema = (
+        _load_json_safe(data_dir / "database-schema.json")
+        or _load_json_safe(data_dir.parent / "views" / "data" / "database-schema.json")
+        or {}
+    )
+
+    nodes = graph.get("nodes") or []
+    edges = graph.get("edges") or graph.get("links") or []
+    h_sum = health.get("summary") or {}
+
+    llms_lines = _summary_lines(name, nodes, edges, h_sum)
+    full_lines = list(llms_lines)
+
+    full_lines.extend(_hub_and_cycle_sections(health))
+    full_lines.extend(_stack_flow_schema_sections(stack, flows, schema))
 
     llms_path = output_dir / "llms.txt"
     llms_full_path = output_dir / "llms-full.txt"
