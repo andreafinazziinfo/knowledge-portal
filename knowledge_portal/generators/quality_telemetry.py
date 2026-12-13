@@ -66,6 +66,52 @@ def _domain_bucket(rel: str) -> str:
     return parts[0]
 
 
+def _ingest_cobertura_xml(cand: Path, project_dir: Path, files_cov: dict[str, float], sources: list[str]) -> None:
+    """Add per-file line rates of a Cobertura ``coverage.xml`` to ``files_cov`` (and record it in ``sources``)."""
+    try:
+        tree = ET.parse(cand)  # nosec B314  # noqa: S314  # local report file from the scanned project
+        matched = 0
+        for cls in tree.getroot().findall(".//class"):
+            fn = cls.attrib.get("filename", "")
+            rate = cls.attrib.get("line-rate")
+            if fn and rate is not None and not _is_ignored(fn):
+                norm_fn = fn.replace("\\", "/").lstrip("./")
+                if cand.parent.name == "backend" and not norm_fn.startswith("backend/"):
+                    norm_fn = f"backend/{norm_fn}"
+                files_cov[norm_fn] = round(float(rate) * 100.0, 1)
+                matched += 1
+        if matched > 0:
+            sources.append(str(cand.relative_to(project_dir)).replace("\\", "/"))
+    except (OSError, ET.ParseError, ValueError) as exc:
+        logger.debug("skip coverage xml %s: %s", cand, exc)
+
+
+def _ingest_lcov_file(cand: Path, project_dir: Path, files_cov: dict[str, float], sources: list[str]) -> None:
+    """Add per-file line coverage of an ``lcov.info`` to ``files_cov`` (and record it in ``sources``)."""
+    try:
+        cur_f = ""
+        lf = lh = 0
+        matched = 0
+        for line in cand.read_text(encoding="utf-8", errors="ignore").splitlines():
+            if line.startswith("SF:"):
+                cur_f = line[3:].strip().replace("\\", "/").lstrip("./")
+                lf = lh = 0
+            elif line.startswith("LF:"):
+                lf = int(line[3:] or 0)
+            elif line.startswith("LH:"):
+                lh = int(line[3:] or 0)
+            elif line == "end_of_record" and cur_f and lf > 0 and not _is_ignored(cur_f):
+                norm_fn = cur_f
+                if "frontend" in cand.parts and not norm_fn.startswith("frontend/"):
+                    norm_fn = f"frontend/{norm_fn}"
+                files_cov[norm_fn] = round(100.0 * lh / lf, 1)
+                matched += 1
+        if matched > 0:
+            sources.append(str(cand.relative_to(project_dir)).replace("\\", "/"))
+    except (OSError, ValueError) as exc:
+        logger.debug("skip lcov file %s: %s", cand, exc)
+
+
 def _parse_coverage_by_domain(project_dir: Path) -> dict[str, Any]:
     """Parse coverage XML/lcov reports into per-domain and per-file coverage."""
     files_cov: dict[str, float] = {}
@@ -78,22 +124,7 @@ def _parse_coverage_by_domain(project_dir: Path) -> dict[str, Any]:
     ]
     for cand in cov_xml_cands:
         if cand.exists() and cand.is_file():
-            try:
-                tree = ET.parse(cand)  # nosec B314  # noqa: S314  # local report file from the scanned project
-                matched = 0
-                for cls in tree.getroot().findall(".//class"):
-                    fn = cls.attrib.get("filename", "")
-                    rate = cls.attrib.get("line-rate")
-                    if fn and rate is not None and not _is_ignored(fn):
-                        norm_fn = fn.replace("\\", "/").lstrip("./")
-                        if cand.parent.name == "backend" and not norm_fn.startswith("backend/"):
-                            norm_fn = f"backend/{norm_fn}"
-                        files_cov[norm_fn] = round(float(rate) * 100.0, 1)
-                        matched += 1
-                if matched > 0:
-                    sources.append(str(cand.relative_to(project_dir)).replace("\\", "/"))
-            except (OSError, ET.ParseError, ValueError) as exc:
-                logger.debug("skip coverage xml %s: %s", cand, exc)
+            _ingest_cobertura_xml(cand, project_dir, files_cov, sources)
 
     lcov_cands = [
         project_dir / "coverage" / "lcov.info",
@@ -102,28 +133,7 @@ def _parse_coverage_by_domain(project_dir: Path) -> dict[str, Any]:
     ]
     for cand in lcov_cands:
         if cand.exists() and cand.is_file():
-            try:
-                cur_f = ""
-                lf = lh = 0
-                matched = 0
-                for line in cand.read_text(encoding="utf-8", errors="ignore").splitlines():
-                    if line.startswith("SF:"):
-                        cur_f = line[3:].strip().replace("\\", "/").lstrip("./")
-                        lf = lh = 0
-                    elif line.startswith("LF:"):
-                        lf = int(line[3:] or 0)
-                    elif line.startswith("LH:"):
-                        lh = int(line[3:] or 0)
-                    elif line == "end_of_record" and cur_f and lf > 0 and not _is_ignored(cur_f):
-                        norm_fn = cur_f
-                        if "frontend" in cand.parts and not norm_fn.startswith("frontend/"):
-                            norm_fn = f"frontend/{norm_fn}"
-                        files_cov[norm_fn] = round(100.0 * lh / lf, 1)
-                        matched += 1
-                if matched > 0:
-                    sources.append(str(cand.relative_to(project_dir)).replace("\\", "/"))
-            except (OSError, ValueError) as exc:
-                logger.debug("skip lcov file %s: %s", cand, exc)
+            _ingest_lcov_file(cand, project_dir, files_cov, sources)
 
     if not files_cov:
         return {

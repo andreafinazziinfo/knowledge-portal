@@ -40,19 +40,8 @@ def _extract_brace_block(text: str, open_idx: int) -> str:
     return text[open_idx + 1 :]
 
 
-def _parse_nginx_conf(rel: str, text: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """Parse an Nginx .conf file for listen, upstream, locations, proxy_pass, and security headers."""
-    # Strip full-line comments to avoid false positives from commented examples
-    uncommented_lines = [ln for ln in text.splitlines() if not ln.lstrip().startswith("#")]
-    clean = "\n".join(uncommented_lines)
-
-    listens = sorted(set(_NGINX_LISTEN_RE.findall(clean)))
-    proxies = sorted(set(_NGINX_PROXY_RE.findall(clean)))
-    server_names = sorted({tok for m in _NGINX_SERVER_NAME_RE.findall(clean) for tok in m.split() if tok})
-    upstreams = sorted(set(_NGINX_UPSTREAM_RE.findall(clean)))
-    includes = sorted(set(_NGINX_INCLUDE_RE.findall(clean)))
-    has_gzip = bool(re.search(r"(?m)^\s*gzip\s+on\s*;", clean))
-
+def _nginx_security_headers(clean: str, rel: str) -> tuple[dict[str, str], list[dict[str, Any]]]:
+    """Security headers set with ``add_header`` plus CSP misconfigurations."""
     security_headers: dict[str, str] = {}
     nginx_misconfigs: list[dict[str, Any]] = []
     for hdr_name, hdr_val in _NGINX_ADD_HEADER_RE.findall(clean):
@@ -70,7 +59,13 @@ def _parse_nginx_conf(rel: str, text: str) -> tuple[dict[str, Any], list[dict[st
                         "remediation": "Remove `'unsafe-eval'` from CSP or scope strictly to isolated worker routes.",
                     }
                 )
+    return security_headers, nginx_misconfigs
 
+
+def _nginx_locations(
+    clean: str, rel: str, includes: list[str], nginx_misconfigs: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """``location`` blocks; header-inheritance-loss misconfigurations are appended to ``nginx_misconfigs``."""
     locations: list[dict[str, Any]] = []
     server_includes_sec = any("security" in inc.lower() for inc in includes)
     for m in _NGINX_LOCATION_RE.finditer(clean):
@@ -108,6 +103,24 @@ def _parse_nginx_conf(rel: str, text: str) -> tuple[dict[str, Any], list[dict[st
                     "remediation": "Include the shared security-headers.conf inside any location block that sets `add_header`.",
                 }
             )
+    return locations
+
+
+def _parse_nginx_conf(rel: str, text: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Parse an Nginx .conf file for listen, upstream, locations, proxy_pass, and security headers."""
+    # Strip full-line comments to avoid false positives from commented examples
+    uncommented_lines = [ln for ln in text.splitlines() if not ln.lstrip().startswith("#")]
+    clean = "\n".join(uncommented_lines)
+
+    listens = sorted(set(_NGINX_LISTEN_RE.findall(clean)))
+    proxies = sorted(set(_NGINX_PROXY_RE.findall(clean)))
+    server_names = sorted({tok for m in _NGINX_SERVER_NAME_RE.findall(clean) for tok in m.split() if tok})
+    upstreams = sorted(set(_NGINX_UPSTREAM_RE.findall(clean)))
+    includes = sorted(set(_NGINX_INCLUDE_RE.findall(clean)))
+    has_gzip = bool(re.search(r"(?m)^\s*gzip\s+on\s*;", clean))
+
+    security_headers, nginx_misconfigs = _nginx_security_headers(clean, rel)
+    locations = _nginx_locations(clean, rel, includes, nginx_misconfigs)
 
     entry: dict[str, Any] = {
         "file": rel,

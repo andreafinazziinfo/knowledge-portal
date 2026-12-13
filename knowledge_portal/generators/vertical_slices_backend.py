@@ -48,6 +48,54 @@ _CELERY_CALL_RE = re.compile(r"""\b([a-zA-Z_][a-zA-Z0-9_]*)\.(?:delay|apply_asyn
 _SEND_TASK_RE = re.compile(r"""\.send_task\s*\(\s*['"]([^'"]+)['"]""")
 
 
+def _scan_handler_file(
+    project_dir: Path,
+    handler_file: str,
+    db_tables_by_file: dict[str, set[str]],
+    known_tables: set[str],
+) -> dict[str, Any]:
+    """Services, Celery tasks, Redis keys and DB tables referenced by a handler's own source file."""
+    services: set[str] = set()
+    celery_tasks: set[str] = set()
+    redis_keys: set[str] = set()
+    db_tables: set[str] = set(db_tables_by_file.get(handler_file, set()))
+
+    fpath = project_dir / handler_file
+    if fpath.exists() and fpath.suffix == ".py":
+        try:
+            text = fpath.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            text = ""
+        for tm in _CELERY_CALL_RE.finditer(text):
+            celery_tasks.add(tm.group(1))
+        for sm in _SEND_TASK_RE.finditer(text):
+            celery_tasks.add(sm.group(1))
+        for rm in _REDIS_KEY_RE.finditer(text):
+            redis_keys.add(rm.group(1))
+        for qm in _SQL_TABLE_RE.finditer(text):
+            tbl = qm.group(1).lower()
+            if tbl not in _SQL_STOPWORDS and (not known_tables or tbl in known_tables):
+                db_tables.add(tbl)
+        try:
+            tree = astcache.parse(text)
+            for node in astcache.walk(tree):
+                if isinstance(node, ast.ImportFrom) and node.module:
+                    mod = node.module
+                    if any(
+                        k in mod for k in (".services", ".workers", ".repositories", ".db", ".domain", ".ingestion")
+                    ):
+                        services.add(mod)
+        except SyntaxError:
+            pass
+
+    return {
+        "services": sorted(services)[:12],
+        "celery_tasks": sorted(celery_tasks)[:10],
+        "redis_keys": sorted(redis_keys)[:10],
+        "db_tables": sorted(db_tables)[:12],
+    }
+
+
 def _extract_backend_downstream(
     project_dir: Path,
     handler_file: str,
@@ -61,45 +109,7 @@ def _extract_backend_downstream(
     if handler_file in backend_cache:
         base = backend_cache[handler_file]
     else:
-        services: set[str] = set()
-        celery_tasks: set[str] = set()
-        redis_keys: set[str] = set()
-        db_tables: set[str] = set(db_tables_by_file.get(handler_file, set()))
-
-        fpath = project_dir / handler_file
-        if fpath.exists() and fpath.suffix == ".py":
-            try:
-                text = fpath.read_text(encoding="utf-8", errors="replace")
-            except OSError:
-                text = ""
-            for tm in _CELERY_CALL_RE.finditer(text):
-                celery_tasks.add(tm.group(1))
-            for sm in _SEND_TASK_RE.finditer(text):
-                celery_tasks.add(sm.group(1))
-            for rm in _REDIS_KEY_RE.finditer(text):
-                redis_keys.add(rm.group(1))
-            for qm in _SQL_TABLE_RE.finditer(text):
-                tbl = qm.group(1).lower()
-                if tbl not in _SQL_STOPWORDS and (not known_tables or tbl in known_tables):
-                    db_tables.add(tbl)
-            try:
-                tree = astcache.parse(text)
-                for node in astcache.walk(tree):
-                    if isinstance(node, ast.ImportFrom) and node.module:
-                        mod = node.module
-                        if any(
-                            k in mod for k in (".services", ".workers", ".repositories", ".db", ".domain", ".ingestion")
-                        ):
-                            services.add(mod)
-            except SyntaxError:
-                pass
-
-        base = {
-            "services": sorted(services)[:12],
-            "celery_tasks": sorted(celery_tasks)[:10],
-            "redis_keys": sorted(redis_keys)[:10],
-            "db_tables": sorted(db_tables)[:12],
-        }
+        base = _scan_handler_file(project_dir, handler_file, db_tables_by_file, known_tables)
         backend_cache[handler_file] = base
 
     chain_key = f"{handler_file}::{handler_name}"

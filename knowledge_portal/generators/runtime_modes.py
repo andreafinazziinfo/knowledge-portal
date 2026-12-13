@@ -23,6 +23,7 @@ import json
 import os
 import re
 from collections import defaultdict
+from collections.abc import Iterator
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -300,28 +301,21 @@ def _build_mode(
     }
 
 
-def generate_runtime_modes(project_dir: Path, data_dir: Path) -> dict[str, Any]:
-    """Generate operational runtime mode matrix & feature flag catalog (zero .env reads)."""
-    project_dir = Path(project_dir).resolve()
-    data_dir = Path(data_dir)
-    data_dir.mkdir(parents=True, exist_ok=True)
-
-    template_envs = _scan_env_templates(project_dir)
+def _seed_env_vars(project_dir: Path) -> dict[str, dict[str, Any]]:
+    """Environment variables declared in template files (``.env.example`` and friends), keyed by name."""
     discovered_envs: dict[str, dict[str, Any]] = {}
-    for k, info in template_envs.items():
+    for k, info in _scan_env_templates(project_dir).items():
         discovered_envs[k] = {
             "name": k,
             "default": info["default"],
             "files": [info["source"]],
             "is_feature_flag": bool(_FEATURE_FLAG_RE.match(k)),
         }
+    return discovered_envs
 
-    detected_services: set[str] = set()
-    guard_hits: dict[str, set[str]] = defaultdict(set)
-    mode_refs: dict[str, list[dict[str, Any]]] = defaultdict(list)
 
-    mode_cond_res = _compile_mode_patterns()
-
+def _iter_scannable_sources(project_dir: Path) -> Iterator[tuple[str, str]]:
+    """Yield ``(rel, text)`` of non-test source files (never dotenv files)."""
     for root, dirs, files in os.walk(project_dir):
         dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not d.startswith("."))
         for fname in sorted(files):
@@ -337,20 +331,37 @@ def generate_runtime_modes(project_dir: Path, data_dir: Path) -> dict[str, Any]:
                 text = fpath.read_text(encoding="utf-8", errors="replace")
             except OSError:
                 continue
+            yield rel, text
 
-            _record_env_refs(text, rel, discovered_envs)
 
-            # Services detected in codebase
-            for svc_name, svc_re in _SERVICE_PATTERNS:
-                if svc_name not in detected_services and svc_re.search(text):
-                    detected_services.add(svc_name)
+def generate_runtime_modes(project_dir: Path, data_dir: Path) -> dict[str, Any]:
+    """Generate operational runtime mode matrix & feature flag catalog (zero .env reads)."""
+    project_dir = Path(project_dir).resolve()
+    data_dir = Path(data_dir)
+    data_dir.mkdir(parents=True, exist_ok=True)
 
-            # Safety guards detected
-            for guard_name, guard_re, _modes in _GUARD_PATTERNS:
-                if guard_re.search(text):
-                    guard_hits[guard_name].add(rel)
+    discovered_envs = _seed_env_vars(project_dir)
 
-            _record_mode_refs(text, rel, mode_cond_res, mode_refs)
+    detected_services: set[str] = set()
+    guard_hits: dict[str, set[str]] = defaultdict(set)
+    mode_refs: dict[str, list[dict[str, Any]]] = defaultdict(list)
+
+    mode_cond_res = _compile_mode_patterns()
+
+    for rel, text in _iter_scannable_sources(project_dir):
+        _record_env_refs(text, rel, discovered_envs)
+
+        # Services detected in codebase
+        for svc_name, svc_re in _SERVICE_PATTERNS:
+            if svc_name not in detected_services and svc_re.search(text):
+                detected_services.add(svc_name)
+
+        # Safety guards detected
+        for guard_name, guard_re, _modes in _GUARD_PATTERNS:
+            if guard_re.search(text):
+                guard_hits[guard_name].add(rel)
+
+        _record_mode_refs(text, rel, mode_cond_res, mode_refs)
 
     # Build the 5 operational modes
     modes_list = [_build_mode(spec, detected_services, guard_hits, mode_refs, discovered_envs) for spec in _MODE_SPECS]
