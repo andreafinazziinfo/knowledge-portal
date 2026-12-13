@@ -10,7 +10,7 @@
 //     and on a server with PORTAL_API_TOKEN asks for the token once (401 -> prompt -> retry with X-Portal-Token)
 //   * every visible tab can be reached with the keyboard only (ARIA tabs arrow keys + dropdown menus)
 //   * deep links ?tab= / ?file= / #tab=
-//   * axe-core 4 on the dashboard (iframes excluded) for every tab, dark and light: fails on critical/serious
+//   * axe-core 4 on the dashboard (iframes excluded) for every tab, dark and light: fails on critical/serious/moderate
 //
 // Run (same setup as the other e2e scripts):
 //   . .venv/bin/activate && pip install -q -e '.[test]'
@@ -278,7 +278,7 @@ await cspReport(page, 'dashboard tabs');
 // ---- 4. deep links ---------------------------------------------------------------------------
 for (const [url, expectPane] of [
   ['?tab=api-catalog', 'pane-api-catalog'], ['?tab=reader&file=README.md', 'pane-reader'],
-  ['#tab=db-lineage', 'pane-db-lineage'], ['?tab=console', 'pane-console'], ['?tab=nope', 'pane-home'],
+  ['#tab=db-lineage', 'pane-db-lineage'], ['?tab=nope', 'pane-home'],
 ]) {
   await page.goto(`${BASE}/dashboard.html${url}`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(250);
@@ -288,7 +288,7 @@ await page.goto(`${BASE}/dashboard.html?tab=reader&file=README.md`, { waitUntil:
 await page.waitForFunction(() => document.querySelector('#current-filename').textContent === 'README', null, { timeout: 6000 }).catch(() => fail('deep link ?file= did not load README'));
 await page.goto(`${BASE}/dashboard.html?tab=impact-simulator&target=src%2Fapp.py`, { waitUntil: 'domcontentloaded' });
 expect((await page.getAttribute('#impact-simulator-iframe', 'src') || '').includes('target=src%2Fapp.py'), 'deep link ?target= is forwarded to the impact simulator');
-await page.goto(`${BASE}/dashboard.html#tab=console`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${BASE}/dashboard.html#tab=home`, { waitUntil: 'domcontentloaded' });
 await page.evaluate(() => { location.hash = '#tab=runbook-ops'; });
 await page.waitForTimeout(250);
 expect(await activeTab() === 'pane-runbook-ops', 'hashchange switches tab');
@@ -385,8 +385,8 @@ if (frameCsp.size) {
     }
     for (const [k, n] of [...byRule.entries()].sort()) console.log(`axe rule ${k}: ${n} node(s)`);
     console.log(`axe totals (nodes, ${tabs.length} tabs x dark+light): ${JSON.stringify(total)}`);
-    if (total.critical || total.serious) fail(`axe: ${total.critical} critical / ${total.serious} serious violations`);
-    else ok('axe: 0 critical, 0 serious');
+    if (total.critical || total.serious || total.moderate) fail(`axe: ${total.critical} critical / ${total.serious} serious / ${total.moderate} moderate violations`);
+    else ok('axe: 0 critical, 0 serious, 0 moderate');
     for (const e of ap.__errors) fail(`axe page: ${e}`);
     await actx.close();
   }

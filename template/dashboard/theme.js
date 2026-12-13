@@ -15,28 +15,40 @@
 
   function apply(next) {
     document.documentElement.setAttribute('data-theme', next);
-    try { localStorage.setItem(KEY, next); } catch (_) { /* storage unavailable */ }
+    try {
+      localStorage.setItem(KEY, next);
+    } catch (_) {
+      /* storage unavailable */
+    }
     paintButton();
     document.querySelectorAll('iframe').forEach(function (f) {
       try {
         if (f.contentDocument && f.contentDocument.documentElement) {
           f.contentDocument.documentElement.setAttribute('data-theme', next);
         }
-      } catch (_) { /* cross-origin frame */ }
+      } catch (_) {
+        /* cross-origin frame */
+      }
     });
   }
 
   try {
     if (localStorage.getItem(KEY) === 'light') document.documentElement.setAttribute('data-theme', 'light');
-  } catch (_) { /* storage unavailable */ }
+  } catch (_) {
+    /* storage unavailable */
+  }
 
   window.KPTheme = {
-    toggle: function () { apply(current() === 'light' ? 'dark' : 'light'); },
+    toggle: function () {
+      apply(current() === 'light' ? 'dark' : 'light');
+    },
     paintButton: paintButton,
   };
 
   Portal.onReady(function () {
     paintButton();
-    Portal.actions.register('togglePortalTheme', function () { window.KPTheme.toggle(); });
+    Portal.actions.register('togglePortalTheme', function () {
+      window.KPTheme.toggle();
+    });
   });
 })();

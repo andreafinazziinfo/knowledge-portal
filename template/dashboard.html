@@ -91,7 +91,6 @@
           <option value="runbook-ops">️ Ops Incident Runbook</option>
           <option value="visual-explainer">Visual Explainers (9)</option>
           <option value="live-telemetry">Live Telemetry &amp; Sync</option>
-          <option value="console">Dev Terminal Console</option>
         </optgroup>
       </select>
       <nav class="tabs-left" aria-label="Views">
@@ -153,7 +152,6 @@
             <button type="button" class="nav-dd-item tab-button" data-tab="threat-matrix" data-action="switchTabFromMenu" data-arg="threat-matrix">Threat Matrix</button>
             <button type="button" class="nav-dd-item tab-button" data-tab="runbook-ops" data-action="switchTabFromMenu" data-arg="runbook-ops">Ops Runbook</button>
             <button type="button" class="nav-dd-item tab-button" data-tab="visual-explainer" data-action="switchTabFromMenu" data-arg="visual-explainer">Visual Explainers</button>
-            <button type="button" class="nav-dd-item tab-button" data-tab="console" data-action="switchTabFromMenu" data-arg="console">Console</button>
           </div>
         </div>
       </nav>
@@ -444,14 +442,6 @@
               </div>
               <span class="hub-card-badge">9 Explainers</span>
             </a>
-            <a class="view-hub-card" href="#tab=console" data-view-id="console" data-action="switchTab" data-arg="console">
-              <div class="hub-card-icon">💻</div>
-              <div class="hub-card-content">
-                <div class="hub-card-title">Terminal Console</div>
-                <div class="hub-card-desc">Diagnostic console to query system state and tests.</div>
-              </div>
-              <span class="hub-card-badge">CLI Tool</span>
-            </a>
           </div>
         </div>
         <div class="home-section">
@@ -474,15 +464,12 @@
           <div class="reader-header">
             <h2 id="current-filename">No note selected</h2>
             <div style="display: flex; gap: 6px; align-items: center;">
-              <button type="button" class="action-btn" id="ide-btn" data-action="openInEditor" style="display:none;" title="Open in VS Code / Cursor">📂 IDE</button>
-              <button type="button" class="action-btn" id="diff-btn" data-action="toggleDiff" style="display:none;">Diff</button>
               <button type="button" class="action-btn" id="pdf-btn" data-action="exportPDF" style="display:none;">📄 PDF</button>
             </div>
           </div>
           <div class="reader-body markdown-body" id="reader-body" tabindex="0" role="region" aria-label="Note content">
             Select a note from the file tree, or press <kbd>Ctrl+K</kbd> to search.
           </div>
-          <div class="diff-container" id="diff-container"></div>
           <div id="backlinks-panel">
             <h3>🔗 Backlinks (referenced by)</h3>
             <div id="backlinks-list"></div>
@@ -676,29 +663,10 @@
       <iframe id="data-ingestion-iframe" data-src="views/data-ingestion.html" title="Data Ingestion Pipelines &amp; Feed Health" style="width:100%; height:100%; border:none; background:#0f0f0f;"></iframe>
     </div>
 
-    <!-- Tab 8: Dev-Console -->
     <!-- Tab: Live Telemetry & Auto-Sync -->
     <div class="tab-pane" id="pane-live-telemetry" role="tabpanel" aria-label="Live Telemetry &amp; Auto-Sync">
       <button type="button" class="fullscreen-btn" data-action="toggleFullscreen" data-arg="pane-live-telemetry" aria-label="Toggle fullscreen" title="Fullscreen">⛶</button>
       <iframe id="live-telemetry-iframe" data-src="views/live-telemetry.html" title="Live Telemetry &amp; Auto-Sync" style="width:100%; height:100%; border:none; background:#0f0f0f;"></iframe>
-    </div>
-
-    <div class="tab-pane" id="pane-console" role="tabpanel" aria-label="Dev console">
-      <button type="button" class="fullscreen-btn" data-action="toggleFullscreen" data-arg="pane-console" aria-label="Toggle fullscreen" title="Fullscreen">⛶</button>
-      <div class="console-wrap">
-        <div class="console-toolbar">
-          <h2 class="console-title">💻 Dev-Console &amp; Test Runner</h2>
-          <button type="button" class="action-btn" data-action="runConsoleCommand" data-arg="sextet-refresh">✨ Refresh Sextet</button>
-          <button type="button" class="action-btn" data-action="runConsoleCommand" data-arg="floorplan-refresh">🏗️ Refresh Floorplan</button>
-          <button type="button" class="action-btn" data-action="runConsoleCommand" data-arg="pytest-unit">🧪 Pytest (Unit)</button>
-          <button type="button" class="action-btn" data-action="runConsoleCommand" data-arg="frontend-test">⚛️ Frontend Tests</button>
-          <button type="button" class="action-btn" data-action="runConsoleCommand" data-arg="frontend-lint">🚨 Frontend Lint</button>
-          <button type="button" class="action-btn danger" data-action="clearConsole">🗑️ Clear</button>
-        </div>
-        <div id="console-terminal" role="log" aria-live="polite" aria-label="Console output" tabindex="0" style="flex: 1; background: #0f0f0f; border: 1px solid #1f2937; border-radius: 8px; padding: 15px; overflow-y: auto; font-family: monospace; font-size: 13px; line-height: 1.5; color: #ececec; white-space: pre-wrap; word-break: break-all;">
-          Console initialized. Ready to execute commands...
-        </div>
-      </div>
     </div>
     </main>
   </div>
@@ -763,7 +731,6 @@
   <script src="dashboard/search.js"></script>
   <script src="dashboard/tabs.js"></script>
   <script src="dashboard/rebuild.js"></script>
-  <script src="dashboard/console.js"></script>
   <script src="dashboard/main.js"></script>
   <script src="dashboard/empty-state.js"></script>
 </body>

@@ -1,23 +1,23 @@
 (function () {
   const MODES = {
-    'graph':         { file: 'graph.html',      sub: null },
-    'graph_3d':      { file: 'graph_3d.html',   sub: null },
-    'particle-flow': { file: 'graph_full.html', sub: 'flow',     fn: 'setMode' },
-    'chord':         { file: 'graph_full.html',    sub: 'chord',    fn: 'setMode' },
+    graph: { file: 'graph.html', sub: null },
+    graph_3d: { file: 'graph_3d.html', sub: null },
+    'particle-flow': { file: 'graph_full.html', sub: 'flow', fn: 'setMode' },
+    chord: { file: 'graph_full.html', sub: 'chord', fn: 'setMode' },
     'edge-bundling': { file: 'edge-bundling.html', sub: null },
-    'arc-diagram':   { file: 'arc-diagram.html',   sub: null },
-    'hive-plot':     { file: 'hive-plot.html',     sub: null },
-    'canvas':        { file: 'canvas.html',        sub: null },
-    'canvas_3d':     { file: 'canvas_3d.html',     sub: null },
-    'codecity':      { file: 'codecity.html',      sub: null },
-    'sankey':        { file: 'sankey-flow.html',   sub: null },
-    'tree':          { file: 'GRAPH_TREE.html',    sub: 'tree',     fn: 'setTreeMode' },
-    'treemap':       { file: 'GRAPH_TREE.html',    sub: 'treemap',  fn: 'setTreeMode' },
-    'sunburst':      { file: 'GRAPH_TREE.html',    sub: 'sunburst', fn: 'setTreeMode' },
-    'circle-pack':   { file: 'circle-pack.html',   sub: null },
-    'icicle':        { file: 'icicle.html',        sub: null },
-    'radial-tree':   { file: 'radial-tree.html',   sub: null },
-    'tree_3d':       { file: 'tree_3d.html',       sub: null }
+    'arc-diagram': { file: 'arc-diagram.html', sub: null },
+    'hive-plot': { file: 'hive-plot.html', sub: null },
+    canvas: { file: 'canvas.html', sub: null },
+    canvas_3d: { file: 'canvas_3d.html', sub: null },
+    codecity: { file: 'codecity.html', sub: null },
+    sankey: { file: 'sankey-flow.html', sub: null },
+    tree: { file: 'GRAPH_TREE.html', sub: 'tree', fn: 'setTreeMode' },
+    treemap: { file: 'GRAPH_TREE.html', sub: 'treemap', fn: 'setTreeMode' },
+    sunburst: { file: 'GRAPH_TREE.html', sub: 'sunburst', fn: 'setTreeMode' },
+    'circle-pack': { file: 'circle-pack.html', sub: null },
+    icicle: { file: 'icicle.html', sub: null },
+    'radial-tree': { file: 'radial-tree.html', sub: null },
+    tree_3d: { file: 'tree_3d.html', sub: null },
   };
 
   const ALIASES = {
@@ -26,7 +26,7 @@
     '2d-board': 'canvas',
     '3d-zplanes': 'canvas_3d',
     '3d-tree': 'tree_3d',
-    'graph_full': 'particle-flow'
+    graph_full: 'particle-flow',
   };
 
   const frame = document.getElementById('gs-frame');
@@ -43,7 +43,7 @@
     const spec = MODES[mode];
     currentMode = mode;
 
-    document.querySelectorAll('.gs-btn[data-mode]').forEach(btn => {
+    document.querySelectorAll('.gs-btn[data-mode]').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.mode === mode);
     });
 
@@ -54,7 +54,12 @@
     } catch (_) {}
 
     // Instant in-place sub-mode switch if the same host page is already loaded
-    if (currentFile === spec.file && spec.fn && frame.contentWindow && typeof frame.contentWindow[spec.fn] === 'function') {
+    if (
+      currentFile === spec.file &&
+      spec.fn &&
+      frame.contentWindow &&
+      typeof frame.contentWindow[spec.fn] === 'function'
+    ) {
       try {
         frame.contentWindow[spec.fn](spec.sub);
         return;
@@ -64,7 +69,10 @@
     currentFile = spec.file;
     const focusParam = new URLSearchParams(window.location.search).get('focus');
     const qp = new URLSearchParams();
-    if (spec.sub) { qp.set('mode', spec.sub); qp.set('embed', '1'); }
+    if (spec.sub) {
+      qp.set('mode', spec.sub);
+      qp.set('embed', '1');
+    }
     if (focusParam) qp.set('focus', focusParam);
     const qStr = qp.toString();
     frame.src = qStr ? `${spec.file}?${qStr}` : spec.file;
@@ -99,7 +107,7 @@
     });
   }
 
-  document.querySelectorAll('.gs-btn[data-mode]').forEach(btn => {
+  document.querySelectorAll('.gs-btn[data-mode]').forEach((btn) => {
     btn.addEventListener('click', () => activateMode(btn.dataset.mode));
   });
 

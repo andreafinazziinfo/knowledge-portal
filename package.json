@@ -1,0 +1,18 @@
+{
+  "name": "knowledge-portal-frontend-tooling",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Dev-only lint/format tooling for the air-gapped frontend. The runtime stays zero-dependency.",
+  "scripts": {
+    "lint": "eslint template/dashboard template/views/js template/views/portal-core.js template/views/portal-ui.js template/views/live-reload.js",
+    "format:check": "prettier --check template/dashboard template/views/js template/views/portal-core.js template/views/portal-ui.js template/views/live-reload.js",
+    "format": "prettier --write template/dashboard template/views/js template/views/portal-core.js template/views/portal-ui.js template/views/live-reload.js"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.5",
+    "eslint": "9.39.5",
+    "eslint-plugin-no-unsanitized": "4.1.5",
+    "globals": "17.15.0",
+    "prettier": "3.10.2"
+  }
+}
