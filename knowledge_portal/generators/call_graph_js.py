@@ -83,6 +83,54 @@ def _is_js_entry_or_test(fname: str, low_rel: str) -> bool:
     )
 
 
+def _unused_js_exports(
+    exported_symbols: list[dict[str, Any]], imported_names_by_other: dict[str, set[str]]
+) -> list[dict[str, Any]]:
+    """Exported JS/TS symbols never imported by another file."""
+    unused_exports: list[dict[str, Any]] = []
+    for item in exported_symbols:
+        importers = imported_names_by_other.get(item["symbol"], set()) - {item["file"]}
+        if not importers:
+            unused_exports.append(
+                {
+                    "rule": "DEAD_JS_EXPORT",
+                    "severity": "LOW",
+                    "symbol": item["symbol"],
+                    "kind": item["kind"],
+                    "language": item["language"],
+                    "file": item["file"],
+                    "line": item["line"],
+                    "detail": f"Exported symbol `{item['symbol']}` is never imported by any other module",
+                    "remediation": "Remove `export` keyword or delete dead symbol if no longer required.",
+                }
+            )
+    return unused_exports
+
+
+def _unused_vue_components(
+    vue_components: list[dict[str, Any]], imported_paths_by_other: dict[str, set[str]]
+) -> list[dict[str, Any]]:
+    """``.vue`` components never imported or referenced by another file."""
+    unused_vue: list[dict[str, Any]] = []
+    for comp in vue_components:
+        importers = imported_paths_by_other.get(comp["stem_lower"], set()) - {comp["file"]}
+        if not importers:
+            unused_vue.append(
+                {
+                    "rule": "DEAD_VUE_COMPONENT",
+                    "severity": "MEDIUM",
+                    "symbol": comp["symbol"],
+                    "kind": comp["kind"],
+                    "language": "vue",
+                    "file": comp["file"],
+                    "line": 1,
+                    "detail": f"Vue component `{comp['symbol']}.vue` is never imported or referenced in templates",
+                    "remediation": "Wire into parent view/router or archive unused component.",
+                }
+            )
+    return unused_vue
+
+
 def _scan_js_ts_vue_dead_code(
     project_dir: Path, max_files: int = 2000
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -147,41 +195,8 @@ def _scan_js_ts_vue_dead_code(
                         }
                     )
 
-    unused_exports: list[dict[str, Any]] = []
-    for item in exported_symbols:
-        importers = imported_names_by_other.get(item["symbol"], set()) - {item["file"]}
-        if not importers:
-            unused_exports.append(
-                {
-                    "rule": "DEAD_JS_EXPORT",
-                    "severity": "LOW",
-                    "symbol": item["symbol"],
-                    "kind": item["kind"],
-                    "language": item["language"],
-                    "file": item["file"],
-                    "line": item["line"],
-                    "detail": f"Exported symbol `{item['symbol']}` is never imported by any other module",
-                    "remediation": "Remove `export` keyword or delete dead symbol if no longer required.",
-                }
-            )
-
-    unused_vue: list[dict[str, Any]] = []
-    for comp in vue_components:
-        importers = imported_paths_by_other.get(comp["stem_lower"], set()) - {comp["file"]}
-        if not importers:
-            unused_vue.append(
-                {
-                    "rule": "DEAD_VUE_COMPONENT",
-                    "severity": "MEDIUM",
-                    "symbol": comp["symbol"],
-                    "kind": comp["kind"],
-                    "language": "vue",
-                    "file": comp["file"],
-                    "line": 1,
-                    "detail": f"Vue component `{comp['symbol']}.vue` is never imported or referenced in templates",
-                    "remediation": "Wire into parent view/router or archive unused component.",
-                }
-            )
+    unused_exports = _unused_js_exports(exported_symbols, imported_names_by_other)
+    unused_vue = _unused_vue_components(vue_components, imported_paths_by_other)
 
     unused_exports.sort(key=lambda x: (x["file"], x["line"]))
     unused_vue.sort(key=lambda x: x["file"])

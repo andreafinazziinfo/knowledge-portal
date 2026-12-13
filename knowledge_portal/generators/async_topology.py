@@ -108,6 +108,35 @@ def _walk_source_files(project_dir: Path, extensions: set[str], include_tests: b
     return sorted(results)
 
 
+def _eval_joined_str(node: ast.JoinedStr, local_consts: dict[str, str], global_consts: dict[str, str]) -> str | None:
+    """Resolve an f-string: resolvable short interpolations are inlined, the rest become ``*`` wildcards."""
+    parts: list[str] = []
+    for val in node.values:
+        if isinstance(val, ast.Constant) and isinstance(val.value, str):
+            parts.append(val.value)
+        elif isinstance(val, ast.FormattedValue):
+            resolved = _eval_str_expr(val.value, local_consts, global_consts)
+            if resolved and ":" not in resolved and len(resolved) < 32 and not resolved.startswith("{"):
+                parts.append(resolved)
+            else:
+                parts.append("*")
+    joined = "".join(parts)
+    return joined if joined and joined != "*" else None
+
+
+def _eval_concat(node: ast.BinOp, local_consts: dict[str, str], global_consts: dict[str, str]) -> str | None:
+    """Resolve ``a + b``; an unresolvable side becomes a ``*`` wildcard when the other side is known."""
+    left = _eval_str_expr(node.left, local_consts, global_consts)
+    right = _eval_str_expr(node.right, local_consts, global_consts)
+    if left and right:
+        return left + right
+    if left:
+        return left + "*"
+    if right:
+        return "*" + right
+    return None
+
+
 def _eval_str_expr(node: ast.AST | None, local_consts: dict[str, str], global_consts: dict[str, str]) -> str | None:
     """Resolve a Python AST expression into a string pattern (f-strings become `*` wildcards)."""
     if node is None:
@@ -119,27 +148,9 @@ def _eval_str_expr(node: ast.AST | None, local_consts: dict[str, str], global_co
     if isinstance(node, ast.Attribute):
         return local_consts.get(node.attr) or global_consts.get(node.attr)
     if isinstance(node, ast.JoinedStr):
-        parts: list[str] = []
-        for val in node.values:
-            if isinstance(val, ast.Constant) and isinstance(val.value, str):
-                parts.append(val.value)
-            elif isinstance(val, ast.FormattedValue):
-                resolved = _eval_str_expr(val.value, local_consts, global_consts)
-                if resolved and ":" not in resolved and len(resolved) < 32 and not resolved.startswith("{"):
-                    parts.append(resolved)
-                else:
-                    parts.append("*")
-        joined = "".join(parts)
-        return joined if joined and joined != "*" else None
+        return _eval_joined_str(node, local_consts, global_consts)
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
-        left = _eval_str_expr(node.left, local_consts, global_consts)
-        right = _eval_str_expr(node.right, local_consts, global_consts)
-        if left and right:
-            return left + right
-        if left:
-            return left + "*"
-        if right:
-            return "*" + right
+        return _eval_concat(node, local_consts, global_consts)
     return None
 
 
@@ -264,6 +275,70 @@ def _extract_beat_schedules(tree: ast.AST, rel_path: str) -> list[dict[str, Any]
     return schedules
 
 
+def _first_str_arg(dec: ast.Call) -> str | None:
+    """First positional argument of a decorator call when it is a string literal."""
+    if dec.args and isinstance(dec.args[0], ast.Constant) and isinstance(dec.args[0].value, str):
+        return dec.args[0].value
+    return None
+
+
+def _decorator_route(node: ast.FunctionDef | ast.AsyncFunctionDef) -> tuple[str, bool]:
+    """Return ``(route_path, is_websocket)`` from the framework decorators of a handler."""
+    route_path = ""
+    is_ws = False
+    for dec in node.decorator_list:
+        if not isinstance(dec, ast.Call):
+            continue
+        fn = dec.func
+        attr = fn.attr if isinstance(fn, ast.Attribute) else ""
+        first = _first_str_arg(dec)
+        if attr == "websocket":
+            is_ws = True
+            if first is not None:
+                route_path = first
+        elif attr in ("get", "post", "put", "patch", "delete", "api_route") and first is not None:
+            route_path = first
+    return route_path, is_ws
+
+
+def _is_event_stream_call(sub: ast.Call) -> bool:
+    """True for ``EventSourceResponse(...)`` and ``StreamingResponse(..., media_type="text/event-stream")``."""
+    cname = (
+        sub.func.id
+        if isinstance(sub.func, ast.Name)
+        else (sub.func.attr if isinstance(sub.func, ast.Attribute) else "")
+    )
+    if cname == "EventSourceResponse":
+        return True
+    if cname == "StreamingResponse":
+        return any(
+            kw.arg == "media_type"
+            and isinstance(kw.value, ast.Constant)
+            and "event-stream" in str(kw.value.value).lower()
+            for kw in sub.keywords
+        )
+    return False
+
+
+def _returns_sse(node: ast.AST) -> bool:
+    """Detect SSE via StreamingResponse(..., media_type="text/event-stream") or EventSourceResponse."""
+    return any(isinstance(sub, ast.Call) and _is_event_stream_call(sub) for sub in ast.walk(node))
+
+
+def _stream_record(
+    path: str, node: ast.FunctionDef | ast.AsyncFunctionDef, rel_path: str, protocol: str
+) -> dict[str, Any]:
+    """Stream record for a WebSocket / SSE handler."""
+    return {
+        "path": path,
+        "handler": node.name,
+        "file": rel_path,
+        "line": node.lineno,
+        "protocol": protocol,
+        "consumers": [],
+    }
+
+
 def _extract_ws_and_sse_python(tree: ast.AST, rel_path: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Extract WebSocket and SSE handlers declared in a Python module."""
     ws_streams: list[dict[str, Any]] = []
@@ -272,74 +347,12 @@ def _extract_ws_and_sse_python(tree: ast.AST, rel_path: str) -> tuple[list[dict[
     for node in ast.walk(tree):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
-
-        route_path = ""
-        is_ws = False
-        for dec in node.decorator_list:
-            if not isinstance(dec, ast.Call):
-                continue
-            fn = dec.func
-            attr = fn.attr if isinstance(fn, ast.Attribute) else ""
-            if attr == "websocket":
-                is_ws = True
-                if dec.args and isinstance(dec.args[0], ast.Constant) and isinstance(dec.args[0].value, str):
-                    route_path = dec.args[0].value
-            elif (
-                attr in ("get", "post", "put", "patch", "delete", "api_route")
-                and dec.args
-                and isinstance(dec.args[0], ast.Constant)
-                and isinstance(dec.args[0].value, str)
-            ):
-                route_path = dec.args[0].value
-
+        route_path, is_ws = _decorator_route(node)
         if is_ws:
-            ws_streams.append(
-                {
-                    "path": route_path or f"/ws/{node.name}",
-                    "handler": node.name,
-                    "file": rel_path,
-                    "line": node.lineno,
-                    "protocol": "websocket",
-                    "consumers": [],
-                }
-            )
+            ws_streams.append(_stream_record(route_path or f"/ws/{node.name}", node, rel_path, "websocket"))
             continue
-
-        # Detect SSE via StreamingResponse(..., media_type="text/event-stream") or EventSourceResponse
-        is_sse = False
-        for sub in ast.walk(node):
-            if not isinstance(sub, ast.Call):
-                continue
-            cname = (
-                sub.func.id
-                if isinstance(sub.func, ast.Name)
-                else (sub.func.attr if isinstance(sub.func, ast.Attribute) else "")
-            )
-            if cname == "EventSourceResponse":
-                is_sse = True
-                break
-            if cname == "StreamingResponse":
-                for kw in sub.keywords:
-                    if (
-                        kw.arg == "media_type"
-                        and isinstance(kw.value, ast.Constant)
-                        and "event-stream" in str(kw.value.value).lower()
-                    ):
-                        is_sse = True
-                        break
-                if is_sse:
-                    break
-        if is_sse:
-            sse_streams.append(
-                {
-                    "path": route_path or f"/sse/{node.name}",
-                    "handler": node.name,
-                    "file": rel_path,
-                    "line": node.lineno,
-                    "protocol": "sse",
-                    "consumers": [],
-                }
-            )
+        if _returns_sse(node):
+            sse_streams.append(_stream_record(route_path or f"/sse/{node.name}", node, rel_path, "sse"))
 
     return ws_streams, sse_streams
 

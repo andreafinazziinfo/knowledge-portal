@@ -140,6 +140,71 @@ def _scan_python_prompts(
                 )
 
 
+def _is_prompt_template_name(fname: str, ext: str) -> bool:
+    """True for files that hold a prompt template (``*.prompt``, ``*.j2``, ``*prompt*.txt|md``)."""
+    return ext in (".prompt", ".jinja2", ".j2") or ("prompt" in fname.lower() and ext in (".txt", ".md"))
+
+
+def _record_prompt_template(fpath: Path, fname: str, rel: str, prompts: list[dict[str, Any]]) -> None:
+    """Append a ``template_file`` prompt record for ``fpath`` (unreadable files are skipped)."""
+    try:
+        txt = fpath.read_text(encoding="utf-8", errors="ignore")
+        prompts.append(
+            {
+                "name": fname,
+                "file": rel,
+                "line": 1,
+                "est_tokens": max(1, len(txt) // 4),
+                "kind": "template_file",
+            }
+        )
+    except OSError:
+        pass
+
+
+def _read_scannable_source(fpath: Path, fname: str, ext: str) -> str | None:
+    """Source text of a scannable code file; None for other extensions, bundles, oversized or unreadable files."""
+    if ext not in (".py", ".ts", ".tsx", ".js", ".jsx", ".vue"):
+        return None
+    if fname.endswith((".min.js", ".bundle.js", ".d.ts")):
+        return None
+    try:
+        if fpath.stat().st_size > 400_000:
+            return None
+        return fpath.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+
+
+def _scan_source_file(
+    src: str,
+    ext: str,
+    rel: str,
+    sdk_counts: Counter[str],
+    sdk_usages: list[dict[str, Any]],
+    model_refs: list[dict[str, Any]],
+    prompts: list[dict[str, Any]],
+    guardrails: list[dict[str, Any]],
+) -> None:
+    """Collect SDK usages, model ids, prompts and guardrail findings of one source file."""
+    file_sdks: list[str] = []
+    for sdk_name, rx in _SDK_PATTERNS:
+        if rx.search(src):
+            file_sdks.append(sdk_name)
+            sdk_counts[sdk_name] += 1
+            sdk_usages.append({"sdk": sdk_name, "file": rel})
+
+    _scan_model_ids(src, rel, file_sdks, model_refs, guardrails)
+
+    if ext == ".py":
+        try:
+            tree = ast.parse(src)
+        except (SyntaxError, ValueError, RecursionError) as exc:
+            logger.debug("skip unparsable %s: %s", rel, exc)
+            return
+        _scan_python_prompts(tree, rel, prompts, guardrails)
+
+
 def generate_ai_registry(project_dir: Path, data_dir: Path, max_files: int = 2500) -> dict[str, Any]:
     """Scan codebase for LLM SDKs, Model IDs, Prompt templates, and Guardrail risks."""
     project_dir = Path(project_dir).resolve()
@@ -163,51 +228,15 @@ def generate_ai_registry(project_dir: Path, data_dir: Path, max_files: int = 250
                 continue
 
             ext = os.path.splitext(fname)[1].lower()
-            # Prompt template files
-            if ext in (".prompt", ".jinja2", ".j2") or ("prompt" in fname.lower() and ext in (".txt", ".md")):
-                try:
-                    txt = fpath.read_text(encoding="utf-8", errors="ignore")
-                    prompts.append(
-                        {
-                            "name": fname,
-                            "file": rel,
-                            "line": 1,
-                            "est_tokens": max(1, len(txt) // 4),
-                            "kind": "template_file",
-                        }
-                    )
-                except OSError:
-                    pass
+            if _is_prompt_template_name(fname, ext):
+                _record_prompt_template(fpath, fname, rel, prompts)
                 continue
 
-            if ext not in (".py", ".ts", ".tsx", ".js", ".jsx", ".vue"):
-                continue
-            if fname.endswith((".min.js", ".bundle.js", ".d.ts")):
-                continue
-            try:
-                if fpath.stat().st_size > 400_000:
-                    continue
-                src = fpath.read_text(encoding="utf-8", errors="replace")
-            except OSError:
+            src = _read_scannable_source(fpath, fname, ext)
+            if src is None:
                 continue
             scanned += 1
-
-            file_sdks: list[str] = []
-            for sdk_name, rx in _SDK_PATTERNS:
-                if rx.search(src):
-                    file_sdks.append(sdk_name)
-                    sdk_counts[sdk_name] += 1
-                    sdk_usages.append({"sdk": sdk_name, "file": rel})
-
-            _scan_model_ids(src, rel, file_sdks, model_refs, guardrails)
-
-            if ext == ".py":
-                try:
-                    tree = ast.parse(src)
-                except (SyntaxError, ValueError, RecursionError) as exc:
-                    logger.debug("skip unparsable %s: %s", rel, exc)
-                    continue
-                _scan_python_prompts(tree, rel, prompts, guardrails)
+            _scan_source_file(src, ext, rel, sdk_counts, sdk_usages, model_refs, prompts, guardrails)
 
     unique_models = sorted({m["model"] for m in model_refs})
     payload: dict[str, Any] = {

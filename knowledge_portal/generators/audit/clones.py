@@ -7,6 +7,7 @@ import hashlib
 import os
 import warnings
 from collections import defaultdict
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -85,17 +86,9 @@ def _count_statements(stmts: list[ast.stmt]) -> int:
     return total
 
 
-def analyze_semantic_clones(
-    project_dir: Path,
-    max_files: int = 2000,
-    min_statements: int = 8,
-) -> dict[str, Any]:
-    """Detect AST-normalized semantic code clones across Python functions >= min_statements (ADR-080 P2.2)."""
-    project_dir = Path(project_dir).resolve()
-    buckets: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    funcs_analyzed = 0
+def _iter_clone_candidate_files(project_dir: Path, max_files: int) -> Iterator[tuple[str, Path, ast.Module]]:
+    """Yield ``(rel, path, tree)`` for every parsable non-test Python file (stops after ``max_files`` per directory)."""
     scanned = 0
-
     for root, dirs, files in os.walk(project_dir):
         dirs[:] = [d for d in dirs if d not in _IGNORE_DIRS and not d.startswith(".")]
         for fname in sorted(files):
@@ -120,34 +113,19 @@ def analyze_semantic_clones(
                 logger.debug("skip unparsable %s: %s", fpath, exc)
                 continue
             scanned += 1
+            yield rel, fpath, tree
 
-            for node in ast.walk(tree):
-                if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                    continue
-                if node.name.startswith("__") and node.name.endswith("__"):
-                    continue
-                body = _strip_docstring(list(node.body))
-                stmt_cnt = _count_statements(body)
-                if stmt_cnt < min_statements:
-                    continue
-                funcs_analyzed += 1
-                try:
-                    cloned = ast.Module(body=body, type_ignores=[])
-                    norm = _AstNormalizer().visit(cloned)
-                    dumped = ast.dump(norm, annotate_fields=False, include_attributes=False)
-                    fp = hashlib.sha256(dumped.encode("utf-8")).hexdigest()[:16]
-                except (ValueError, RecursionError, TypeError) as exc:
-                    logger.debug("skip clone fingerprint in %s: %s", fpath, exc)
-                    continue
-                buckets[fp].append(
-                    {
-                        "file": rel,
-                        "line": getattr(node, "lineno", 1),
-                        "name": node.name,
-                        "statements": stmt_cnt,
-                    }
-                )
 
+def _fingerprint_body(body: list[ast.stmt]) -> str:
+    """Short SHA-256 fingerprint of the identifier-normalised function body."""
+    cloned = ast.Module(body=body, type_ignores=[])
+    norm = _AstNormalizer().visit(cloned)
+    dumped = ast.dump(norm, annotate_fields=False, include_attributes=False)
+    return hashlib.sha256(dumped.encode("utf-8")).hexdigest()[:16]
+
+
+def _group_clones(buckets: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any]]:
+    """Clone groups (>= 2 distinct locations sharing a fingerprint), most duplicated first."""
     clone_groups: list[dict[str, Any]] = []
     for fp, items in buckets.items():
         if len(items) < 2:
@@ -166,6 +144,45 @@ def analyze_semantic_clones(
         )
 
     clone_groups.sort(key=lambda g: (-int(g["occurrences"]), -int(g["statements"]), g["fingerprint"]))
+    return clone_groups
+
+
+def analyze_semantic_clones(
+    project_dir: Path,
+    max_files: int = 2000,
+    min_statements: int = 8,
+) -> dict[str, Any]:
+    """Detect AST-normalized semantic code clones across Python functions >= min_statements (ADR-080 P2.2)."""
+    project_dir = Path(project_dir).resolve()
+    buckets: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    funcs_analyzed = 0
+
+    for rel, fpath, tree in _iter_clone_candidate_files(project_dir, max_files):
+        for node in ast.walk(tree):
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            if node.name.startswith("__") and node.name.endswith("__"):
+                continue
+            body = _strip_docstring(list(node.body))
+            stmt_cnt = _count_statements(body)
+            if stmt_cnt < min_statements:
+                continue
+            funcs_analyzed += 1
+            try:
+                fp = _fingerprint_body(body)
+            except (ValueError, RecursionError, TypeError) as exc:
+                logger.debug("skip clone fingerprint in %s: %s", fpath, exc)
+                continue
+            buckets[fp].append(
+                {
+                    "file": rel,
+                    "line": getattr(node, "lineno", 1),
+                    "name": node.name,
+                    "statements": stmt_cnt,
+                }
+            )
+
+    clone_groups = _group_clones(buckets)
     dup_funcs = sum(int(g["occurrences"]) for g in clone_groups)
     return {
         "method": "python_ast_normalized_v1",

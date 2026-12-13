@@ -93,32 +93,17 @@ def _backend_fallback(fallback: str, stem_tokens: list[str], prod_domains: set[s
     return fallback
 
 
-def _resolve_test_domain(rel: str, prod_domains: set[str]) -> str:
-    """Resolve a test file path to the best matching production domain bucket (ADR-080 P0.1)."""
-    base = _domain_bucket(rel)
-    if base in prod_domains:
-        return base
-
-    low_rel = rel.replace("\\", "/").lower()
-    parts = [p for p in low_rel.split("/") if p]
+def _test_stem_tokens(parts: list[str]) -> list[str]:
+    """Name tokens (>= 2 chars) of a test file stem with ``test_`` / ``_test`` / ``.spec`` / ``.test`` removed."""
     stem = Path(parts[-1]).stem if parts else ""
     stem_clean = re.sub(r"^(?:test_)|(?:_test|\.spec|\.test)$", "", stem)
-    stem_tokens = [t for t in re.split(r"[_\-.]+", stem_clean) if len(t) >= 2]
+    return [t for t in re.split(r"[_\-.]+", stem_clean) if len(t) >= 2]
 
-    # Prefer domains sharing the same top-level root (backend/frontend/etc.)
-    root_prefix = parts[0] if parts else ""
-    scoped = [d for d in prod_domains if d.startswith(f"{root_prefix}/")] or list(prod_domains)
 
-    # 1. Exact folder token match in test path against prod domain leaf, then 2. filename stem token match
-    folder_tokens = [
-        p for p in parts[:-1] if p not in _TEST_SUBDIR_SKIP and p not in ("tests", "test", "backend", "frontend")
-    ]
-    for tokens in (folder_tokens, stem_tokens):
-        matched = _match_domain_leaf(tokens, scoped)
-        if matched:
-            return matched
-
-    # 3. Domain-specific prefix heuristics (e.g., backend/tests/test_x.py -> backend/app/services or backend/app)
+def _prefix_fallback_domain(
+    root_prefix: str, stem_tokens: list[str], prod_domains: set[str], scoped: list[str], base: str
+) -> str:
+    """Domain-specific prefix heuristics (e.g., backend/tests/test_x.py -> backend/app/services or backend/app)."""
     if root_prefix == "backend":
         for fallback in ("backend/app/services", "backend/app/api", "backend/app/core", "backend/app"):
             if fallback in prod_domains:
@@ -134,5 +119,31 @@ def _resolve_test_domain(rel: str, prod_domains: set[str]) -> str:
                 if tok in d.lower():
                     return d
         return sorted(prod_domains)[0]
-
     return base
+
+
+def _resolve_test_domain(rel: str, prod_domains: set[str]) -> str:
+    """Resolve a test file path to the best matching production domain bucket (ADR-080 P0.1)."""
+    base = _domain_bucket(rel)
+    if base in prod_domains:
+        return base
+
+    low_rel = rel.replace("\\", "/").lower()
+    parts = [p for p in low_rel.split("/") if p]
+    stem_tokens = _test_stem_tokens(parts)
+
+    # Prefer domains sharing the same top-level root (backend/frontend/etc.)
+    root_prefix = parts[0] if parts else ""
+    scoped = [d for d in prod_domains if d.startswith(f"{root_prefix}/")] or list(prod_domains)
+
+    # 1. Exact folder token match in test path against prod domain leaf, then 2. filename stem token match
+    folder_tokens = [
+        p for p in parts[:-1] if p not in _TEST_SUBDIR_SKIP and p not in ("tests", "test", "backend", "frontend")
+    ]
+    for tokens in (folder_tokens, stem_tokens):
+        matched = _match_domain_leaf(tokens, scoped)
+        if matched:
+            return matched
+
+    # 3. Prefix heuristics
+    return _prefix_fallback_domain(root_prefix, stem_tokens, prod_domains, scoped, base)

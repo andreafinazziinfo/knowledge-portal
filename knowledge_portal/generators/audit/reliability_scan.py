@@ -313,16 +313,10 @@ class ProductionScanner:
                 )
             )
 
-    def _check_call(self, node: ast.Call, ctx: _Ctx) -> None:
-        """SQLi AST, missing ``timeout=``, async blocking I/O, ``print()`` and DB N+1 in loops."""
-        lineno = getattr(node, "lineno", 1)
-        recv, fname = _call_name_parts(node)
-        kw_names = {kw.arg for kw in node.keywords if kw.arg}
-        nosec = self.has_nosec(lineno)
-        sinks = self.sinks
-
-        if fname in ("execute", "executemany", "raw") and node.args and not nosec and _is_dynamic_sql_arg(node.args[0]):
-            sinks.owasp_findings.append(
+    def _check_sql_injection(self, node: ast.Call, fname: str, lineno: int) -> None:
+        """Dynamic string interpolation in ``execute`` / ``executemany`` / ``raw`` calls."""
+        if fname in ("execute", "executemany", "raw") and node.args and _is_dynamic_sql_arg(node.args[0]):
+            self.sinks.owasp_findings.append(
                 {
                     "severity": "CRITICAL",
                     "rule": "SQL_INJECTION_AST",
@@ -332,45 +326,57 @@ class ProductionScanner:
                 }
             )
 
+    def _check_missing_timeout(self, node: ast.Call, recv: str, fname: str, lineno: int) -> None:
+        """HTTP / subprocess / urlopen calls without ``timeout=``."""
+        kw_names = {kw.arg for kw in node.keywords if kw.arg}
         needs_timeout = (
             (recv in _HTTP_CLIENTS and fname in _HTTP_TIMEOUT_CALLS)
             or (recv == "subprocess" and fname in _SUBPROCESS_CALLS)
             or fname == "urlopen"
         )
-        if not nosec and needs_timeout and "timeout" not in kw_names:
-            sinks.missing_timeout.append(
+        if needs_timeout and "timeout" not in kw_names:
+            self.sinks.missing_timeout.append(
                 {"path": self.rel, "line": lineno, "call": f"{recv}.{fname}" if recv else fname}
             )
 
-        if ctx.async_fn and not ctx.in_thread_offload and not nosec:
-            blocking_call = _classify_blocking_call(recv, fname)
-            if blocking_call:
-                sinks.async_blocking.append(
-                    {"path": self.rel, "line": lineno, "func": ctx.async_fn, "call": blocking_call}
+    def _check_async_blocking(self, recv: str, fname: str, lineno: int, ctx: _Ctx) -> None:
+        """Blocking I/O called directly inside an ``async def`` (not offloaded to a thread)."""
+        if not ctx.async_fn or ctx.in_thread_offload:
+            return
+        blocking_call = _classify_blocking_call(recv, fname)
+        if blocking_call:
+            self.sinks.async_blocking.append(
+                {"path": self.rel, "line": lineno, "func": ctx.async_fn, "call": blocking_call}
+            )
+            self.sinks.py_runtime_v2.append(
+                _runtime_finding(
+                    "CRITICAL",
+                    "ASYNC_BLOCKING_IO",
+                    self.rel,
+                    lineno,
+                    f"Blocking `{blocking_call}()` called directly inside `async def {ctx.async_fn}()`.",
+                    _REMEDIATION_ASYNC_BLOCKING,
                 )
-                sinks.py_runtime_v2.append(
-                    _runtime_finding(
-                        "CRITICAL",
-                        "ASYNC_BLOCKING_IO",
-                        self.rel,
-                        lineno,
-                        f"Blocking `{blocking_call}()` called directly inside `async def {ctx.async_fn}()`.",
-                        _REMEDIATION_ASYNC_BLOCKING,
-                    )
-                )
+            )
 
-        if not self.is_cli and recv == "" and fname == "print" and not nosec:
+    def _check_call(self, node: ast.Call, ctx: _Ctx) -> None:
+        """SQLi AST, missing ``timeout=``, async blocking I/O, ``print()`` and DB N+1 in loops."""
+        lineno = getattr(node, "lineno", 1)
+        recv, fname = _call_name_parts(node)
+        if self.has_nosec(lineno):
+            return
+        sinks = self.sinks
+
+        self._check_sql_injection(node, fname, lineno)
+        self._check_missing_timeout(node, recv, fname, lineno)
+        self._check_async_blocking(recv, fname, lineno, ctx)
+
+        if not self.is_cli and recv == "" and fname == "print":
             sinks.counters["prod_print_count"] += 1
             if len(sinks.obs_samples) < 20:
                 sinks.obs_samples.append({"kind": "print()", "path": self.rel, "line": lineno})
 
-        if (
-            ctx.in_loop
-            and fname in _DB_QUERY_METHODS
-            and not nosec
-            and recv
-            and any(h in recv for h in _DB_RECEIVER_HINTS)
-        ):
+        if ctx.in_loop and fname in _DB_QUERY_METHODS and recv and any(h in recv for h in _DB_RECEIVER_HINTS):
             sinks.n_plus_one.append({"path": self.rel, "line": lineno, "call": f"{recv}.{fname}()"})
 
 
