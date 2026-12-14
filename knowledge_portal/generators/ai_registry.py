@@ -219,7 +219,7 @@ def generate_ai_registry(project_dir: Path, data_dir: Path, max_files: int = 250
     scanned = 0
 
     for root, dirs, files in os.walk(project_dir):
-        dirs[:] = [d for d in dirs if d not in _IGNORE_DIRS and not d.startswith(".")]
+        dirs[:] = sorted(d for d in dirs if d not in _IGNORE_DIRS and not d.startswith("."))
         for fname in files:
             if scanned >= max_files:
                 break

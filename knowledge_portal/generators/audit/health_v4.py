@@ -217,7 +217,7 @@ def _candidate_files(project_dir: Path, max_files: int) -> Any:
     """Yield (path, rel, ext, size_bytes) for scannable files, honouring the max_files cap per directory."""
     scanned = 0
     for root, dirs, files in os.walk(project_dir):
-        dirs[:] = [d for d in dirs if d not in _IGNORE_DIRS and not d.startswith(".")]
+        dirs[:] = sorted(d for d in dirs if d not in _IGNORE_DIRS and not d.startswith("."))
         for fname in files:
             if scanned >= max_files:
                 break

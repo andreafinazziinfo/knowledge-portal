@@ -383,7 +383,7 @@ def generate_module_cards(project_dir: Path, data_dir: Path) -> dict[str, Any]:
     token_counts: list[int] = []
 
     for root, dirs, files in os.walk(project_dir):
-        dirs[:] = [d for d in dirs if d not in _IGNORE_DIRS and not d.startswith(".")]
+        dirs[:] = sorted(d for d in dirs if d not in _IGNORE_DIRS and not d.startswith("."))
         for fname in sorted(files):
             fpath = Path(root) / fname
             ext = fpath.suffix.lower()

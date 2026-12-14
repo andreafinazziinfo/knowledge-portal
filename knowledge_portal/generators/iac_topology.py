@@ -292,7 +292,7 @@ _FILE_RULES: list[tuple[Callable[[str, str], bool], Callable[[_IacState, Path, s
 def _walk_iac_files(project_dir: Path, st: _IacState) -> None:
     """Walk the project and dispatch each IaC file to its handler."""
     for root, dirs, files in os.walk(project_dir):
-        dirs[:] = [d for d in dirs if d not in _IGNORE_DIRS and (not d.startswith(".") or d == ".github")]
+        dirs[:] = sorted(d for d in dirs if d not in _IGNORE_DIRS and (not d.startswith(".") or d == ".github"))
         for fname in files:
             fpath = Path(root) / fname
             rel = str(fpath.relative_to(project_dir)).replace("\\", "/")

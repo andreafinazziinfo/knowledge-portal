@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import time
 
 import pytest
@@ -9,6 +10,18 @@ import pytest
 from knowledge_portal.codemode.errors import CodeModeLimitError, CodeModeSecurityError
 from knowledge_portal.codemode.isolation import execute_codemode
 from knowledge_portal.codemode.sdk_reference import get_codemode_sdk_reference
+
+
+# Per-call process isolation needs fork() and the POSIX `resource` module: it does not exist on Windows,
+# where execute_codemode() deliberately falls back to inline execution.
+requires_process_isolation = pytest.mark.skipif(
+    sys.platform == "win32", reason="process isolation (fork + rlimits) is POSIX-only; Windows runs inline by design"
+)
+# RLIMIT_AS is only applied where the current VM size is readable (/proc, i.e. Linux); macOS applies the CPU limit only.
+requires_address_space_limit = pytest.mark.skipif(
+    not sys.platform.startswith("linux"),
+    reason="RLIMIT_AS memory cap is only applied on Linux (needs /proc/self/statm)",
+)
 
 
 class FakeEngine:
@@ -19,6 +32,8 @@ class FakeEngine:
 
 @pytest.fixture(params=["process", "inline"])
 def mode(request, monkeypatch):
+    if request.param == "process" and sys.platform == "win32":
+        pytest.skip("process isolation is POSIX-only; Windows runs inline by design")
     if request.param == "inline":
         monkeypatch.setenv("PORTAL_CODEMODE_ISOLATION", "inline")
     else:
@@ -63,6 +78,7 @@ def test_range_rejects_non_int_args(mode):
         execute_codemode(FakeEngine(), "result = list(range(2.5))")
 
 
+@requires_process_isolation
 def test_process_timeout_kills_runaway(monkeypatch):
     monkeypatch.delenv("PORTAL_CODEMODE_ISOLATION", raising=False)
     monkeypatch.setenv("PORTAL_CODEMODE_TIMEOUT_S", "0.3")
@@ -78,6 +94,8 @@ def test_process_timeout_kills_runaway(monkeypatch):
     assert time.monotonic() - t0 < 10
 
 
+@requires_process_isolation
+@requires_address_space_limit
 def test_process_memory_limit_is_enforced(monkeypatch):
     monkeypatch.delenv("PORTAL_CODEMODE_ISOLATION", raising=False)
     monkeypatch.setenv("PORTAL_CODEMODE_MAX_MEM_MB", "64")
@@ -90,6 +108,7 @@ def test_process_memory_limit_is_enforced(monkeypatch):
         execute_codemode(Hog(), "result = portal.search('x')")
 
 
+@requires_process_isolation
 def test_exception_types_preserved_across_process_boundary(monkeypatch):
     monkeypatch.delenv("PORTAL_CODEMODE_ISOLATION", raising=False)
     with pytest.raises(CodeModeSecurityError, match="private"):
@@ -106,6 +125,7 @@ def test_exception_types_preserved_across_process_boundary(monkeypatch):
     assert not isinstance(ei.value, (CodeModeLimitError, CodeModeSecurityError))
 
 
+@requires_process_isolation
 def test_isolation_flag_reported(monkeypatch):
     monkeypatch.delenv("PORTAL_CODEMODE_ISOLATION", raising=False)
     assert execute_codemode(FakeEngine(), "result = 1")["isolation"] == "process"

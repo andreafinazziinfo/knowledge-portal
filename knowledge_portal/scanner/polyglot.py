@@ -99,7 +99,7 @@ class PolyglotScanner(
         """Scan the tree (SQL first within each directory) and return ``(nodes, edges)``."""
         supported_exts = set(_EXTENSION_PARSERS)
         for root, dirs, files in os.walk(self.target_dir):
-            dirs[:] = [d for d in dirs if d not in _IGNORE_DIRS and not d.startswith(".")]
+            dirs[:] = sorted(d for d in dirs if d not in _IGNORE_DIRS and not d.startswith("."))
             files.sort(key=lambda f: (0 if f.endswith(".sql") else 1, f))
 
             for fname in files:

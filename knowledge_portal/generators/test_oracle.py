@@ -132,7 +132,7 @@ def _build_source_index(project_dir: Path) -> tuple[dict[str, str], dict[str, st
     all_sources: set[str] = set()
 
     for root, dirs, files in os.walk(project_dir):
-        dirs[:] = [d for d in dirs if d not in _IGNORE_DIRS and not d.startswith(".")]
+        dirs[:] = sorted(d for d in dirs if d not in _IGNORE_DIRS and not d.startswith("."))
         for fname in files:
             fpath = Path(root) / fname
             rel = str(fpath.relative_to(project_dir)).replace("\\", "/")
@@ -535,7 +535,7 @@ def generate_test_oracle(project_dir: Path, data_dir: Path) -> dict[str, Any]:
     symbol_to_tests_raw: dict[str, list[str]] = defaultdict(list)
 
     for root, dirs, files in os.walk(project_dir):
-        dirs[:] = [d for d in dirs if d not in _IGNORE_DIRS and not d.startswith(".")]
+        dirs[:] = sorted(d for d in dirs if d not in _IGNORE_DIRS and not d.startswith("."))
         for fname in sorted(files):
             fpath = Path(root) / fname
             rel = str(fpath.relative_to(project_dir)).replace("\\", "/")
