@@ -8,7 +8,7 @@ Legenda: 🖥️ sul tuo PC Windows 11 · 🐧 sul mini PC Proxmox (Linux, Docke
 
 ## 1. Catena di PR #11 → #18 (🌐)
 
-**La catena è stata unita in `main`** (merge commit, in ordine). Restano la verifica del primo giro di CI e le azioni
+**La catena è stata unita in `main`** (merge commit, in ordine). La prima CI completa è verde (corretta con la PR #20). Restano le azioni
 sotto. Per riferimento, l'ordine di merge era:
 
 | Ordine | PR | Contenuto |
@@ -23,8 +23,8 @@ sotto. Per riferimento, l'ordine di merge era:
 | 8 | #18 | Ultimo giro: scan 2× più veloce, portabilità Windows/macOS, architettura completata (generatori divisi, complessità ≤ 20, facciate deprecate), lint frontend (ESLint e Prettier in CI), accessibilità a 0, correzioni FTS e disconnessioni client. |
 
 - [x] Unire in ordine **#11 → #18** con **"Create a merge commit"** (fatto).
-- [ ] **Prima esecuzione della CI** su `main`: da verificare (prima nessun workflow era girato, tranne il controllo delle
-      prestazioni). Ora comprende anche il job `frontend-lint` (ESLint e Prettier, richiede Node 20 e `npm ci`). Cosa guardare e come riprodurre ogni job in locale è in `docs/CI_FIRST_RUN.md`, con i comandi PowerShell e Docker per riprodurre ogni job.
+- [x] **Prima esecuzione della CI** su `main`: verde su Linux, Windows e macOS dopo la PR #20 (ordine deterministico
+      delle cartelle nello scan, test del sandbox saltati dove la piattaforma non ha l'isolamento). Ora comprende anche il job `frontend-lint` (ESLint e Prettier, richiede Node 20 e `npm ci`). Cosa guardare e come riprodurre ogni job in locale è in `docs/CI_FIRST_RUN.md`, con i comandi PowerShell e Docker per riprodurre ogni job.
       I punti più a rischio sono i job Windows e macOS e il workflow Docker. Se qualcosa fallisce, basta
       chiedere: i log si possono leggere e correggere da qui.
 
@@ -59,7 +59,8 @@ sotto. Per riferimento, l'ordine di merge era:
 
 ## 3. Prova sul PC Windows (🖥️)
 
-La matrice CI include Windows, ma una prova reale prima del merge riduce le sorprese. In PowerShell:
+La matrice CI su Windows è verde; una prova reale sul PC resta utile per l'uso quotidiano. Nota: su Windows Code Mode
+gira senza isolamento di processo, quindi non attivare `PORTAL_ENABLE_CODEMODE` su un server Windows esposto. In PowerShell:
 
 ```powershell
 git clone https://github.com/andreafinazziinfo/knowledge-portal; cd knowledge-portal

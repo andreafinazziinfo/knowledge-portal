@@ -9,8 +9,8 @@ di Claude in cloud. In fondo c'è il prompt pronto da incollare.
 completati i lavori che puntavano alle sezioni più basse (architettura 8,0, performance 7,5, frontend 8,5,
 affidabilità 8,5); il voto per sezione va **rimisurato** con l'audit finale, non è stato ancora rifatto.
 
-**Catena di PR #11 → #18: unita in `main`** (con "Create a merge commit"). Resta: verifica della CI al primo giro su
-`main` e i follow-up locali del proprietario (`docs/FOLLOWUP_MANUALE.md`).
+**Catena di PR #11 → #18: unita in `main`** (con "Create a merge commit"). La prima CI completa su `main` è verde dopo la PR #20.
+Restano i follow-up locali del proprietario (`docs/FOLLOWUP_MANUALE.md`).
 
 | PR | Branch | Contenuto |
 |---|---|---|
@@ -38,8 +38,8 @@ Cosa è stato fatto in #18 (ora in `main`):
   ora condivisi per file; le disconnessioni dei client non generano più errori rumorosi; il fuzzer XSS ora legge davvero i
   dati avvelenati (prima serviva dati puliti e non dimostrava nulla), con autoverifica e fallimento su ogni 5xx.
 
-I workflow di GitHub erano girati solo sulle PR verso `main`; con la catena unita il primo giro completo avviene su
-`main` e va ancora verificato. Cosa aspettarsi e come leggere i fallimenti è in
+I workflow di GitHub erano girati solo sulle PR verso `main`; con la catena unita il primo giro completo è avvenuto su
+`main`: falliti solo i test della matrice (ordine dello scan, sandbox su Windows/macOS), corretti nella PR #20. Cosa aspettarsi e come leggere i fallimenti è in
 `docs/CI_FIRST_RUN.md`.
 
 ## Lavori rimasti
@@ -48,8 +48,8 @@ I lavori di architettura e di lint frontend sono **fatti** e integrati in `main`
 cancellati). La catena è unita; resta:
 
 1. ~~Unire le PR #11 → #18~~ (fatto).
-2. **Primo giro di CI su `main`** e correzione di ciò che fallisce (Windows, macOS, Docker, release, `frontend-lint`),
-   leggendo i log con `gh`, ognuna in una PR dedicata.
+2. ~~Primo giro di CI su `main`~~ (fatto: verde dopo la PR #20). Restano da decidere i 2 avvisi CodeQL della #11
+   dalla UI di GitHub (Security → Code scanning): il token della sessione non può leggerli.
 3. **Audit finale** con i voti per sezione (stessi pesi del report precedente) per verificare il 9+; se non ci si arriva,
    un ultimo giro mirato.
 4. Aggiornare `docs/FOLLOWUP_MANUALE.md` e questo file.
