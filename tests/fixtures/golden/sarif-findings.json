@@ -1,0 +1,18 @@
+{
+ "available": false,
+ "findings": [],
+ "generated_at": "<volatile>",
+ "schema_version": "1.0",
+ "summary": {
+  "available": false,
+  "by_severity": {},
+  "by_tool": {},
+  "critical": 0,
+  "high": 0,
+  "low": 0,
+  "medium": 0,
+  "sources": [],
+  "sources_count": 0,
+  "total": 0
+ }
+}

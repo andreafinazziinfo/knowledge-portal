@@ -1,0 +1,132 @@
+{
+ "_meta": "<meta>",
+ "flows": [
+  {
+   "call_chain": [],
+   "category": "service_flow",
+   "description": "Core flow __init__()",
+   "entrypoint": {
+    "file": "app/services/order_service.py",
+    "function": "__init__",
+    "line": 6
+   },
+   "id": "flow_auto_py_fn_app_services_order_service_py___init__",
+   "method": null,
+   "name": "Flow: __init__()",
+   "route": null,
+   "tables_accessed": []
+  },
+  {
+   "call_chain": [],
+   "category": "service_flow",
+   "description": "Core flow create_order()",
+   "entrypoint": {
+    "file": "app/services/order_service.py",
+    "function": "create_order",
+    "line": 10
+   },
+   "id": "flow_auto_py_fn_app_services_order_service_py_create_order",
+   "method": null,
+   "name": "Flow: create_order()",
+   "route": null,
+   "tables_accessed": []
+  },
+  {
+   "call_chain": [],
+   "category": "service_flow",
+   "description": "Core flow __init__()",
+   "entrypoint": {
+    "file": "app/services/user_service.py",
+    "function": "__init__",
+    "line": 5
+   },
+   "id": "flow_auto_py_fn_app_services_user_service_py___init__",
+   "method": null,
+   "name": "Flow: __init__()",
+   "route": null,
+   "tables_accessed": []
+  },
+  {
+   "call_chain": [],
+   "category": "service_flow",
+   "description": "Core flow register_user()",
+   "entrypoint": {
+    "file": "app/services/user_service.py",
+    "function": "register_user",
+    "line": 8
+   },
+   "id": "flow_auto_py_fn_app_services_user_service_py_register_user",
+   "method": null,
+   "name": "Flow: register_user()",
+   "route": null,
+   "tables_accessed": []
+  },
+  {
+   "call_chain": [],
+   "category": "service_flow",
+   "description": "Core flow get_user()",
+   "entrypoint": {
+    "file": "app/services/user_service.py",
+    "function": "get_user",
+    "line": 13
+   },
+   "id": "flow_auto_py_fn_app_services_user_service_py_get_user",
+   "method": null,
+   "name": "Flow: get_user()",
+   "route": null,
+   "tables_accessed": []
+  },
+  {
+   "call_chain": [],
+   "category": "service_flow",
+   "description": "Core flow __init__()",
+   "entrypoint": {
+    "file": "app/models/order.py",
+    "function": "__init__",
+    "line": 3
+   },
+   "id": "flow_auto_py_fn_app_models_order_py___init__",
+   "method": null,
+   "name": "Flow: __init__()",
+   "route": null,
+   "tables_accessed": []
+  },
+  {
+   "call_chain": [],
+   "category": "service_flow",
+   "description": "Core flow mark_completed()",
+   "entrypoint": {
+    "file": "app/models/order.py",
+    "function": "mark_completed",
+    "line": 9
+   },
+   "id": "flow_auto_py_fn_app_models_order_py_mark_completed",
+   "method": null,
+   "name": "Flow: mark_completed()",
+   "route": null,
+   "tables_accessed": []
+  },
+  {
+   "call_chain": [],
+   "category": "service_flow",
+   "description": "Core flow __init__()",
+   "entrypoint": {
+    "file": "app/models/user.py",
+    "function": "__init__",
+    "line": 3
+   },
+   "id": "flow_auto_py_fn_app_models_user_py___init__",
+   "method": null,
+   "name": "Flow: __init__()",
+   "route": null,
+   "tables_accessed": []
+  }
+ ],
+ "summary": {
+  "categories": [
+   "service_flow"
+  ],
+  "total_flows": 8
+ },
+ "version": "1.0.0"
+}

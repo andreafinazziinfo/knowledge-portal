@@ -1,0 +1,12 @@
+{
+ "_meta": "<meta>",
+ "schema_version": "1.1.0",
+ "summary": {
+  "caggs_count": 0,
+  "compressed_count": 0,
+  "hypertables_count": 0,
+  "relationships_count": 0,
+  "total_tables": 0
+ },
+ "tables": []
+}

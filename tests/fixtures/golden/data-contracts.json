@@ -1,0 +1,36 @@
+{
+ "_meta": "<meta>",
+ "db_rw_matrix": [],
+ "error_taxonomy": {
+  "by_status_code": {},
+  "custom_exceptions": [],
+  "frontend_handlers": [],
+  "http_exceptions": []
+ },
+ "generated_at": "<volatile>",
+ "matched_schemas": [],
+ "proto_contracts": [],
+ "pydantic_models": [],
+ "schema_drift": [],
+ "schema_version": "1.0",
+ "summary": {
+  "custom_exceptions_count": 0,
+  "db_rw_tables_count": 0,
+  "fe_error_handlers_count": 0,
+  "http_exceptions_count": 0,
+  "http_status_breakdown": {},
+  "matched_schemas_count": 0,
+  "orphan_tables_count": 0,
+  "proto_enums_count": 0,
+  "proto_files_count": 0,
+  "proto_messages_count": 0,
+  "proto_rpcs_count": 0,
+  "pydantic_models_count": 0,
+  "schema_drift_count": 0,
+  "ts_types_count": 0,
+  "untyped_routes_count": 0,
+  "untyped_routes_pct": 0.0
+ },
+ "ts_types": [],
+ "untyped_routes": []
+}

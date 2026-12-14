@@ -1,0 +1,22 @@
+{
+ "_meta": "<meta>",
+ "cross_stack_edges": [],
+ "generated_at": "<volatile>",
+ "schema_version": "1.0",
+ "slices": [],
+ "stores": [],
+ "summary": {
+  "by_feature": {},
+  "components_count": 0,
+  "cross_stack_edges_count": 0,
+  "exact_matches": 0,
+  "features_count": 0,
+  "god_stores_count": 0,
+  "matched_endpoints_count": 0,
+  "parameterized_matches": 0,
+  "stores_count": 0,
+  "total_slices": 0,
+  "unmatched_fe_calls_count": 0
+ },
+ "unmatched_calls": []
+}

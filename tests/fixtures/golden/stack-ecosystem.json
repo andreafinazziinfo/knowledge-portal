@@ -1,0 +1,32 @@
+{
+ "_meta": "<meta>",
+ "dependencies": [],
+ "docker_services": [],
+ "mobile_manifest": null,
+ "mobile_manifests": [],
+ "project": "sample_project",
+ "project_license": "Unknown",
+ "repositories": [],
+ "sbom_summary": {
+  "bom_format": "CycloneDX",
+  "copyleft_count": 0,
+  "licenses_detected": 0,
+  "project_license": "Unknown",
+  "sbom_file": "data/sbom.cdx.json",
+  "spec_version": "1.5",
+  "total_components": 0
+ },
+ "schema_version": "1.1.0",
+ "summary": {
+  "copyleft_count": 0,
+  "docker_services": 0,
+  "licenses_detected": 0,
+  "mobile_manifests_count": 0,
+  "node_dependencies": 0,
+  "python_dependencies": 0,
+  "repositories": 0,
+  "tools_and_ci": 0,
+  "total_dependencies": 0
+ },
+ "tools": []
+}

@@ -1,0 +1,22 @@
+{
+ "_meta": "<meta>",
+ "by_domain": {},
+ "by_status": {},
+ "duplicate_ids": {},
+ "edges": [],
+ "generated_at": "<volatile>",
+ "nodes": [],
+ "runbooks": [],
+ "schema_version": "1.0",
+ "summary": {
+  "accepted_count": 0,
+  "duplicate_ids_count": 0,
+  "edges_count": 0,
+  "proposed_count": 0,
+  "superseded_count": 0,
+  "total_adrs": 0,
+  "total_runbook_steps": 0,
+  "total_runbooks": 0
+ },
+ "total_adrs": 0
+}

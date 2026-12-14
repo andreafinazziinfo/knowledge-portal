@@ -1,0 +1,50 @@
+name: Mutation Testing (weekly, non-blocking)
+
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mutmut:
+    name: mutmut on security-critical modules
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    # Informational: a low score never blocks merges, it is reported in the job summary.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install Package & test extras
+        run: |
+          python -m pip install --upgrade pip setuptools
+          pip install -e ".[test]"
+      - name: Run mutmut (gitsafe, path safety, Code Mode limits)
+        run: |
+          mutmut run \
+            'knowledge_portal.core.gitsafe.*' \
+            'knowledge_portal.server.x_safe_resolve*' \
+            'knowledge_portal.server.x_is_text_file_allowed*' \
+            'knowledge_portal.server.x__part_violations*' \
+            'knowledge_portal.codemode_sandbox.x__*' \
+            'knowledge_portal.codemode_sandbox.x_execute*' \
+            'knowledge_portal.codemode_sandbox.x__SafeAstEvaluator__*' || true
+      - name: Summarise results
+        if: always()
+        run: |
+          {
+            echo "## Mutation results"
+            echo '```'
+            mutmut results || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

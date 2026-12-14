@@ -1,0 +1,22 @@
+{
+ "_meta": "<meta>",
+ "blind_spots": [],
+ "generated_at": "<volatile>",
+ "schema_version": "1.0",
+ "source_to_tests": {},
+ "summary": {
+  "blind_spots_count": 0,
+  "by_tier": {
+   "fast": 0,
+   "medium": 0,
+   "slow": 0
+  },
+  "mapped_sources": 0,
+  "mapped_symbols": 0,
+  "total_source_files": 4,
+  "total_test_cases": 0,
+  "total_test_files": 0
+ },
+ "symbol_to_tests": {},
+ "tests": {}
+}

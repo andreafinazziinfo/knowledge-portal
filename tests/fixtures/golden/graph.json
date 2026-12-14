@@ -1,0 +1,182 @@
+{
+ "_meta": "<meta>",
+ "edges": [
+  {
+   "source": "app/services/order_service.py",
+   "target": "app/models/order.py",
+   "type": "imports"
+  },
+  {
+   "source": "app/services/order_service.py",
+   "target": "app/services/user_service.py",
+   "type": "imports"
+  },
+  {
+   "source": "app/services/user_service.py",
+   "target": "app/models/user.py",
+   "type": "imports"
+  }
+ ],
+ "labels": {
+  "0": "app/services",
+  "1": "app/models"
+ },
+ "nodes": [
+  {
+   "color": "#38bdf8",
+   "community": 0,
+   "degree": 2,
+   "doc": "",
+   "id": "py_cls_app_services_order_service_py_OrderService",
+   "label": "OrderService",
+   "lang": "python",
+   "path": "app/services/order_service.py",
+   "x": -500,
+   "y": -300
+  },
+  {
+   "color": "#38bdf8",
+   "community": 0,
+   "degree": 2,
+   "doc": "",
+   "id": "py_fn_app_services_order_service_py___init__",
+   "label": "__init__()",
+   "lang": "python",
+   "path": "app/services/order_service.py",
+   "x": -455,
+   "y": -300
+  },
+  {
+   "color": "#38bdf8",
+   "community": 0,
+   "degree": 2,
+   "doc": "",
+   "id": "py_fn_app_services_order_service_py_create_order",
+   "label": "create_order()",
+   "lang": "python",
+   "path": "app/services/order_service.py",
+   "x": -410,
+   "y": -300
+  },
+  {
+   "color": "#38bdf8",
+   "community": 0,
+   "degree": 2,
+   "doc": "",
+   "id": "py_cls_app_services_user_service_py_UserService",
+   "label": "UserService",
+   "lang": "python",
+   "path": "app/services/user_service.py",
+   "x": -365,
+   "y": -300
+  },
+  {
+   "color": "#38bdf8",
+   "community": 0,
+   "degree": 2,
+   "doc": "",
+   "id": "py_fn_app_services_user_service_py___init__",
+   "label": "__init__()",
+   "lang": "python",
+   "path": "app/services/user_service.py",
+   "x": -320,
+   "y": -300
+  },
+  {
+   "color": "#38bdf8",
+   "community": 0,
+   "degree": 2,
+   "doc": "",
+   "id": "py_fn_app_services_user_service_py_register_user",
+   "label": "register_user()",
+   "lang": "python",
+   "path": "app/services/user_service.py",
+   "x": -275,
+   "y": -300
+  },
+  {
+   "color": "#38bdf8",
+   "community": 0,
+   "degree": 2,
+   "doc": "",
+   "id": "py_fn_app_services_user_service_py_get_user",
+   "label": "get_user()",
+   "lang": "python",
+   "path": "app/services/user_service.py",
+   "x": -230,
+   "y": -300
+  },
+  {
+   "color": "#818cf8",
+   "community": 1,
+   "degree": 1,
+   "doc": "",
+   "id": "py_cls_app_models_order_py_Order",
+   "label": "Order",
+   "lang": "python",
+   "path": "app/models/order.py",
+   "x": -185,
+   "y": -300
+  },
+  {
+   "color": "#818cf8",
+   "community": 1,
+   "degree": 1,
+   "doc": "",
+   "id": "py_fn_app_models_order_py___init__",
+   "label": "__init__()",
+   "lang": "python",
+   "path": "app/models/order.py",
+   "x": -140,
+   "y": -300
+  },
+  {
+   "color": "#818cf8",
+   "community": 1,
+   "degree": 1,
+   "doc": "",
+   "id": "py_fn_app_models_order_py_mark_completed",
+   "label": "mark_completed()",
+   "lang": "python",
+   "path": "app/models/order.py",
+   "x": -95,
+   "y": -300
+  },
+  {
+   "color": "#818cf8",
+   "community": 1,
+   "degree": 1,
+   "doc": "",
+   "id": "py_cls_app_models_user_py_User",
+   "label": "User",
+   "lang": "python",
+   "path": "app/models/user.py",
+   "x": -50,
+   "y": -300
+  },
+  {
+   "color": "#818cf8",
+   "community": 1,
+   "degree": 1,
+   "doc": "",
+   "id": "py_fn_app_models_user_py___init__",
+   "label": "__init__()",
+   "lang": "python",
+   "path": "app/models/user.py",
+   "x": -5,
+   "y": -300
+  },
+  {
+   "color": "#818cf8",
+   "community": 1,
+   "degree": 1,
+   "doc": "",
+   "id": "py_fn_app_models_user_py_to_dict",
+   "label": "to_dict()",
+   "lang": "python",
+   "path": "app/models/user.py",
+   "x": 40,
+   "y": -300
+  }
+ ]
+}
