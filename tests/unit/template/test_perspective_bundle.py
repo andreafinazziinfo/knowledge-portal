@@ -1,5 +1,5 @@
 from knowledge_portal.server import PortalRequestHandler
-from unit._helpers import REPO_ROOT
+from unit._helpers import REPO_ROOT, read_view_source
 
 
 def test_wasm_mime_registered():
@@ -27,6 +27,7 @@ def test_data_explorer_view_is_airgapped():
     repo_root = REPO_ROOT
     explorer = repo_root / "template" / "views" / "data-explorer.html"
     assert explorer.is_file()
-    txt = explorer.read_text(encoding="utf-8")
+    txt = read_view_source(explorer)
     assert "https://" not in txt and "http://" not in txt
-    assert "../vendor/perspective/client/dist/cdn/perspective.js" in txt
+    # the module lives in views/js/, so the vendored bundle is two levels up
+    assert "../../vendor/perspective/client/dist/cdn/perspective.js" in txt

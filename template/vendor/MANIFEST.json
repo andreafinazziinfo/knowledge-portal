@@ -489,6 +489,30 @@
     {
       "files": [
         {
+          "path": "template/assets/dashboard-base.css",
+          "sha256": "e0f43a1838fe88f6f56c9006ff476edb99971eb13496a1aa40aa3f98faeb0822",
+          "size": 39965
+        }
+      ],
+      "license": "unknown",
+      "name": "unknown:dashboard-base.css",
+      "version": null
+    },
+    {
+      "files": [
+        {
+          "path": "template/assets/dashboard-light.css",
+          "sha256": "a45b00e7c1b218059d24118f8e928578106b831e97d215a54a659135eb3e98d2",
+          "size": 5863
+        }
+      ],
+      "license": "unknown",
+      "name": "unknown:dashboard-light.css",
+      "version": null
+    },
+    {
+      "files": [
+        {
           "path": "template/assets/vis-network.min.js",
           "sha256": "fd730e304a5b877a937a896be9536e7974dc473d8ac87fa66644bce52cb5f8e4",
           "size": 643839

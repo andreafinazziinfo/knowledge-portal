@@ -4,8 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Knowledge Portal — Live API &amp; Endpoint Explorer</title>
+  <script src="portal-core.js"></script>
   <script src="live-reload.js"></script>
-  <script src="../data/api_catalog.js" onerror="void(0)"></script>
+  <script src="../data/api_catalog.js"></script>
   <link rel="stylesheet" href="portal-theme.css?v=fp3">
   <script defer src="portal-ui.js?v=fp4"></script>
   <style>
@@ -57,10 +58,12 @@
     .ep-summary { font-size: 12px; color: var(--text-muted); margin-top: 6px; }
     .ep-details { margin-top: 9px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.05); display: flex; gap: 14px; flex-wrap: wrap; font-size: 11px; color: #a3a3a3; }
     .ep-link { color: #38bdf8; cursor: pointer; font-family: ui-monospace, monospace; text-decoration: underline; }
-    .empty { color: #737373; font-size: 13px; padding: 24px 0; text-align: center; }
+    .empty { color: #a1a1aa; font-size: 13px; padding: 24px 0; text-align: center; }
   </style>
 </head>
 <body>
+<main id="main" style="display:contents">
+<h1 style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap">Knowledge Portal — Live API &amp; Endpoint Explorer</h1>
   <header>
     <div class="brand">
       <div class="brand-icon">🔌</div>
@@ -71,21 +74,21 @@
     </div>
     <div class="controls">
       <div class="view-toggle">
-        <button id="view-native-btn" class="view-btn active" onclick="switchApiView('native')">📑 Routes &amp; Auth</button>
-        <button id="view-scalar-btn" class="view-btn" onclick="switchApiView('scalar')">⚡ OpenAPI JSON</button>
+        <button id="view-native-btn" class="view-btn active" data-action="switchApiView" data-arg="native">📑 Routes &amp; Auth</button>
+        <button id="view-scalar-btn" class="view-btn" data-action="switchApiView" data-arg="scalar">⚡ OpenAPI JSON</button>
       </div>
-      <input type="text" id="searchInput" class="search-box" placeholder="Filter path, tag, handler, file..." oninput="renderList()">
+      <input type="text" id="searchInput" class="search-box" placeholder="Filter path, tag, handler, file...">
     </div>
   </header>
 
   <div class="method-bar" id="methodBar">
-    <button class="m-chip active" onclick="selectMethod('ALL', this)">ALL</button>
-    <button class="m-chip" onclick="selectMethod('GET', this)">GET</button>
-    <button class="m-chip" onclick="selectMethod('POST', this)">POST</button>
-    <button class="m-chip" onclick="selectMethod('PUT', this)">PUT</button>
-    <button class="m-chip" onclick="selectMethod('PATCH', this)">PATCH</button>
-    <button class="m-chip" onclick="selectMethod('DELETE', this)">DELETE</button>
-    <button class="m-chip" onclick="selectMethod('WS', this)">WS</button>
+    <button class="m-chip active" data-action="selectMethod" data-arg="ALL">ALL</button>
+    <button class="m-chip" data-action="selectMethod" data-arg="GET">GET</button>
+    <button class="m-chip" data-action="selectMethod" data-arg="POST">POST</button>
+    <button class="m-chip" data-action="selectMethod" data-arg="PUT">PUT</button>
+    <button class="m-chip" data-action="selectMethod" data-arg="PATCH">PATCH</button>
+    <button class="m-chip" data-action="selectMethod" data-arg="DELETE">DELETE</button>
+    <button class="m-chip" data-action="selectMethod" data-arg="WS">WS</button>
   </div>
 
   <div class="main-wrap" id="nativeWrap">
@@ -95,109 +98,12 @@
   <div id="scalar-container" style="display:none;flex:1;overflow:auto;padding:20px 24px;background:#0f0f0f;">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
       <strong>Generated OpenAPI 3.1 Specification</strong>
-      <button class="m-chip active" onclick="downloadOpenApi()">⬇ Download openapi.json</button>
+      <button class="m-chip active" data-action="downloadOpenApi">⬇ Download openapi.json</button>
     </div>
     <pre id="openapiPre" style="background:#141414;border:1px solid #262626;border-radius:8px;padding:16px;font-size:12px;color:#d4d4d8;overflow:auto;max-height:76vh;"></pre>
   </div>
+</main>
 
-  <script>
-    let CATALOG = { summary: { total_endpoints: 0, total_tags: 0 }, tags: [], endpoints: [], openapi: {} };
-    let activeTag = 'ALL';
-    let activeMethod = 'ALL';
-
-    function esc(s) {
-      return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
-    }
-    function openInReader(filePath) {
-      if (!filePath) return;
-      try { window.parent.postMessage({ action: 'openFile', path: filePath }, '*'); } catch (_) {}
-    }
-    function selectTag(t) { activeTag = t; renderSidebar(); renderList(); }
-    function selectMethod(m, btn) {
-      activeMethod = m;
-      document.querySelectorAll('#methodBar .m-chip').forEach(b => b.classList.remove('active'));
-      if (btn) btn.classList.add('active');
-      renderList();
-    }
-    function switchApiView(mode) {
-      document.getElementById('view-native-btn').classList.toggle('active', mode === 'native');
-      document.getElementById('view-scalar-btn').classList.toggle('active', mode === 'scalar');
-      document.getElementById('nativeWrap').style.display = mode === 'native' ? 'flex' : 'none';
-      document.getElementById('methodBar').style.display = mode === 'native' ? 'flex' : 'none';
-      document.getElementById('scalar-container').style.display = mode === 'scalar' ? 'block' : 'none';
-    }
-    function downloadOpenApi() {
-      const blob = new Blob([JSON.stringify(CATALOG.openapi || {}, null, 2)], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'openapi.json';
-      a.click();
-    }
-
-    function renderSidebar() {
-      const eps = CATALOG.endpoints || [];
-      const counts = {};
-      eps.forEach(e => { counts[e.tag || 'General'] = (counts[e.tag || 'General'] || 0) + 1; });
-      const sb = document.getElementById('tagSidebar');
-      let html = `<div class="tag-item ${activeTag === 'ALL' ? 'active' : ''}" onclick="selectTag('ALL')"><span>All Tags</span><span>${eps.length}</span></div>`;
-      Object.keys(counts).sort().forEach(t => {
-        html += `<div class="tag-item ${activeTag === t ? 'active' : ''}" data-pcall="selectTag" data-parg="${esc(t)}"><span>${esc(t)}</span><span style="opacity:0.65;">${counts[t]}</span></div>`;
-      });
-      sb.innerHTML = html;
-    }
-
-    function renderList() {
-      const q = (document.getElementById('searchInput').value || '').trim().toLowerCase();
-      const eps = (CATALOG.endpoints || []).filter(e => {
-        if (activeTag !== 'ALL' && (e.tag || 'General') !== activeTag) return false;
-        if (activeMethod !== 'ALL' && e.method !== activeMethod) return false;
-        if (!q) return true;
-        return `${e.method} ${e.path} ${e.tag} ${e.summary} ${e.handler} ${e.file}`.toLowerCase().includes(q);
-      });
-      const el = document.getElementById('endpointsList');
-      if (!eps.length) {
-        el.innerHTML = '<div class="empty">No matching endpoints discovered.</div>';
-        return;
-      }
-      el.innerHTML = eps.map(e => `
-        <div class="ep-card">
-          <div class="ep-top">
-            <div class="ep-left">
-              <span class="method-badge m-${esc(e.method)}">${esc(e.method)}</span>
-              <span class="ep-path">${esc(e.path)}</span>
-              <span class="badge">${esc(e.tag || 'General')}</span>
-            </div>
-            <span class="auth-badge auth-${esc(e.auth || 'Public')}">${esc(e.auth || 'Public')}</span>
-          </div>
-          <div class="ep-summary">${esc(e.summary || '')}</div>
-          <div class="ep-details">
-            <span>Handler: <code>${esc(e.handler || '-')}</code></span>
-            <span>File: <span class="ep-link" data-pcall="openInReader" data-parg="${esc(e.file)}">${esc(e.file)}:${e.line || 1}</span></span>
-            ${e.response_model ? `<span>Response: <code>${esc(e.response_model)}</code></span>` : ''}
-            <span>Stack: ${esc(e.framework || 'HTTP')}</span>
-          </div>
-        </div>
-      `).join('');
-    }
-
-    async function init() {
-      let loaded = window.API_CATALOG || null;
-      if (!loaded) {
-        for (const url of ['/api/endpoints', '../data/api-catalog.json', 'data/api-catalog.json']) {
-          try {
-            const res = await fetch(url);
-            if (res.ok) { const j = await res.json(); if (j && Array.isArray(j.endpoints)) { loaded = j; break; } }
-          } catch (_) {}
-        }
-      }
-      if (loaded) CATALOG = loaded;
-      const s = CATALOG.summary || {};
-      document.getElementById('ep-stats-badge').textContent = `${s.total_endpoints ?? (CATALOG.endpoints || []).length} ENDPOINTS · ${s.total_tags ?? (CATALOG.tags || []).length} TAGS`;
-      document.getElementById('openapiPre').textContent = JSON.stringify(CATALOG.openapi || {}, null, 2);
-      renderSidebar();
-      renderList();
-    }
-    init();
-  </script>
+  <script src="js/api-catalog.js"></script>
 </body>
 </html>

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from unit._helpers import REPO_ROOT
+from unit._helpers import REPO_ROOT, read_view_source
 
 VIEWS_DIR = REPO_ROOT / "template" / "views"
 CDN_PATTERN = re.compile(
@@ -31,7 +31,7 @@ def test_existing_svg_views_wired_to_portal_svg_viewport() -> None:
         "data-ingestion.html",
     ]
     for name in wired_views:
-        html = (VIEWS_DIR / name).read_text(encoding="utf-8")
+        html = read_view_source(VIEWS_DIR / name)
         assert "<svg" in html, f"{name} missing <svg"
         assert "PortalSVGViewport.attach" in html, f"{name} missing PortalSVGViewport.attach"
         assert not CDN_PATTERN.search(html), f"{name} contains external CDN reference"
@@ -46,7 +46,7 @@ def test_five_new_oss_svg_charts_present_and_airgapped() -> None:
         "mission-control.html": ("renderSubSparkline", "arch-health-history.json", "<svg"),
     }
     for name, markers in expected.items():
-        html = (VIEWS_DIR / name).read_text(encoding="utf-8")
+        html = read_view_source(VIEWS_DIR / name)
         for m in markers:
             assert m in html, f"{name} missing marker {m!r}"
         assert not CDN_PATTERN.search(html), f"{name} contains external CDN reference"

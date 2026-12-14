@@ -29,7 +29,9 @@ def test_new_views_are_airgapped_zero_cdn_and_wired(view_name: str) -> None:
     assert "portal-ui.js" in content
 
     # Wired in dashboard.html
+    # The dashboard shell is dashboard.html plus its scripts under template/dashboard/ (no inline JS).
     dash = (tpl_dir / "dashboard.html").read_text(encoding="utf-8")
+    dash += "\n".join(f.read_text(encoding="utf-8") for f in sorted((tpl_dir / "dashboard").glob("*.js")))
     tab_id = view_name.replace(".html", "")
     assert f"views/{view_name}" in dash
     assert f"'{tab_id}'" in dash

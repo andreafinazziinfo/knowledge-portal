@@ -104,3 +104,21 @@ def _make_sample_portal(tmp_path: Path) -> tuple[Path, Path]:
     }
     (data_dir / "process-flows.json").write_text(json.dumps(flows), encoding="utf-8")
     return project_dir, data_dir
+
+
+def read_view_source(path) -> str:
+    """Return a view's HTML plus every local script it loads via ``<script src="js/...">``.
+
+    Views keep no inline code (strict CSP), so content checks must look at the HTML and its scripts.
+    """
+    import re
+    from pathlib import Path
+
+    view = Path(path)
+    html = view.read_text(encoding="utf-8")
+    parts = [html]
+    for src in re.findall(r'<script[^>]+src="(js/[^"?#]+)', html):
+        js = view.parent / src
+        if js.is_file():
+            parts.append(js.read_text(encoding="utf-8"))
+    return "\n".join(parts)

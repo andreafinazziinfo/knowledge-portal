@@ -301,6 +301,7 @@ def test_wave2_six_html_views_zero_cdn_and_dashboard_wired() -> None:
         assert not external_cdn_re.search(html), f"{vname} still references external CDN!"
 
     dashboard = (repo_root / "template" / "dashboard.html").read_text(encoding="utf-8")
+    dashboard += "\n".join(f.read_text(encoding="utf-8") for f in sorted((repo_root / "template" / "dashboard").glob("*.js")))
     for tab in ("vertical-slices", "test-oracle"):
         assert f"pane-{tab}" in dashboard
         assert f"views/{tab}.html" in dashboard
