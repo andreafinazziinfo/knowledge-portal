@@ -142,7 +142,7 @@ def _scan_js_ts_vue_dead_code(
     scanned = 0
 
     for root, dirs, files in os.walk(project_dir):
-        dirs[:] = [d for d in dirs if d not in _IGNORE_DIRS and not d.startswith(".")]
+        dirs[:] = sorted(d for d in dirs if d not in _IGNORE_DIRS and not d.startswith("."))
         for fname in sorted(files):
             if scanned >= max_files:
                 break

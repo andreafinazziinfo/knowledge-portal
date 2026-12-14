@@ -330,7 +330,7 @@ def _scan_route_files(project_dir: Path, max_files: int) -> tuple[list[dict[str,
     seen: set[tuple[str, str, str]] = set()
     scanned = 0
     for root, dirs, files in os.walk(project_dir):
-        dirs[:] = [d for d in dirs if d not in _IGNORE_DIRS and not d.startswith(".")]
+        dirs[:] = sorted(d for d in dirs if d not in _IGNORE_DIRS and not d.startswith("."))
         for fname in files:
             if scanned >= max_files:
                 break

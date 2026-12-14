@@ -77,7 +77,7 @@ def _find_stale_docs(project_dir: Path, changed_set: set[str], token_to_code: di
     """Markdown docs / llms.txt that mention changed code but were not themselves changed."""
     stale_docs: list[dict[str, Any]] = []
     for root, dirs, files in os.walk(project_dir):
-        dirs[:] = [d for d in dirs if d not in _IGNORE_DIRS and not d.startswith(".")]
+        dirs[:] = sorted(d for d in dirs if d not in _IGNORE_DIRS and not d.startswith("."))
         for fname in files:
             if not fname.endswith(".md") and fname != "llms.txt":
                 continue
@@ -103,7 +103,7 @@ def _find_impacted_tests(project_dir: Path, code_changed: list[str]) -> list[str
     stems = {Path(c).stem.lower() for c in code_changed if len(Path(c).stem) >= 4}
     if stems:
         for root, dirs, files in os.walk(project_dir):
-            dirs[:] = [d for d in dirs if d not in _IGNORE_DIRS and not d.startswith(".")]
+            dirs[:] = sorted(d for d in dirs if d not in _IGNORE_DIRS and not d.startswith("."))
             for fname in files:
                 low = fname.lower()
                 is_test_name = low.startswith("test_") or ".spec." in low or ".test." in low
