@@ -9,12 +9,24 @@ from __future__ import annotations
 
 import ast
 import json
+import math
 import operator
+import os
+import signal
+import warnings
 from typing import Any, Callable
 
 MAX_STEPS = 5000
 MAX_OUTPUT_BYTES = 32_768
 MAX_CODE_BYTES = 8_192
+MAX_RANGE = 10_000
+MAX_STR_LEN = 1_000_000
+MAX_COLLECTION_LEN = 100_000
+MAX_INT_BITS = 256
+
+DEFAULT_TIMEOUT_S = 5.0
+DEFAULT_MAX_MEM_MB = 512
+_TIMEOUT_MARGIN_S = 1.0
 
 
 class CodeModeSecurityError(ValueError):
@@ -59,6 +71,112 @@ _SAFE_STR_METHODS = frozenset({
     "lower", "upper", "strip", "lstrip", "rstrip", "startswith", "endswith",
     "split", "rsplit", "join", "replace", "find", "count",
 })
+
+
+_SEQ_TYPES = (str, bytes, list, tuple)
+_COLLECTION_TYPES = (list, tuple, set, frozenset, dict)
+
+
+def _seq_cap(value: Any) -> int:
+    return MAX_STR_LEN if isinstance(value, (str, bytes)) else MAX_COLLECTION_LEN
+
+
+def _check_value(value: Any) -> Any:
+    """Raise CodeModeLimitError if `value` is oversized; otherwise return it."""
+    if isinstance(value, (str, bytes)):
+        if len(value) > MAX_STR_LEN:
+            raise CodeModeLimitError(f"String/bytes result exceeds {MAX_STR_LEN} characters")
+    elif isinstance(value, _COLLECTION_TYPES):
+        if len(value) > MAX_COLLECTION_LEN:
+            raise CodeModeLimitError(f"Collection result exceeds {MAX_COLLECTION_LEN} items")
+    elif isinstance(value, int) and not isinstance(value, bool):
+        if value.bit_length() > MAX_INT_BITS:
+            raise CodeModeLimitError(f"Integer result exceeds {MAX_INT_BITS} bits")
+    return value
+
+
+def _consume(iterable: Any, cap: int = MAX_COLLECTION_LEN) -> list[Any]:
+    """Materialise an iterable, raising CodeModeLimitError past `cap` items."""
+    try:
+        if len(iterable) > cap:
+            raise CodeModeLimitError(f"Iterable exceeds {cap} items")
+    except TypeError:
+        pass
+    out: list[Any] = []
+    for item in iterable:
+        out.append(item)
+        if len(out) > cap:
+            raise CodeModeLimitError(f"Iterable exceeds {cap} items")
+    return out
+
+
+def _safe_range(*args: Any) -> range:
+    if not 1 <= len(args) <= 3:
+        raise CodeModeSecurityError("range() takes 1 to 3 arguments")
+    if any(type(a) is not int for a in args):
+        raise CodeModeSecurityError("range() arguments must be integers")
+    r = range(*args)
+    try:
+        n = len(r)
+    except OverflowError:
+        raise CodeModeLimitError("range limit exceeded") from None
+    if n > MAX_RANGE:
+        raise CodeModeLimitError(f"range limit exceeded (max {MAX_RANGE} items)")
+    return r
+
+
+def _safe_list(iterable: Any = ()) -> list[Any]:
+    return _consume(iterable)
+
+
+def _safe_tuple(iterable: Any = ()) -> tuple[Any, ...]:
+    return tuple(_consume(iterable))
+
+
+def _safe_set(iterable: Any = ()) -> set[Any]:
+    return set(_consume(iterable))
+
+
+def _safe_dict(*args: Any, **kwargs: Any) -> dict[Any, Any]:
+    if len(args) > 1:
+        raise TypeError("dict expected at most 1 argument")
+    if args:
+        src = args[0]
+        return dict(src if isinstance(src, dict) else _consume(src), **kwargs)
+    return dict(**kwargs)
+
+
+def _safe_any(iterable: Any) -> bool:
+    return any(_consume(iterable))
+
+
+def _safe_all(iterable: Any) -> bool:
+    return all(_consume(iterable))
+
+
+def _safe_enumerate(iterable: Any, start: int = 0) -> list[tuple[int, Any]]:
+    return list(enumerate(_consume(iterable), start))
+
+
+def _safe_zip(*iterables: Any) -> list[tuple[Any, ...]]:
+    return list(zip(*[_consume(i) for i in iterables]))
+
+
+def _safe_sum(iterable: Any, start: Any = 0) -> Any:
+    if isinstance(start, bool) or not isinstance(start, (int, float)):
+        raise CodeModeSecurityError("sum() start must be a number")
+    return sum(_consume(iterable), start)
+
+
+def _minmax(fn: Callable[..., Any]) -> Callable[..., Any]:
+    def _wrapped(*args: Any, **kwargs: Any) -> Any:
+        if not set(kwargs) <= {"key", "default"}:
+            raise CodeModeSecurityError(f"{fn.__name__}() got unsupported keyword arguments")
+        if len(args) == 1:
+            args = (_consume(args[0]),)
+        return fn(*args, **kwargs)
+
+    return _wrapped
 
 
 class PortalReadOnlySDK:
@@ -219,23 +337,23 @@ class _SafeAstEvaluator:
         self._env: dict[str, Any] = {
             "portal": sdk,
             "len": len,
-            "min": min,
-            "max": max,
-            "sum": sum,
-            "any": any,
-            "all": all,
-            "list": list,
-            "dict": dict,
-            "set": set,
-            "tuple": tuple,
+            "min": _minmax(min),
+            "max": _minmax(max),
+            "sum": _safe_sum,
+            "any": _safe_any,
+            "all": _safe_all,
+            "list": _safe_list,
+            "dict": _safe_dict,
+            "set": _safe_set,
+            "tuple": _safe_tuple,
             "str": str,
             "int": int,
             "float": float,
             "bool": bool,
             "round": round,
-            "enumerate": enumerate,
-            "zip": zip,
-            "range": lambda *a: range(*a) if (not a or abs(a[0]) <= 2000) else (_ for _ in ()).throw(CodeModeLimitError("range limit exceeded")),
+            "enumerate": _safe_enumerate,
+            "zip": _safe_zip,
+            "range": _safe_range,
             "sorted": self._safe_sorted,
         }
 
@@ -247,7 +365,24 @@ class _SafeAstEvaluator:
     def _safe_sorted(self, iterable: Any, key: Any = None, reverse: bool = False) -> list[Any]:
         if key is not None and not callable(key):
             raise CodeModeSecurityError("sorted() key must be a safe lambda")
-        return sorted(iterable, key=key, reverse=bool(reverse))
+        return sorted(_consume(iterable), key=key, reverse=bool(reverse))
+
+    @staticmethod
+    def _binop(op_type: type[ast.operator], left: Any, right: Any) -> Any:
+        op_fn = _BIN_OPS.get(op_type)
+        if op_fn is None:
+            raise CodeModeSecurityError(f"Disallowed binary operator: {op_type.__name__}")
+        if op_type is ast.Mod and isinstance(left, (str, bytes, bytearray)):
+            raise CodeModeSecurityError("String '%' formatting is disallowed (use f-strings)")
+        if op_type is ast.Mult:
+            seq, count = (left, right) if isinstance(left, _SEQ_TYPES) else (right, left)
+            if isinstance(seq, _SEQ_TYPES) and isinstance(count, int) and count > 0:
+                if len(seq) * count > _seq_cap(seq):
+                    raise CodeModeLimitError("Sequence repetition result too large")
+        elif op_type is ast.Add and isinstance(left, _SEQ_TYPES) and isinstance(right, _SEQ_TYPES):
+            if len(left) + len(right) > _seq_cap(left):
+                raise CodeModeLimitError("Sequence concatenation result too large")
+        return _check_value(op_fn(left, right))
 
     def run(self, code: str) -> Any:
         if not isinstance(code, str) or not code.strip():
@@ -279,11 +414,10 @@ class _SafeAstEvaluator:
         if isinstance(node, ast.AugAssign):
             if not isinstance(node.target, ast.Name):
                 raise CodeModeSecurityError("Augmented assignment only supported on variable names")
-            op_fn = _BIN_OPS.get(type(node.op))
-            if op_fn is None:
+            if type(node.op) not in _BIN_OPS:
                 raise CodeModeSecurityError(f"Disallowed operator: {type(node.op).__name__}")
             cur = self._lookup_name(node.target.id)
-            new_val = op_fn(cur, self._eval_expr(node.value))
+            new_val = self._binop(type(node.op), cur, self._eval_expr(node.value))
             self._set_name(node.target.id, new_val)
             return new_val
         if isinstance(node, ast.If):
@@ -314,7 +448,7 @@ class _SafeAstEvaluator:
         if isinstance(target, ast.Name):
             self._set_name(target.id, val)
         elif isinstance(target, (ast.Tuple, ast.List)):
-            items = list(val)
+            items = _consume(val)
             if len(items) != len(target.elts):
                 raise CodeModeSecurityError("Unpacking length mismatch")
             for elt, item in zip(target.elts, items):
@@ -359,10 +493,9 @@ class _SafeAstEvaluator:
                 raise CodeModeSecurityError(f"Disallowed unary operator: {type(node.op).__name__}")
             return unary_fn(self._eval_expr(node.operand))
         if isinstance(node, ast.BinOp):
-            bin_fn = _BIN_OPS.get(type(node.op))
-            if bin_fn is None:
+            if type(node.op) not in _BIN_OPS:
                 raise CodeModeSecurityError(f"Disallowed binary operator: {type(node.op).__name__}")
-            return bin_fn(self._eval_expr(node.left), self._eval_expr(node.right))
+            return self._binop(type(node.op), self._eval_expr(node.left), self._eval_expr(node.right))
         if isinstance(node, ast.BoolOp):
             if isinstance(node.op, ast.And):
                 val: Any = True
@@ -437,7 +570,15 @@ class _SafeAstEvaluator:
         if isinstance(node, ast.Call):
             return self._eval_call(node)
         if isinstance(node, ast.JoinedStr):
-            return "".join(str(self._eval_expr(v)) for v in node.values)
+            parts: list[str] = []
+            total = 0
+            for v in node.values:
+                piece = _check_value(str(self._eval_expr(v)))
+                total += len(piece)
+                if total > MAX_STR_LEN:
+                    raise CodeModeLimitError(f"String result exceeds {MAX_STR_LEN} characters")
+                parts.append(piece)
+            return "".join(parts)
         if isinstance(node, ast.FormattedValue):
             return self._eval_expr(node.value)
         raise CodeModeSecurityError(f"Disallowed expression: {type(node).__name__}")
@@ -448,6 +589,8 @@ class _SafeAstEvaluator:
         def _recurse(idx: int) -> None:
             if idx >= len(generators):
                 results.append(emit())
+                if len(results) > MAX_COLLECTION_LEN:
+                    raise CodeModeLimitError(f"Collection result exceeds {MAX_COLLECTION_LEN} items")
                 return
             gen = generators[idx]
             for item in self._eval_expr(gen.iter):
@@ -473,8 +616,37 @@ class _SafeAstEvaluator:
         if isinstance(obj, list) and attr in _SAFE_LIST_METHODS:
             return getattr(obj, attr)
         if isinstance(obj, str) and attr in _SAFE_STR_METHODS:
+            if attr == "join":
+                return self._guarded_join(obj)
+            if attr == "replace":
+                return self._guarded_replace(obj)
             return getattr(obj, attr)
         raise CodeModeSecurityError(f"Disallowed attribute access '{attr}' on {type(obj).__name__}")
+
+    @staticmethod
+    def _guarded_join(sep: str) -> Callable[[Any], str]:
+        def _join(iterable: Any) -> str:
+            items = _consume(iterable)
+            total = sum(len(i) for i in items if isinstance(i, str))
+            total += len(sep) * max(len(items) - 1, 0)
+            if total > MAX_STR_LEN:
+                raise CodeModeLimitError(f"String result exceeds {MAX_STR_LEN} characters")
+            return sep.join(items)
+
+        return _join
+
+    @staticmethod
+    def _guarded_replace(text: str) -> Callable[..., str]:
+        def _replace(old: Any, new: Any, count: int = -1) -> str:
+            if isinstance(old, str) and isinstance(new, str) and isinstance(count, int):
+                occurrences = len(text) + 1 if old == "" else text.count(old)
+                if count >= 0:
+                    occurrences = min(occurrences, count)
+                if len(text) + occurrences * (len(new) - len(old)) > MAX_STR_LEN:
+                    raise CodeModeLimitError(f"String result exceeds {MAX_STR_LEN} characters")
+            return text.replace(old, new, count)
+
+        return _replace
 
     def _eval_call(self, node: ast.Call) -> Any:
         fn = self._eval_expr(node.func)
@@ -486,23 +658,30 @@ class _SafeAstEvaluator:
             if kw.arg is None or kw.arg.startswith("_"):
                 raise CodeModeSecurityError("Disallowed keyword argument")
             kwargs[kw.arg] = self._eval_expr(kw.value)
-        return fn(*args, **kwargs)
+        result = _check_value(fn(*args, **kwargs))
+        receiver = getattr(fn, "__self__", None)
+        if isinstance(receiver, _COLLECTION_TYPES):
+            _check_value(receiver)
+        return result
 
 
-def execute_codemode(engine: Any, code: str, max_steps: int = MAX_STEPS) -> dict[str, Any]:
-    """Execute a read-only Code Mode pipeline and return a JSON-safe response."""
+def _run_inline(engine: Any, code: str, max_steps: int) -> dict[str, Any]:
+    """Evaluate in the current process using only the in-interpreter limits."""
     sdk = PortalReadOnlySDK(engine)
     evaluator = _SafeAstEvaluator(sdk, max_steps=max_steps)
-    raw_result = evaluator.run(code)
-    serialized = json.dumps(raw_result, ensure_ascii=False, default=str)
-    truncated = False
+    try:
+        raw_result = evaluator.run(code)
+        serialized = json.dumps(raw_result, ensure_ascii=False, default=str)
+    except RecursionError:
+        raise CodeModeLimitError("Code Mode recursion limit exceeded") from None
+    except MemoryError:
+        raise CodeModeLimitError("Code Mode memory limit exceeded") from None
     if len(serialized.encode("utf-8")) > MAX_OUTPUT_BYTES:
-        truncated = True
         serialized = serialized[:MAX_OUTPUT_BYTES] + "... [TRUNCATED]"
         return {
             "ok": True,
             "steps": evaluator._steps,
-            "truncated": truncated,
+            "truncated": True,
             "result_preview": serialized,
         }
     return {
@@ -511,3 +690,139 @@ def execute_codemode(engine: Any, code: str, max_steps: int = MAX_STEPS) -> dict
         "truncated": False,
         "result": json.loads(serialized),
     }
+
+
+def _env_float(name: str, default: float) -> float:
+    try:
+        value = float(os.environ.get(name, ""))
+    except ValueError:
+        return default
+    return value if value > 0 else default
+
+
+def _current_vm_bytes() -> int:
+    try:
+        with open("/proc/self/statm", encoding="ascii") as fh:
+            pages = int(fh.read().split()[0])
+        return pages * os.sysconf("SC_PAGE_SIZE")
+    except (OSError, ValueError, IndexError):
+        return 0
+
+
+def _child_main(conn: Any, engine: Any, code: str, max_steps: int, mem_mb: float, timeout_s: float) -> None:
+    payload: dict[str, Any]
+    try:
+        import resource
+
+        # RLIMIT_AS counts the whole (inherited) address space, so allow `mem_mb` on top of it.
+        limit = int(_current_vm_bytes() + mem_mb * 1024 * 1024)
+        _, hard = resource.getrlimit(resource.RLIMIT_AS)
+        if hard != resource.RLIM_INFINITY:
+            limit = min(limit, hard)
+        resource.setrlimit(resource.RLIMIT_AS, (limit, hard))
+        cpu = max(1, math.ceil(timeout_s))
+        _, cpu_hard = resource.getrlimit(resource.RLIMIT_CPU)
+        resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu_hard if cpu_hard != resource.RLIM_INFINITY else cpu + 1))
+        payload = {"t": "ok", "v": _run_inline(engine, code, max_steps)}
+    except CodeModeSecurityError as exc:
+        payload = {"t": "security", "v": str(exc)}
+    except CodeModeLimitError as exc:
+        payload = {"t": "limit", "v": str(exc)}
+    except MemoryError:
+        payload = {"t": "limit", "v": "Code Mode memory limit exceeded"}
+    except BaseException as exc:  # noqa: BLE001 - everything must cross the pipe
+        payload = {"t": "error", "v": f"{type(exc).__name__}: {exc}"}
+    try:
+        conn.send_bytes(json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8"))
+    except BaseException:  # noqa: BLE001
+        pass
+    finally:
+        os._exit(0)
+
+
+def _process_isolation_available() -> bool:
+    if os.environ.get("PORTAL_CODEMODE_ISOLATION", "").strip().lower() == "inline":
+        return False
+    try:
+        import multiprocessing
+        import resource  # noqa: F401
+
+        multiprocessing.get_context("fork")
+    except (ImportError, ValueError):
+        return False
+    return True
+
+
+def _run_in_process(engine: Any, code: str, max_steps: int) -> dict[str, Any] | None:
+    """Run in a forked, resource-limited child. Returns None if a child cannot be started."""
+    import multiprocessing
+
+    timeout_s = _env_float("PORTAL_CODEMODE_TIMEOUT_S", DEFAULT_TIMEOUT_S)
+    mem_mb = _env_float("PORTAL_CODEMODE_MAX_MEM_MB", DEFAULT_MAX_MEM_MB)
+    ctx = multiprocessing.get_context("fork")
+    parent_conn, child_conn = ctx.Pipe(duplex=False)
+    proc = ctx.Process(
+        target=_child_main,
+        args=(child_conn, engine, code, max_steps, mem_mb, timeout_s),
+        daemon=True,
+    )
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", DeprecationWarning)
+            proc.start()
+    except (OSError, RuntimeError):
+        parent_conn.close()
+        child_conn.close()
+        return None
+    child_conn.close()
+    try:
+        raw: bytes | None = None
+        if parent_conn.poll(timeout_s + _TIMEOUT_MARGIN_S):
+            try:
+                raw = parent_conn.recv_bytes()
+            except (EOFError, OSError):
+                raw = None
+        else:
+            proc.kill()
+            proc.join(2)
+            raise CodeModeLimitError("Code Mode execution timed out")
+        proc.join(2)
+        if proc.is_alive():
+            proc.kill()
+            proc.join(2)
+        if raw is None:
+            if proc.exitcode == -signal.SIGXCPU:
+                raise CodeModeLimitError("Code Mode execution timed out")
+            raise CodeModeLimitError(f"Code Mode worker terminated unexpectedly (exit code {proc.exitcode})")
+    finally:
+        parent_conn.close()
+        if proc.is_alive():
+            proc.kill()
+            proc.join(2)
+
+    payload = json.loads(raw.decode("utf-8"))
+    kind, value = payload["t"], payload["v"]
+    if kind == "ok":
+        return dict(value)
+    if kind == "security":
+        raise CodeModeSecurityError(value)
+    if kind == "limit":
+        raise CodeModeLimitError(value)
+    raise RuntimeError(value)
+
+
+def execute_codemode(engine: Any, code: str, max_steps: int = MAX_STEPS) -> dict[str, Any]:
+    """Execute a read-only Code Mode pipeline and return a JSON-safe response.
+
+    Runs in a forked, rlimit-constrained child process when available
+    (`"isolation": "process"`), otherwise inline with in-interpreter limits only
+    (`"isolation": "inline"`; also forced by PORTAL_CODEMODE_ISOLATION=inline).
+    """
+    if _process_isolation_available():
+        out = _run_in_process(engine, code, max_steps)
+        if out is not None:
+            out["isolation"] = "process"
+            return out
+    out = _run_inline(engine, code, max_steps)
+    out["isolation"] = "inline"
+    return out

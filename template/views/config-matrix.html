@@ -103,7 +103,7 @@
           <td>${v.in_code ? `✅ (${v.usage_count})` : '—'}</td>
           <td>${v.in_example ? '✅' : '❌'}</td>
           <td>${v.in_compose ? '✅' : '—'}</td>
-          <td>${(v.files || []).slice(0, 3).map(f => `<span class="link" onclick="openInReader('${esc(f)}')">${esc(f)}</span>`).join(', ') || '—'}</td>
+          <td>${(v.files || []).slice(0, 3).map(f => `<span class="link" data-pcall="openInReader" data-parg="${esc(f)}">${esc(f)}</span>`).join(', ') || '—'}</td>
         </tr>
       `).join('') : '<tr><td colspan="6" style="text-align:center;color:#737373;padding:20px;">No matching variables.</td></tr>';
     }

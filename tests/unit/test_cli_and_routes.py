@@ -82,7 +82,7 @@ class TestCliAndRoutes(unittest.TestCase):
                     f"http://127.0.0.1:{port}/api/file",
                     data=b"{}",
                     method="POST",
-                    headers={"X-Portal-Token": "test-secret-token"},
+                    headers={"X-Portal-Token": "test-secret-token", "Content-Type": "application/json"},
                 )
                 with self.assertRaises(urllib.error.HTTPError) as ctx_404:
                     urllib.request.urlopen(req_ok_tok, timeout=3)

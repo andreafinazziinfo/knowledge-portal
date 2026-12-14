@@ -196,8 +196,8 @@
               <tbody>
                 ${drifts.length ? drifts.slice(0, 150).map(d => `
                   <tr>
-                    <td><strong>${esc(d.pydantic_model)}</strong><br><span class="link" onclick="openInReader('${esc(d.pydantic_file)}')">${esc(d.pydantic_file)}</span></td>
-                    <td><strong>${esc(d.ts_type)}</strong><br><span class="link" onclick="openInReader('${esc(d.ts_file)}')">${esc(d.ts_file)}</span></td>
+                    <td><strong>${esc(d.pydantic_model)}</strong><br><span class="link" data-pcall="openInReader" data-parg="${esc(d.pydantic_file)}">${esc(d.pydantic_file)}</span></td>
+                    <td><strong>${esc(d.ts_type)}</strong><br><span class="link" data-pcall="openInReader" data-parg="${esc(d.ts_file)}">${esc(d.ts_file)}</span></td>
                     <td>${(d.missing_in_ts || []).map(f => `<span class="pill">${esc(f)}</span>`).join('') || '—'}</td>
                     <td>${(d.missing_in_py || []).map(f => `<span class="pill">${esc(f)}</span>`).join('') || '—'}</td>
                     <td>${(d.type_mismatches || []).map(m => `<span class="badge b-err">${esc(m.field)}: ${esc(m.py_type)} ≠ ${esc(m.ts_type)}</span>`).join(' ') || '—'}</td>
@@ -216,7 +216,7 @@
                     <td style="font-family:ui-monospace,monospace;">${esc(r.path)}</td>
                     <td>${esc(r.handler)}</td>
                     <td><span class="badge b-warn">${esc(r.reason)}</span></td>
-                    <td><span class="link" onclick="openInReader('${esc(r.file)}')">${esc(r.file)}:${esc(r.line)}</span></td>
+                    <td><span class="link" data-pcall="openInReader" data-parg="${esc(r.file)}">${esc(r.file)}:${esc(r.line)}</span></td>
                   </tr>`).join('') : '<tr><td colspan="5" class="empty">All scanned routes declare typed response models.</td></tr>'}
               </tbody>
             </table>
@@ -234,8 +234,8 @@
                 ${matched.length ? matched.slice(0, 200).map(m => `
                   <tr>
                     <td><span class="badge ${m.status === 'SYNCED' ? 'b-ok' : 'b-warn'}">${esc(m.status)}</span></td>
-                    <td><strong>${esc(m.pydantic_model)}</strong> <span class="link" onclick="openInReader('${esc(m.pydantic_file)}')">${esc(m.pydantic_file)}</span></td>
-                    <td><strong>${esc(m.ts_type)}</strong> <span class="link" onclick="openInReader('${esc(m.ts_file)}')">${esc(m.ts_file)}</span></td>
+                    <td><strong>${esc(m.pydantic_model)}</strong> <span class="link" data-pcall="openInReader" data-parg="${esc(m.pydantic_file)}">${esc(m.pydantic_file)}</span></td>
+                    <td><strong>${esc(m.ts_type)}</strong> <span class="link" data-pcall="openInReader" data-parg="${esc(m.ts_file)}">${esc(m.ts_file)}</span></td>
                     <td>${m.status === 'SYNCED' ? 'Exact field parity' : `-${(m.missing_in_ts || []).length} TS / -${(m.missing_in_py || []).length} Py / ${(m.type_mismatches || []).length} type`}</td>
                   </tr>`).join('') : '<tr><td colspan="4" class="empty">No matched Pydantic ↔ TypeScript pairs for current filter.</td></tr>'}
               </tbody>
@@ -259,7 +259,7 @@
                     <td><span class="badge ${e.status_code >= 500 ? 'b-err' : 'b-warn'}">${esc(e.status_code)}</span></td>
                     <td>${esc(e.detail || '—')}</td>
                     <td style="font-family:ui-monospace,monospace;">${esc(e.function)}</td>
-                    <td><span class="link" onclick="openInReader('${esc(e.file)}')">${esc(e.file)}:${esc(e.line)}</span></td>
+                    <td><span class="link" data-pcall="openInReader" data-parg="${esc(e.file)}">${esc(e.file)}:${esc(e.line)}</span></td>
                   </tr>`).join('') : '<tr><td colspan="4" class="empty">No HTTPException calls found.</td></tr>'}
               </tbody>
             </table>
@@ -274,7 +274,7 @@
                     <td><strong>${esc(c.name)}</strong></td>
                     <td>${(c.bases || []).map(b => `<span class="pill">${esc(b)}</span>`).join('')}</td>
                     <td>${esc(c.docstring || '—')}</td>
-                    <td><span class="link" onclick="openInReader('${esc(c.file)}')">${esc(c.file)}:${esc(c.line)}</span></td>
+                    <td><span class="link" data-pcall="openInReader" data-parg="${esc(c.file)}">${esc(c.file)}:${esc(c.line)}</span></td>
                   </tr>`).join('') : '<tr><td colspan="4" class="empty">No custom exception classes found.</td></tr>'}
               </tbody>
             </table>
@@ -292,8 +292,8 @@
                 ${rows.length ? rows.map(r => `
                   <tr>
                     <td><strong>${esc(r.table)}</strong> ${r.is_orphan ? '<span class="badge b-warn">ORPHAN</span>' : ''}</td>
-                    <td>${(r.readers || []).slice(0, 6).map(x => `<span class="pill link" onclick="openInReader('${esc(x)}')">${esc(x)}</span>`).join('') || '—'}</td>
-                    <td>${(r.writers || []).slice(0, 6).map(x => `<span class="pill link" onclick="openInReader('${esc(x)}')">${esc(x)}</span>`).join('') || '—'}</td>
+                    <td>${(r.readers || []).slice(0, 6).map(x => `<span class="pill link" data-pcall="openInReader" data-parg="${esc(x)}">${esc(x)}</span>`).join('') || '—'}</td>
+                    <td>${(r.writers || []).slice(0, 6).map(x => `<span class="pill link" data-pcall="openInReader" data-parg="${esc(x)}">${esc(x)}</span>`).join('') || '—'}</td>
                     <td>${(r.migrations || []).slice(0, 4).map(x => `<span class="pill">${esc(x)}</span>`).join('') || '—'}</td>
                   </tr>`).join('') : '<tr><td colspan="4" class="empty">No DB tables indexed yet.</td></tr>'}
               </tbody>
@@ -327,7 +327,7 @@
                   <tr>
                     <td style="font-family:ui-monospace,monospace;font-weight:600;">${esc(f.name)}</td>
                     <td><span class="pill">${esc(f.default || '—')}</span></td>
-                    <td>${(f.files || []).slice(0, 4).map(p => `<span class="link" onclick="openInReader('${esc(p)}')">${esc(p)}</span>`).join(', ')}</td>
+                    <td>${(f.files || []).slice(0, 4).map(p => `<span class="link" data-pcall="openInReader" data-parg="${esc(p)}">${esc(p)}</span>`).join(', ')}</td>
                   </tr>`).join('') : '<tr><td colspan="3" class="empty">No feature flags detected.</td></tr>'}
               </tbody>
             </table>

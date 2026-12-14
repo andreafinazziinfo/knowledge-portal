@@ -37,6 +37,7 @@
   <script src="portal-ui.js?v=fp4"></script>
   <script src="live-reload.js"></script>
   <script>
+  function PE_(s) { return String(s ?? '').replace(/[&<>"'`]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','`':'&#96;'}[m])); }
   (function () {
     const PALETTE = ['#38bdf8','#34d399','#fbbf24','#f87171','#a78bfa','#22d3ee','#f472b6','#a3e635','#fb923c','#818cf8','#2dd4bf','#facc15','#fb7185','#c084fc','#60a5fa'];
     const raw = window.GRAPH_VIZ || window.GRAPH_DATA || { nodes: [] };
@@ -187,7 +188,7 @@
       }
       if (hit) {
         tip.style.display = 'block'; tip.style.left = (e.clientX + 12) + 'px'; tip.style.top = (e.clientY - 10) + 'px';
-        tip.innerHTML = `<strong>${hit.path}</strong><br>District: ${hit.district} · Symbols: ${hit.symbols} · Degree: ${hit.degree}`;
+        tip.innerHTML = `<strong>${PE_(hit.path)}</strong><br>District: ${PE_(hit.district)} · Symbols: ${PE_(hit.symbols)} · Degree: ${PE_(hit.degree)}`;
       } else {
         tip.style.display = 'none';
       }

@@ -210,6 +210,7 @@
   </div>
 
   <script>
+  function PE_(s) { return String(s ?? '').replace(/[&<>"'`]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','`':'&#96;'}[m])); }
     const API_BASE = (window.location.protocol === 'file:') ? 'http://127.0.0.1:18115' : '';
     const histCpu = [];
     const histMem = [];
@@ -305,8 +306,8 @@
       }
       document.getElementById('service-list').innerHTML = rows.map(r => `
         <div class="service-row">
-          <div class="service-name"><span class="dot-live ${r.ok ? '' : 'offline'}"></span>${r.name}</div>
-          <div class="service-meta">${r.meta}</div>
+          <div class="service-name"><span class="dot-live ${r.ok ? '' : 'offline'}"></span>${PE_(r.name)}</div>
+          <div class="service-meta">${PE_(r.meta)}</div>
         </div>
       `).join('');
 
@@ -322,7 +323,7 @@
         wtbody.innerHTML = keys.map(k => {
           const ts = doms[k];
           return `<tr>
-            <td class="mono" style="padding:8px 6px;">${k}</td>
+            <td class="mono" style="padding:8px 6px;">${PE_(k)}</td>
             <td style="padding:8px 6px;"><span class="badge">${ts > 0 ? 'Synced' : 'Watched'}</span></td>
             <td class="mono" style="padding:8px 6px;color:#8b8b8b;">${fmtTime(ts)}</td>
           </tr>`;
@@ -342,9 +343,9 @@
         } else {
           rtbody.innerHTML = runs.map(r => `
             <tr>
-              <td class="mono" style="padding:8px 6px;">${r.run_id || r.id || '--'}</td>
-              <td style="padding:8px 6px;"><span class="badge">${r.status || 'unknown'}</span></td>
-              <td style="padding:8px 6px;color:#b4b4b4;">${r.strategy || r.symbol || r.created_at || '--'}</td>
+              <td class="mono" style="padding:8px 6px;">${PE_(r.run_id || r.id || '--')}</td>
+              <td style="padding:8px 6px;"><span class="badge">${PE_(r.status || 'unknown')}</span></td>
+              <td style="padding:8px 6px;color:#b4b4b4;">${PE_(r.strategy || r.symbol || r.created_at || '--')}</td>
             </tr>
           `).join('');
         }

@@ -89,6 +89,7 @@
 </div>
 
 <script>
+  function PE_(s) { return String(s ?? '').replace(/[&<>"'`]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','`':'&#96;'}[m])); }
   const COMMUNITY_COLORS = ['#38bdf8','#34d399','#fbbf24','#f87171','#a78bfa','#22d3ee','#f472b6','#a3e635','#fb923c','#818cf8','#2dd4bf','#facc15','#fb7185','#c084fc','#60a5fa'];
   let fgInstance = null;
   let currentMode = 'flow';
@@ -387,7 +388,7 @@
     commIds.forEach(cid => {
       const item = document.createElement('div');
       item.className = 'legend-item';
-      item.innerHTML = `<div class="legend-dot" style="background:${COMMUNITY_COLORS[Math.abs(cid) % COMMUNITY_COLORS.length]}"></div><div class="legend-label" title="${labelsMap[cid] || 'Community ' + cid}">${labelsMap[cid] || 'Community ' + cid}</div><div class="legend-count">${commCounts[cid]}</div>`;
+      item.innerHTML = `<div class="legend-dot" style="background:${COMMUNITY_COLORS[Math.abs(cid) % COMMUNITY_COLORS.length]}"></div><div class="legend-label" title="${PE_(labelsMap[cid] || 'Community ' + cid)}">${PE_(labelsMap[cid] || 'Community ' + cid)}</div><div class="legend-count">${PE_(commCounts[cid])}</div>`;
       item.onclick = () => {
         if (currentMode === 'flow' && fgInstance) {
           const gd = fgInstance.graphData();

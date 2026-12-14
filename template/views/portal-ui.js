@@ -1,3 +1,35 @@
+/* Knowledge Portal — shared output-escaping helper and CSP-friendly click delegation.
+ * Data coming from the scanned repository is untrusted: never concatenate it into
+ * innerHTML without PortalEsc.html() (text) / PortalEsc.attr() (attribute values),
+ * and never put it inside inline event-handler attributes. Use
+ *   <el data-pcall="fnName" data-parg="${PortalEsc.attr(value)}">
+ * instead: the delegated listener below calls window.fnName(value). */
+(function () {
+  var MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' };
+  function html(s) {
+    if (s === null || s === undefined) return '';
+    return String(s).replace(/[&<>"'`]/g, function (c) { return MAP[c]; });
+  }
+  if (!window.PortalEsc) window.PortalEsc = { html: html, attr: html };
+  if (window.__portalPcallInit) return;
+  window.__portalPcallInit = true;
+
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    var el = t && t.closest ? t.closest('[data-pcall]') : null;
+    if (!el) return;
+    // Never dispatch from rendered (untrusted) Markdown, even if a data-* attribute slipped through.
+    if (el.closest('#reader-body, .markdown-body, [data-untrusted]')) return;
+    var name = el.getAttribute('data-pcall');
+    if (!/^[A-Za-z_$][\w$]*$/.test(name)) return;
+    var fn = window[name];
+    if (typeof fn !== 'function') return;
+    e.preventDefault();
+    e.stopPropagation();
+    fn(el.getAttribute('data-parg'), el);
+  });
+})();
+
 /* Knowledge Portal — Floorplan Keyboard & UI Ergonomics */
 (function () {
   if (window.__portalUiInit) return;
@@ -90,7 +122,7 @@
                 text = 'Live · API ' + be.fastapi.latency_ms + 'ms';
               }
             }
-            pill.innerHTML = '<span style="width:6px;height:6px;border-radius:50%;background:#6fd7a8;display:inline-block;"></span><span>' + text + '</span>';
+            pill.innerHTML = '<span style="width:6px;height:6px;border-radius:50%;background:#6fd7a8;display:inline-block;"></span><span>' + window.PortalEsc.html(text) + '</span>';
           })
           .catch(function () {});
       }
@@ -213,7 +245,7 @@
           .then(function (r) { return r.ok ? r.json() : null; })
           .then(function (d) {
             if (!d || !d.counts) { out.textContent = 'Nessun dato impact disponibile.'; return; }
-            out.innerHTML = '<strong>Risk: ' + d.risk + '</strong> · d1: ' + d.counts.d1 + ' · d2: ' + d.counts.d2 + ' · total: ' + d.counts.total;
+            out.innerHTML = '<strong>Risk: ' + window.PortalEsc.html(d.risk) + '</strong> · d1: ' + window.PortalEsc.html(d.counts.d1) + ' · d2: ' + window.PortalEsc.html(d.counts.d2) + ' · total: ' + window.PortalEsc.html(d.counts.total);
           })
           .catch(function () { out.textContent = 'Endpoint /api/impact non raggiungibile.'; });
       }
@@ -268,7 +300,7 @@
             var leftPct = Math.round((r.start / 24) * 100);
             var widthPct = Math.max(8, Math.round((r.dur / 24) * 100));
             html += '<div style="display:flex;align-items:center;gap:10px;font-size:11px;">' +
-              '<span style="width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#d4d4d8;">' + r.name + '</span>' +
+              '<span style="width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#d4d4d8;">' + window.PortalEsc.html(r.name) + '</span>' +
               '<div style="flex:1;height:12px;background:#111;border:1px solid #262626;border-radius:4px;position:relative;overflow:hidden;">' +
                 '<div style="position:absolute;left:' + leftPct + '%;width:' + widthPct + '%;top:1px;bottom:1px;background:' + r.color + ';border-radius:3px;opacity:0.85;"></div>' +
               '</div></div>';
@@ -293,7 +325,7 @@
             var li = i % layers.length;
             var y2 = 34 + li * Math.floor((hSvg - 50) / Math.max(1, layers.length - 1));
             svgParts.push('<path d="M210,' + y1 + ' C360,' + y1 + ' 400,' + y2 + ' 550,' + y2 + '" fill="none" stroke="rgba(56,189,248,0.32)" stroke-width="1.5"/>');
-            svgParts.push('<circle cx="210" cy="' + y1 + '" r="3.5" fill="#38bdf8"/><text x="200" y="' + (y1 + 4) + '" text-anchor="end" fill="#e5e7eb" font-size="10.5">' + st + '</text>');
+            svgParts.push('<circle cx="210" cy="' + y1 + '" r="3.5" fill="#38bdf8"/><text x="200" y="' + (y1 + 4) + '" text-anchor="end" fill="#e5e7eb" font-size="10.5">' + window.PortalEsc.html(st) + '</text>');
           });
           layers.forEach(function (ly, li) {
             var y2 = 34 + li * Math.floor((hSvg - 50) / Math.max(1, layers.length - 1));

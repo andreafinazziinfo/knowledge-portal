@@ -163,7 +163,7 @@
         const nodeSvg = nodes.map(n => {
           const p = pos[n.id];
           const col = statusColor(n.status);
-          return `<g transform="translate(${p.x},${p.y})" style="cursor:pointer;" onclick="openInReader('${esc(n.path)}')">
+          return `<g transform="translate(${p.x},${p.y})" style="cursor:pointer;" data-pcall="openInReader" data-parg="${esc(n.path)}">
             <rect width="132" height="34" rx="6" fill="#191919" stroke="${col}" stroke-width="1.4"/>
             <text x="10" y="15" fill="#fff" font-size="11" font-weight="700">${esc(n.id)}</text>
             <text x="10" y="28" fill="#9ca3af" font-size="9.5">${esc(n.domain)} · ${esc(n.status)}</text>
@@ -178,7 +178,7 @@
       document.getElementById('adr-cnt').textContent = `${nodes.length} records`;
       document.getElementById('adr-cards').innerHTML = nodes.length
         ? nodes.map(n => `
-          <div class="adr-card" onclick="openInReader('${esc(n.path)}')">
+          <div class="adr-card" data-pcall="openInReader" data-parg="${esc(n.path)}">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
               <strong>${esc(n.id)}</strong>
               <span class="badge st-${esc(n.status)}">${esc(n.status)}</span>

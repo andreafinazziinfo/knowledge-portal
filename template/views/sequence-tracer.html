@@ -83,7 +83,7 @@
       if (!c) return;
 
       const stepsHtml = (c.steps || []).map((st, i) => `
-        <div class="step-card" style="margin-left:${Math.min(3, st.depth) * 22}px;" onclick="openInReader('${esc(st.file)}')">
+        <div class="step-card" style="margin-left:${Math.min(3, st.depth) * 22}px;" data-pcall="openInReader" data-parg="${esc(st.file)}">
           <div class="step-top">
             <div>
               <span class="depth-pill d${Math.min(3, st.depth)}">d=${st.depth}</span>

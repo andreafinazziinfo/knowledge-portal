@@ -122,7 +122,7 @@
         arr.slice(0, 20).forEach(it => {
           const p = typeof it === 'string' ? it : (it.path || it.label || it.id || '');
           if (p.includes('test_')) testFiles.add(p);
-          rows.push(`<div class="row" onclick="openInReader('${esc(p)}')"><strong style="color:${col};">[${lbl}]</strong> <code>${esc(p)}</code></div>`);
+          rows.push(`<div class="row" data-pcall="openInReader" data-parg="${esc(p)}"><strong style="color:${col};">[${lbl}]</strong> <code>${esc(p)}</code></div>`);
         });
       });
       document.getElementById('imp-list').innerHTML = rows.length ? rows.join('') : '<div style="color:#737373;font-size:12px;">Zero downstream callers detected — safe isolated module!</div>';

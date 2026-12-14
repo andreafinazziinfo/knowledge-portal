@@ -195,7 +195,7 @@
       const feats = ['all', ...Object.keys(featMap).slice(0, 12)];
       document.getElementById('vs-features').innerHTML = feats.map(f => {
         const cnt = f === 'all' ? (s.total_slices || 0) : featMap[f];
-        return `<button class="chip ${activeFeature === f ? 'active' : ''}" onclick="setFeature('${esc(f)}')">${esc(f)} (${cnt})</button>`;
+        return `<button class="chip ${activeFeature === f ? 'active' : ''}" data-pcall="setFeature" data-parg="${esc(f)}">${esc(f)} (${cnt})</button>`;
       }).join('');
 
       const q = (document.getElementById('vs-q').value || '').trim().toLowerCase();
@@ -227,12 +227,12 @@
           ...(stor.db_tables || []).slice(0, 3).map(t => `<span class="pill" style="border-color:#f43f5e;">🗄 ${esc(t)}</span>`),
         ].join('');
         const confCls = (sl.confidence || 0) >= 1 ? 'conf-hi' : 'conf-md';
-        return `<tr class="clickable ${sl.id === selectedSliceId ? 'row-sel' : ''}" data-id="${esc(sl.id)}" onclick="selectSlice('${esc(sl.id)}')">
+        return `<tr class="clickable ${sl.id === selectedSliceId ? 'row-sel' : ''}" data-id="${esc(sl.id)}" data-pcall="selectSlice" data-parg="${esc(sl.id)}">
           <td><span class="method m-${esc(sl.method)}">${esc(sl.method)}</span> <code style="font-size:11.5px;">${esc(sl.endpoint)}</code></td>
           <td><span class="pill">${esc(sl.feature)}</span></td>
           <td>${comps || '<span style="color:#6b7280;">—</span>'}</td>
           <td>${stores || '<span style="color:#6b7280;">—</span>'}</td>
-          <td><span class="link" onclick="event.stopPropagation();openInReader('${esc(br.file)}')">${esc(shortName(br.file))}</span><div style="font-size:10px;color:#9ca3af;">${esc(br.handler || '')}</div></td>
+          <td><span class="link" data-pcall="openInReader" data-parg="${esc(br.file)}">${esc(shortName(br.file))}</span><div style="font-size:10px;color:#9ca3af;">${esc(br.handler || '')}</div></td>
           <td>${downstream || '<span style="color:#6b7280;">—</span>'}</td>
           <td><span class="conf ${confCls}">${esc(sl.confidence)}</span></td>
         </tr>`;

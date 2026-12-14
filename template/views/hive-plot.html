@@ -26,6 +26,7 @@
   <script src="portal-ui.js?v=fp4"></script>
   <script src="live-reload.js"></script>
   <script>
+  function PE_(s) { return String(s ?? '').replace(/[&<>"'`]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','`':'&#96;'}[m])); }
   (function () {
     const raw = window.GRAPH_VIZ || window.GRAPH_DATA || { nodes: [], edges: [] };
     const fMap = new Map(), id2f = new Map(), p2f = new Map(), s2f = new Map();
@@ -101,7 +102,7 @@
         linkSel.attr('stroke-opacity', ([s, t]) => (s === d.f.id || t === d.f.id) ? 0.9 : 0.03)
           .attr('stroke-width', ([s, t]) => (s === d.f.id || t === d.f.id) ? 2 : 0.8);
         tip.style.display = 'block'; tip.style.left = (ev.clientX + 12) + 'px'; tip.style.top = (ev.clientY - 10) + 'px';
-        tip.innerHTML = `<strong>${d.f.id}</strong><br>In: ${d.f.ind} · Out: ${d.f.outd}`;
+        tip.innerHTML = `<strong>${PE_(d.f.id)}</strong><br>In: ${PE_(d.f.ind)} · Out: ${PE_(d.f.outd)}`;
       })
       .on('mouseleave', () => { linkSel.attr('stroke-opacity', 0.16).attr('stroke-width', 1); tip.style.display = 'none'; })
       .on('click', (_, d) => { try { window.parent.postMessage({ action: 'openFile', path: d.f.id }, '*'); } catch (_) {} });

@@ -42,6 +42,7 @@
 <div id="legend"><h3>Communities</h3><div id="legend-list">Loading...</div></div>
 <svg id="tree-svg"><g id="container-group"></g></svg>
 <script>
+  function PE_(s) { return String(s ?? '').replace(/[&<>"'`]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','`':'&#96;'}[m])); }
   function getVizData() {
     return window.GRAPH_VIZ || (window.parent && window.parent.GRAPH_VIZ) || { nodes: [] };
   }
@@ -109,7 +110,7 @@
     sortedCommIds.slice(0, 20).forEach(cid => {
       const item = document.createElement('div');
       item.className = 'legend-item';
-      item.innerHTML = `<div class="legend-dot" style="background:${commColor[cid] || '#8b8b8b'};"></div><div class="legend-label">${labelsMap[cid] || `Community ${cid}`}</div>`;
+      item.innerHTML = `<div class="legend-dot" style="background:${commColor[cid] || '#8b8b8b'};"></div><div class="legend-label">${PE_(labelsMap[cid] || `Community ${cid}`)}</div>`;
       legendList.appendChild(item);
     });
 

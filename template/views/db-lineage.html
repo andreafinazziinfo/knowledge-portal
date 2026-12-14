@@ -145,7 +145,7 @@ let query = '';
 let networkInitialized = false;
 let networkInstance = null;
 
-const esc = (s) => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const esc = (s) => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;').replace(/`/g,'&#96;');
 
 async function init() {
   if (!DATA.tables || DATA.tables.length === 0) {
@@ -265,7 +265,7 @@ function render() {
     `).join('');
 
     const fkListHtml = fks.map(fk => `
-      <div class="fk-row" onclick="filterTargetTable('${esc(fk.target_table)}')">
+      <div class="fk-row" data-pcall="filterTargetTable" data-parg="${esc(fk.target_table)}">
         <span><b>${esc(fk.column || 'FK')}</b> ➔ ${esc(fk.target_table)}</span>
         <span style="color:var(--muted);font-size:10px">Filtra target</span>
       </div>
@@ -290,8 +290,8 @@ function render() {
           <div class="fk-list">${fkListHtml}</div>
         </div>` : ''}
         <div style="display:flex; gap:6px; margin-top:4px; padding-top:8px; border-top:1px solid rgba(255,255,255,0.06);">
-          <button class="pill" style="font-size:10.5px; padding:3px 9px; margin:0;" onclick="showDdlPreview('${esc(t.name)}')">📄 DDL SQL</button>
-          <button class="pill" style="font-size:10.5px; padding:3px 9px; margin:0;" onclick="generateJoinQuery('${esc(t.name)}')">🔍 Query JOIN</button>
+          <button class="pill" style="font-size:10.5px; padding:3px 9px; margin:0;" data-pcall="showDdlPreview" data-parg="${esc(t.name)}">📄 DDL SQL</button>
+          <button class="pill" style="font-size:10.5px; padding:3px 9px; margin:0;" data-pcall="generateJoinQuery" data-parg="${esc(t.name)}">🔍 Query JOIN</button>
         </div>
       </div>
     `;

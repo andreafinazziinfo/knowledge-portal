@@ -6,7 +6,7 @@ const BASE = process.env.PORTAL_BASE_URL || 'http://127.0.0.1:18999';
 const VIEWS_DIR = process.env.PORTAL_VIEWS_DIR || path.resolve('template/views');
 
 const viewFiles = fs.readdirSync(VIEWS_DIR).filter(f => f.endsWith('.html')).sort();
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined });
 
 let failures = 0;
 
