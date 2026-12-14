@@ -15,10 +15,13 @@ import sys
 import threading
 import time
 import urllib.parse
+from collections.abc import Callable
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Any
 
 from knowledge_portal.core.gitsafe import safe_git_ref
+from knowledge_portal.core.paths import portal_dir_for, resolve_paths, resolve_ui_dir
 
 mimetypes.add_type("application/wasm", ".wasm")
 
@@ -182,22 +185,21 @@ def _sample_cpu_pct() -> float:
 
 
 def get_template_dir() -> Path:
-    candidates = [
-        Path(__file__).resolve().parent.parent / "template",
-        Path.cwd() / "template",
-        Path("/app/template"),
-        Path(__file__).resolve().parent / "template",
-    ]
-    for c in candidates:
-        if c.exists() and (c / "dashboard.html").exists():
-            return c
-    return candidates[0]
+    """Packaged UI directory (read-only). Kept for backward compatibility; see core.paths.resolve_ui_dir."""
+    return resolve_ui_dir()
 
 
 class PortalRequestHandler(SimpleHTTPRequestHandler):
     extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".wasm": "application/wasm"}
-    template_dir = get_template_dir()
+    template_dir = get_template_dir()  # UI directory (read-only static files)
+    data_dir: Path | None = None  # generated data; None -> legacy "<template_dir>/data" (embedders/tests)
     project_dir = Path.cwd()
+
+    def _data_dir(self) -> Path:
+        return self.data_dir if self.data_dir is not None else self.template_dir / "data"
+
+    def _portal_dir(self) -> Path:
+        return portal_dir_for(self._data_dir())
 
     def log_message(self, format: str, *args) -> None:
         if os.environ.get("PORTAL_ACCESS_LOG", "1") == "1":
@@ -312,7 +314,7 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
         try:
             from knowledge_portal.orchestrator import run_portal_rebuild
 
-            data_dir = self.template_dir / "data"
+            data_dir = self._data_dir()
             PortalRequestHandler._rebuild_state.update({
                 "rebuilding": True, "phase": "scan", "processed": 1, "percent": 25,
                 "message": "Running 3-Wave parallel portal rebuild...",
@@ -320,7 +322,7 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
             summary = run_portal_rebuild(
                 self.project_dir,
                 data_dir,
-                template_dir=self.template_dir,
+                portal_dir=self._portal_dir(),
                 use_cache=True,
                 parallel=True,
                 emit_js=False,
@@ -333,6 +335,7 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
             self._log_error(exc)
             PortalRequestHandler._rebuild_state.update({"rebuilding": False, "phase": "error", "message": "Rebuild failed (see server log)"})
         finally:
+            invalidate_engine_cache()
             if PortalRequestHandler._rebuild_lock.locked():
                 PortalRequestHandler._rebuild_lock.release()
 
@@ -381,74 +384,12 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
             self._internal_error(exc)
 
     def _handle_post(self) -> None:
-        parsed = urllib.parse.urlparse(self.path)
-        path = parsed.path
-        if path in ("/api/rebuild", "/api/sync"):
-            if not PortalRequestHandler._rebuild_lock.acquire(blocking=False):
-                self.send_json({"status": "busy", "message": "Rebuild already in progress"}, status=409)
-                return
-            t = threading.Thread(target=self._run_background_rebuild, daemon=True)
-            t.start()
-            self.send_json({"status": "accepted", "message": "Background portal rebuild started"})
+        path = urllib.parse.urlparse(self.path).path
+        route = _POST_ROUTES.get(path)
+        if route is None:
+            self.send_json({"ok": False, "error": "POST endpoint not found"}, status=404)
             return
-
-        if path == "/api/codemode":
-            if os.environ.get("PORTAL_ENABLE_CODEMODE", "0") != "1":
-                self.send_json({"ok": False, "error": "Code Mode over HTTP is disabled (set PORTAL_ENABLE_CODEMODE=1 to enable)"}, status=403)
-                return
-            payload = self._read_json_body()
-            if payload is None:
-                return
-            code_str = str(payload.get("code", ""))
-            from knowledge_portal.codemode_sandbox import execute_codemode
-            from knowledge_portal.mcp_server import PortalMcpEngine
-            eng = PortalMcpEngine(self.project_dir, self.template_dir / "data")
-            from knowledge_portal.codemode_sandbox import CodeModeLimitError, CodeModeSecurityError
-            try:
-                res = execute_codemode(eng, code_str)
-            except (CodeModeSecurityError, CodeModeLimitError) as exc:
-                # Sandbox policy messages are written by us and safe to show to the caller.
-                self.send_json({"ok": False, "error": str(exc)}, status=400)
-                return
-            except Exception as exc:
-                self._log_error(exc)
-                self.send_json({"ok": False, "error": "Code execution failed"})
-                return
-            self.send_json({"ok": True, "result": res})
-            return
-
-        if path in ("/api/slice-for-task", "/api/check-diff", "/api/handoff-pack"):
-            payload = self._read_json_body()
-            if payload is None:
-                return
-            from knowledge_portal.mcp_server import PortalMcpEngine
-            eng = PortalMcpEngine(self.project_dir, self.template_dir / "data")
-            max_default = 2000 if path == "/api/slice-for-task" else 1500
-            max_tokens = _clamp_int(payload.get("max_tokens"), "max_tokens", max_default, 1, 20000)
-            files = payload.get("files") or []
-            focus = payload.get("focus_paths") or []
-            for lst_name, lst in (("files", files), ("focus_paths", focus)):
-                if not isinstance(lst, list) or len(lst) > 200 or not all(isinstance(x, str) for x in lst):
-                    raise BadRequest(f"'{lst_name}' must be a list of strings")
-            if path == "/api/slice-for-task":
-                res = eng.slice_for_task(task=str(payload.get("task", "")), max_tokens=max_tokens, focus_paths=focus)
-            elif path == "/api/check-diff":
-                base_raw = payload.get("base")
-                try:
-                    base = safe_git_ref(base_raw if base_raw is not None else "HEAD", "HEAD")
-                except ValueError as exc:
-                    raise BadRequest(str(exc)) from None
-                if any(f.strip().startswith("-") for f in files):
-                    raise BadRequest("Invalid path")
-                res = eng.check_diff(files=files, base=base, max_tokens=max_tokens)
-            else:
-                if any(f.strip().startswith("-") for f in files):
-                    raise BadRequest("Invalid path")
-                res = eng.handoff_pack(task=str(payload.get("task", "")), files=files, max_tokens=max_tokens)
-            self.send_json(res)
-            return
-
-        self.send_json({"ok": False, "error": "POST endpoint not found"}, status=404)
+        route(self)
 
     def do_GET(self) -> None:
         if self._reject_bad_host():
@@ -470,7 +411,7 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
 
         if path in ("/llms.txt", "/llms-full.txt"):
             fname = path.lstrip("/")
-            candidate = self.template_dir / fname
+            candidate = self._portal_dir() / fname
             if not candidate.is_file():
                 self.send_json({"ok": False, "error": f"{fname} has not been generated (run a scan or rebuild first)"}, status=404)
                 return
@@ -487,25 +428,49 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
         if path == "/" or path == "/index.html":
             path = "/dashboard.html"
 
-        target = safe_resolve_under(self.template_dir, path, url_encoded=True)
+        root, rel, generated = self._static_root(path)
+        target = safe_resolve_under(root, rel, url_encoded=True)
         if target and target.exists() and target.is_file():
             self.serve_file(target)
             return
 
-        if target and target.suffix.lower() == ".js":
-            tpl_resolved = self.template_dir.resolve()
-            if target.parent in (tpl_resolved / "data", tpl_resolved / "views" / "data"):
-                stub = b"/* optional offline wrapper omitted in HTTP mode */\n"
-                self.send_response(200)
-                self.send_cors_headers()
-                self.send_header("Content-Type", "application/javascript; charset=utf-8")
-                self.send_header("Content-Length", str(len(stub)))
-                self.end_headers()
-                if self.command != "HEAD":
-                    self.wfile.write(stub)
-                return
+        if generated and target and target.suffix.lower() == ".js":
+            stub = b"/* optional offline wrapper omitted in HTTP mode */\n"
+            self.send_response(200)
+            self.send_cors_headers()
+            self.send_header("Content-Type", "application/javascript; charset=utf-8")
+            self.send_header("Content-Length", str(len(stub)))
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(stub)
+            return
+
+        if generated:
+            self.send_json(
+                {"ok": False, "error": "No generated portal data at this URL. Run `knowledge-portal scan <project>` first.", "hint": "knowledge-portal scan"},
+                status=404,
+            )
+            return
 
         self.send_error(404, "File not found")
+
+    def _static_root(self, path: str) -> tuple[Path, str, bool]:
+        """Map a URL path to (root directory, path relative to it, is_generated).
+
+        /data/* and /views/data/* are generated per project and come from the data directory;
+        everything else is the read-only packaged UI.
+        """
+        if path.startswith("/data/"):
+            return self._data_dir(), path[len("/data"):], True
+        if path.startswith("/views/data/"):
+            return self._portal_dir() / "views" / "data", path[len("/views/data"):], True
+        if path.startswith("/views/"):
+            # Generated views (e.g. `knowledge-portal floorplan`) overlay the packaged ones.
+            overlay = self._portal_dir() / "views"
+            candidate = safe_resolve_under(overlay, path[len("/views"):], url_encoded=True)
+            if candidate is not None and candidate.is_file():
+                return overlay, path[len("/views"):], False
+        return self.template_dir, path, False
 
     def serve_file(self, file_path: Path) -> None:
         content_type = self.guess_type(str(file_path))
@@ -522,397 +487,11 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
             self.send_error(500, "Error reading file")
 
     def handle_api(self, path: str, query: dict) -> None:
-        if path == "/api/stats":
-            data_file = self.template_dir / "data" / "graph.json"
-            empty_stats: dict[str, object] = {
-                "total_files": 0, "total_words": 0, "total_nodes": 0, "total_edges": 0,
-                "communities": 0, "orphan_count": 0, "top_connected": [],
-            }
-            if data_file.exists():
-                try:
-                    self.send_json(_compute_graph_stats(json.loads(data_file.read_text(encoding="utf-8"))))
-                    return
-                except (OSError, ValueError, AttributeError, TypeError):
-                    pass
-            self.send_json(empty_stats)
-
-        elif path == "/api/tree":
-            scope = query.get("scope", ["docs"])[0]
-            allowed_exts = {".py", ".ts", ".tsx", ".js", ".jsx", ".vue", ".sql", ".yml", ".yaml", ".json", ".md"} if scope == "code" else {".md"}
-            tree = []
-            for item in sorted(self.project_dir.iterdir(), key=lambda x: x.name):
-                if item.name.startswith(".") or item.name in ("venv", "__pycache__", "node_modules", "dist", "build", "frozen"):
-                    continue
-                if item.is_dir():
-                    children = []
-                    for child in sorted(item.rglob("*")):
-                        if not child.is_file() or child.suffix.lower() not in allowed_exts:
-                            continue
-                        if any(p in _DENY_PARTS or p.startswith(".") for p in child.parts):
-                            continue
-                        children.append({
-                            "name": str(child.relative_to(item)).replace("\\", "/") if scope == "code" else child.name,
-                            "type": "file",
-                            "path": str(child.relative_to(self.project_dir)).replace("\\", "/"),
-                        })
-                        if len(children) >= 300:
-                            break
-                    if children:
-                        tree.append({"name": item.name, "type": "directory", "children": children})
-            self.send_json(tree)
-
-        elif path == "/api/live-events":
-            if not _SSE_SLOTS.acquire(blocking=False):
-                self.send_json({"ok": False, "error": "Too many live-event connections"}, status=503)
-                return
-            try:
-                self.send_response(200)
-                self.send_cors_headers()
-                self.send_header("Content-Type", "text/event-stream")
-                self.send_header("Cache-Control", "no-cache")
-                self.send_header("Connection", "keep-alive")
-                self.end_headers()
-                try:
-                    self.wfile.write(b'data: {"status": "connected"}\n\n')
-                    self.wfile.flush()
-                    for _ in range(30):
-                        time.sleep(2.0)
-                        self.wfile.write(b": ping\n\n")
-                        self.wfile.flush()
-                except Exception:
-                    pass
-            finally:
-                _SSE_SLOTS.release()
-
-        elif path == "/api/telemetry":
-            disk_pct, disk_free_gb = 0.0, 0.0
-            try:
-                du = shutil.disk_usage(str(self.project_dir))
-                if du.total > 0:
-                    disk_pct = round(100.0 * du.used / du.total, 1)
-                    disk_free_gb = round(du.free / (1024 ** 3), 1)
-            except Exception:
-                pass
-            mem_total_mb, mem_used_mb, mem_pct = 0, 0, 0.0
-            try:
-                info: dict[str, int] = {}
-                with open("/proc/meminfo", "r", encoding="utf-8") as f:
-                    for line in f:
-                        k, v = line.split(":", 1)
-                        info[k.strip()] = int(v.strip().split()[0])
-                tk = info.get("MemTotal", 0)
-                ak = info.get("MemAvailable", info.get("MemFree", 0))
-                if tk > 0:
-                    mem_total_mb = round(tk / 1024)
-                    mem_used_mb = round((tk - ak) / 1024)
-                    mem_pct = round(100.0 * (tk - ak) / tk, 1)
-            except Exception:
-                pass
-            self.send_json({
-                "timestamp": time.time(),
-                "mode": "standalone",
-                "host": {
-                    "cpu_pct": _sample_cpu_pct(),
-                    "mem_pct": mem_pct,
-                    "mem_used_mb": mem_used_mb,
-                    "mem_total_mb": mem_total_mb,
-                    "disk_pct": disk_pct,
-                    "disk_free_gb": disk_free_gb,
-                    "uptime_sec": int(time.time() - _SERVER_START_TIME),
-                },
-                "watcher": {"active": False, "last_sync": 0.0, "domains": {}},
-                "rebuild": dict(PortalRequestHandler._rebuild_state),
-                "scan": {"ast_scan": "Static", "llm_scan": "Static"},
-                "backend": {"reachable": False},
-            })
-
-        elif path == "/api/rebuild/status":
-            self.send_json(PortalRequestHandler._rebuild_state)
-
-        elif path in ("/api/live-status", "/api/meta/head"):
-            from datetime import datetime, timezone
-            from knowledge_portal.core.freshness import get_git_branch, get_git_head_sha
-
-            git_sha = get_git_head_sha(self.project_dir, use_cache=True, ttl_sec=10.0)
-            git_branch = get_git_branch(self.project_dir, use_cache=True, ttl_sec=10.0)
-            server_time = datetime.now(timezone.utc).isoformat()
-            if path == "/api/meta/head":
-                self.send_json({
-                    "git_head_sha": git_sha,
-                    "git_branch": git_branch,
-                    "server_time": server_time,
-                })
-                return
-            data_dir = self.template_dir / "data"
-            domains: dict[str, float] = {}
-            if data_dir.is_dir():
-                for jf in sorted(data_dir.glob("*.json")):
-                    try:
-                        domains[jf.stem] = round(jf.stat().st_mtime, 3)
-                    except OSError:
-                        pass
-            last_sync = max(domains.values()) if domains else 0.0
-            self.send_json({
-                "active": False,
-                "git_head_sha": git_sha,
-                "git_branch": git_branch,
-                "server_time": server_time,
-                "last_sync": last_sync,
-                "domains": domains,
-            })
-
-        elif path == "/api/search":
-            from knowledge_portal.indexer.fts_engine import FtsSearchEngine
-            q = query.get("q", [""])[0]
-            expand = query.get("expand", ["0"])[0] in ("1", "true", "yes")
-            lim = _qint(query, "limit", 30, 1, 50)
-            engine = FtsSearchEngine(self.template_dir / "data")
-            self.send_json(engine.search(q, limit=lim, expand_graph=expand))
-
-        elif path == "/api/context-pack":
-            from knowledge_portal.mcp_server import PortalMcpEngine
-            q = query.get("q", [""])[0]
-            max_tok = _qint(query, "max_tokens", 4000, 1, 20000)
-            eng = PortalMcpEngine(self.project_dir, self.template_dir / "data")
-            self.send_json(eng.context_pack(q, max_tokens=max_tok))
-
-        elif path == "/api/impact":
-            from knowledge_portal.mcp_server import PortalMcpEngine
-            target = query.get("target", [""])[0]
-            depth = _qint(query, "depth", 3, 1, 5)
-            eng = PortalMcpEngine(self.project_dir, self.template_dir / "data")
-            self.send_json(eng.impact(target, max_depth=depth))
-
-        elif path == "/api/health-audit":
-            from knowledge_portal.mcp_server import PortalMcpEngine
-            eng = PortalMcpEngine(self.project_dir, self.template_dir / "data")
-            self.send_json(eng.health_audit())
-
-        elif path == "/api/arch-diff":
-            from knowledge_portal.generators.arch_health import generate_arch_diff
-            diff_file = self.template_dir / "data" / "arch-diff.json"
-            if diff_file.exists():
-                self.send_json(json.loads(diff_file.read_text(encoding="utf-8")))
-            else:
-                self.send_json(generate_arch_diff(self.template_dir / "data"))
-
-        elif path == "/api/endpoints":
-            from knowledge_portal.generators.api_catalog import generate_api_catalog
-            ep_file = self.template_dir / "data" / "api-catalog.json"
-            if ep_file.exists():
-                self.send_json(json.loads(ep_file.read_text(encoding="utf-8")))
-            else:
-                self.send_json(generate_api_catalog(self.project_dir, self.template_dir / "data"))
-
-        elif path == "/api/backlinks":
-            target_p = query.get("path", [""])[0].replace("\\", "/").lower()
-            backlinks: list[dict[str, str]] = []
-            graph_file = self.template_dir / "data" / "graph.json"
-            if target_p and graph_file.exists():
-                try:
-                    g = json.loads(graph_file.read_text(encoding="utf-8"))
-                    stem = target_p.rsplit(".", 1)[0]
-                    seen_src: set[str] = set()
-                    for e in g.get("edges") or g.get("links") or []:
-                        if not isinstance(e, dict):
-                            continue
-                        t = str(e.get("target", "")).replace("\\", "/").lower()
-                        s = str(e.get("source", "")).replace("\\", "/")
-                        if s and s not in seen_src and (t == target_p or t.endswith(target_p) or stem in t):
-                            seen_src.add(s)
-                            backlinks.append({"source": s, "relation": str(e.get("relation") or e.get("type") or "imports")})
-                except Exception:
-                    pass
-            self.send_json({"path": target_p, "count": len(backlinks), "backlinks": backlinks[:50]})
-
-        elif path == "/api/audit-report":
-            from knowledge_portal.generators.audit_report import render_markdown_report, render_sarif_report
-            from knowledge_portal.mcp_server import PortalMcpEngine
-            fmt = query.get("format", ["md"])[0].lower()
-            eng = PortalMcpEngine(self.project_dir, self.template_dir / "data")
-            rep = eng.health_audit()
-            if fmt == "sarif":
-                self.send_json(render_sarif_report(rep, iac_topology=eng.iac_topology(), cve_report=eng.cve_report()))
-            else:
-                md_bytes = render_markdown_report(rep, project_name=self.project_dir.name).encode("utf-8")
-                self.send_response(200)
-                self.send_cors_headers()
-                self.send_header("Content-Type", "text/markdown; charset=utf-8")
-                self.send_header("Content-Length", str(len(md_bytes)))
-                self.end_headers()
-                self.wfile.write(md_bytes)
-
-        elif path == "/api/call-graph":
-            from knowledge_portal.mcp_server import PortalMcpEngine
-            sym = query.get("symbol", [""])[0]
-            eng = PortalMcpEngine(self.project_dir, self.template_dir / "data")
-            self.send_json(eng.call_graph(symbol=sym))
-
-        elif path == "/api/ownership":
-            from knowledge_portal.mcp_server import PortalMcpEngine
-            eng = PortalMcpEngine(self.project_dir, self.template_dir / "data")
-            self.send_json(eng.ownership())
-
-        elif path == "/api/invariants":
-            from knowledge_portal.mcp_server import PortalMcpEngine
-            eng = PortalMcpEngine(self.project_dir, self.template_dir / "data")
-            self.send_json(eng.invariants())
-
-        elif path == "/api/mission-pack":
-            from knowledge_portal.mcp_server import PortalMcpEngine
-            task = query.get("task", query.get("q", [""]))[0]
-            max_tok = _qint(query, "max_tokens", 6000, 1, 20000)
-            eng = PortalMcpEngine(self.project_dir, self.template_dir / "data")
-            self.send_json(eng.mission_pack(task=task, max_tokens=max_tok))
-
-        elif path == "/api/pr-context":
-            from knowledge_portal.mcp_server import PortalMcpEngine
-            try:
-                base = safe_git_ref(query.get("base", ["main"])[0], "main")
-            except ValueError as exc:
-                raise BadRequest(str(exc)) from None
-            eng = PortalMcpEngine(self.project_dir, self.template_dir / "data")
-            self.send_json(eng.pr_context(base=base))
-
-        elif path == "/api/config-matrix":
-            from knowledge_portal.mcp_server import PortalMcpEngine
-            drift = query.get("drift_only", ["0"])[0] in ("1", "true")
-            eng = PortalMcpEngine(self.project_dir, self.template_dir / "data")
-            self.send_json(eng.config_matrix(drift_only=drift))
-
-        elif path == "/api/iac-topology":
-            from knowledge_portal.mcp_server import PortalMcpEngine
-            eng = PortalMcpEngine(self.project_dir, self.template_dir / "data")
-            self.send_json(eng.iac_topology())
-
-        elif path == "/api/ai-registry":
-            from knowledge_portal.mcp_server import PortalMcpEngine
-            eng = PortalMcpEngine(self.project_dir, self.template_dir / "data")
-            self.send_json(eng.ai_registry())
-
-        elif path == "/api/compliance":
-            from knowledge_portal.mcp_server import PortalMcpEngine
-            fw = query.get("framework", ["all"])[0]
-            eng = PortalMcpEngine(self.project_dir, self.template_dir / "data")
-            self.send_json(eng.compliance_posture(framework=fw))
-
-        elif path == "/api/cve-report":
-            from knowledge_portal.mcp_server import PortalMcpEngine
-            eng = PortalMcpEngine(self.project_dir, self.template_dir / "data")
-            self.send_json(eng.cve_report())
-
-        elif path == "/api/dead-code":
-            from knowledge_portal.mcp_server import PortalMcpEngine
-            eng = PortalMcpEngine(self.project_dir, self.template_dir / "data")
-            self.send_json(eng.dead_code())
-
-        elif path == "/api/quality-telemetry":
-            from knowledge_portal.mcp_server import PortalMcpEngine
-            eng = PortalMcpEngine(self.project_dir, self.template_dir / "data")
-            self.send_json(eng.quality_telemetry())
-
-        elif path == "/api/git-dag":
-            from knowledge_portal.mcp_server import PortalMcpEngine
-            refresh = query.get("refresh", ["0"])[0] in ("1", "true", "yes")
-            eng = PortalMcpEngine(self.project_dir, self.template_dir / "data")
-            self.send_json(eng.git_dag(refresh=refresh))
-
-        elif path == "/api/adr-graph":
-            from knowledge_portal.mcp_server import PortalMcpEngine
-            domain = query.get("domain", [""])[0]
-            status = query.get("status", [""])[0]
-            eng = PortalMcpEngine(self.project_dir, self.template_dir / "data")
-            self.send_json(eng.adr_graph(domain=domain, status=status))
-
-        elif path == "/api/mission-control":
-            from knowledge_portal.mcp_server import PortalMcpEngine
-            refresh = query.get("refresh", ["0"])[0] in ("1", "true", "yes")
-            eng = PortalMcpEngine(self.project_dir, self.template_dir / "data")
-            self.send_json(eng.mission_control(refresh=refresh))
-
-        elif path == "/api/module-cards":
-            from knowledge_portal.mcp_server import PortalMcpEngine
-            eng = PortalMcpEngine(self.project_dir, self.template_dir / "data")
-            self.send_json(eng.module_cards())
-
-        elif path == "/api/test-oracle":
-            from knowledge_portal.mcp_server import PortalMcpEngine
-            files_q = [x.strip() for x in query.get("files", [""])[0].split(",") if x.strip()]
-            syms_q = [x.strip() for x in query.get("symbols", [""])[0].split(",") if x.strip()]
-            max_t = _qint(query, "max_tests", 8, 1, 50)
-            inc_slow = query.get("include_slow", ["0"])[0] in ("1", "true", "yes")
-            eng = PortalMcpEngine(self.project_dir, self.template_dir / "data")
-            self.send_json(eng.test_oracle(files=files_q, symbols=syms_q, max_tests=max_t, include_slow=inc_slow))
-
-        elif path == "/api/agent-instructions-audit":
-            from knowledge_portal.mcp_server import PortalMcpEngine
-            detail = query.get("detail", ["full"])[0]
-            eng = PortalMcpEngine(self.project_dir, self.template_dir / "data")
-            self.send_json(eng.agent_instructions_audit(detail=detail))
-
-        elif path == "/api/sarif-findings":
-            from knowledge_portal.mcp_server import PortalMcpEngine
-            tool_q = query.get("tool", [""])[0]
-            sev_q = query.get("severity", [""])[0]
-            detail = query.get("detail", ["full"])[0]
-            eng = PortalMcpEngine(self.project_dir, self.template_dir / "data")
-            self.send_json(eng.sarif_findings(tool=tool_q, severity=sev_q, detail=detail))
-
-        elif path == "/api/vertical-slices":
-            from knowledge_portal.mcp_server import PortalMcpEngine
-            q_str = query.get("query", [""])[0]
-            layer_q = query.get("layer", ["all"])[0]
-            detail = query.get("detail", ["full"])[0]
-            eng = PortalMcpEngine(self.project_dir, self.template_dir / "data")
-            self.send_json(eng.vertical_slice(query=q_str, layer=layer_q, detail=detail))
-
-        elif path == "/api/async-topology":
-            from knowledge_portal.mcp_server import PortalMcpEngine
-            kind_q = query.get("kind", ["all"])[0]
-            q_str = query.get("query", [""])[0]
-            detail = query.get("detail", ["full"])[0]
-            eng = PortalMcpEngine(self.project_dir, self.template_dir / "data")
-            self.send_json(eng.async_topology(kind=kind_q, query=q_str, detail=detail))
-
-        elif path == "/api/data-contracts":
-            from knowledge_portal.mcp_server import PortalMcpEngine
-            kind_q = query.get("kind", [""])[0]
-            q_str = query.get("query", [""])[0]
-            detail = query.get("detail", ["full"])[0]
-            eng = PortalMcpEngine(self.project_dir, self.template_dir / "data")
-            if kind_q:
-                self.send_json(eng.contract(kind=kind_q, query=q_str, detail=detail))
-            else:
-                self.send_json(eng.data_contracts_full())
-
-        elif path == "/api/runtime-modes":
-            from knowledge_portal.mcp_server import PortalMcpEngine
-            q_str = query.get("query", [""])[0]
-            detail = query.get("detail", ["full"])[0]
-            eng = PortalMcpEngine(self.project_dir, self.template_dir / "data")
-            if q_str or detail != "full":
-                self.send_json(eng.contract(kind="runtime_modes", query=q_str, detail=detail))
-            else:
-                self.send_json(eng.runtime_modes_full())
-
-        elif path == "/api/file":
-            filepath = query.get("path", [""])[0]
-            target = safe_resolve_text_file(self.project_dir, filepath)
-            if target and target.exists() and target.is_file():
-                try:
-                    if target.stat().st_size > MAX_FILE_BYTES:
-                        self.send_json({"ok": False, "error": f"File too large (max {MAX_FILE_BYTES} bytes)"}, status=413)
-                        return
-                    text = target.read_text(encoding="utf-8", errors="replace")
-                except OSError as exc:
-                    self._internal_error(exc)
-                    return
-                self.send_json({"content": text, "path": filepath})
-                return
-            self.send_json({"ok": False, "error": "File not found"}, status=404)
-
-        else:
+        route = _GET_ROUTES.get(path)
+        if route is None:
             self.send_json({"ok": False, "error": "API endpoint not found"}, status=404)
+            return
+        route(self, query)
 
     def send_json(self, data: object, status: int = 200) -> None:
         content = json.dumps(data, indent=2).encode("utf-8")
@@ -956,11 +535,524 @@ def _compute_graph_stats(gdata: dict) -> dict[str, object]:
     }
 
 
-def run_server(host: str = "127.0.0.1", port: int = 8000, template_dir: str | None = None, project_dir: str | None = None) -> None:
+# ---------------------------------------------------------------------------
+# Engine cache: one PortalMcpEngine per (project_dir, data_dir), shared by all request threads.
+#
+# Thread-safety: the engine is used read-only. Its only mutable state is the `_load_json` memo dict
+# (idempotent inserts of freshly parsed JSON, atomic under the GIL, worst case a file is parsed twice)
+# and FtsSearchEngine, which guards its sqlite connection with its own lock. Handlers never mutate
+# returned data. The cache is invalidated when the data directory changes (cheap fingerprint, checked
+# at most once per _ENGINE_TTL_SEC) and explicitly after a background rebuild.
+# ---------------------------------------------------------------------------
+_ENGINE_TTL_SEC = 1.0
+_ENGINE_LOCK = threading.Lock()
+_ENGINE_CACHE: dict[tuple[str, str], tuple[Any, tuple[int, int], float]] = {}
+
+
+def _data_fingerprint(data_dir: Path) -> tuple[int, int]:
+    """(file count, max mtime_ns) over the data dir and the optional sibling views/data dir."""
+    count, newest = 0, 0
+    for d in (data_dir, portal_dir_for(data_dir) / "views" / "data"):
+        try:
+            with os.scandir(d) as it:
+                for entry in it:
+                    try:
+                        st = entry.stat()
+                    except OSError:
+                        continue
+                    count += 1
+                    newest = max(newest, st.st_mtime_ns)
+        except OSError:
+            continue
+    return count, newest
+
+
+def get_engine(project_dir: Path, data_dir: Path) -> Any:
+    """Return the shared PortalMcpEngine for these dirs, rebuilding it if the data changed."""
+    from knowledge_portal.mcp_server import PortalMcpEngine
+
+    key = (str(project_dir), str(data_dir))
+    now = time.monotonic()
+    with _ENGINE_LOCK:
+        hit = _ENGINE_CACHE.get(key)
+        if hit is not None and now - hit[2] < _ENGINE_TTL_SEC:
+            return hit[0]
+        fp = _data_fingerprint(data_dir)
+        if hit is not None and hit[1] == fp:
+            _ENGINE_CACHE[key] = (hit[0], fp, now)
+            return hit[0]
+        eng = PortalMcpEngine(project_dir, data_dir)
+        _ENGINE_CACHE[key] = (eng, fp, now)
+        return eng
+
+
+def invalidate_engine_cache() -> None:
+    with _ENGINE_LOCK:
+        _ENGINE_CACHE.clear()
+
+
+def _engine(h: PortalRequestHandler) -> Any:
+    return get_engine(h.project_dir, h._data_dir())
+
+
+# ---------------------------------------------------------------------------
+# Declarative GET routes that map query params to one PortalMcpEngine method call.
+# ---------------------------------------------------------------------------
+_TRUE = frozenset({"1", "true", "yes"})
+
+
+class _P:
+    """Query-param spec: kind is 'str', 'int' or 'bool'."""
+
+    def __init__(self, kind: str, name: str, default: Any, kwarg: str | None = None,
+                 lo: int = 0, hi: int = 0, truthy: frozenset[str] = _TRUE) -> None:
+        self.kind, self.name, self.default, self.kwarg = kind, name, default, kwarg or name
+        self.lo, self.hi, self.truthy = lo, hi, truthy
+
+    def read(self, query: dict) -> Any:
+        if self.kind == "int":
+            return _qint(query, self.name, self.default, self.lo, self.hi)
+        raw = query.get(self.name, [self.default if self.kind == "str" else "0"])[0]
+        return raw in self.truthy if self.kind == "bool" else raw
+
+
+def _s(name: str, default: str = "", kwarg: str | None = None) -> _P:
+    return _P("str", name, default, kwarg)
+
+
+def _i(name: str, default: int, lo: int, hi: int, kwarg: str | None = None) -> _P:
+    return _P("int", name, default, kwarg, lo, hi)
+
+
+def _b(name: str, truthy: frozenset[str] = _TRUE) -> _P:
+    return _P("bool", name, False, truthy=truthy)
+
+
+_DETAIL = _s("detail", "full")
+_ENGINE_GET: dict[str, tuple[str, tuple[_P, ...]]] = {
+    "/api/context-pack": ("context_pack", (_s("q", "", "topic"), _i("max_tokens", 4000, 1, 20000))),
+    "/api/impact": ("impact", (_s("target"), _i("depth", 3, 1, 5, "max_depth"))),
+    "/api/health-audit": ("health_audit", ()),
+    "/api/call-graph": ("call_graph", (_s("symbol"),)),
+    "/api/ownership": ("ownership", ()),
+    "/api/invariants": ("invariants", ()),
+    "/api/config-matrix": ("config_matrix", (_b("drift_only", frozenset({"1", "true"})),)),
+    "/api/iac-topology": ("iac_topology", ()),
+    "/api/ai-registry": ("ai_registry", ()),
+    "/api/compliance": ("compliance_posture", (_s("framework", "all"),)),
+    "/api/cve-report": ("cve_report", ()),
+    "/api/dead-code": ("dead_code", ()),
+    "/api/quality-telemetry": ("quality_telemetry", ()),
+    "/api/git-dag": ("git_dag", (_b("refresh"),)),
+    "/api/adr-graph": ("adr_graph", (_s("domain"), _s("status"))),
+    "/api/mission-control": ("mission_control", (_b("refresh"),)),
+    "/api/module-cards": ("module_cards", ()),
+    "/api/agent-instructions-audit": ("agent_instructions_audit", (_DETAIL,)),
+    "/api/sarif-findings": ("sarif_findings", (_s("tool"), _s("severity"), _DETAIL)),
+    "/api/vertical-slices": ("vertical_slice", (_s("query"), _s("layer", "all"), _DETAIL)),
+    "/api/async-topology": ("async_topology", (_s("kind", "all"), _s("query"), _DETAIL)),
+}
+
+
+def _make_engine_route(method: str, params: tuple[_P, ...]) -> Callable[[PortalRequestHandler, dict], None]:
+    def route(h: PortalRequestHandler, query: dict) -> None:
+        kwargs = {p.kwarg: p.read(query) for p in params}
+        h.send_json(getattr(_engine(h), method)(**kwargs))
+    return route
+
+
+# ---------------------------------------------------------------------------
+# GET routes with bespoke logic.
+# ---------------------------------------------------------------------------
+def _api_stats(h: PortalRequestHandler, query: dict) -> None:
+    data_file = h._data_dir() / "graph.json"
+    empty_stats: dict[str, object] = {
+        "total_files": 0, "total_words": 0, "total_nodes": 0, "total_edges": 0,
+        "communities": 0, "orphan_count": 0, "top_connected": [],
+    }
+    if data_file.exists():
+        try:
+            h.send_json(_compute_graph_stats(json.loads(data_file.read_text(encoding="utf-8"))))
+            return
+        except (OSError, ValueError, AttributeError, TypeError):
+            pass
+    h.send_json(empty_stats)
+
+
+def _api_tree(h: PortalRequestHandler, query: dict) -> None:
+    scope = query.get("scope", ["docs"])[0]
+    allowed_exts = {".py", ".ts", ".tsx", ".js", ".jsx", ".vue", ".sql", ".yml", ".yaml", ".json", ".md"} if scope == "code" else {".md"}
+    tree = []
+    for item in sorted(h.project_dir.iterdir(), key=lambda x: x.name):
+        if item.name.startswith(".") or item.name in ("venv", "__pycache__", "node_modules", "dist", "build", "frozen"):
+            continue
+        if item.is_dir():
+            children = []
+            for child in sorted(item.rglob("*")):
+                if not child.is_file() or child.suffix.lower() not in allowed_exts:
+                    continue
+                if any(p in _DENY_PARTS or p.startswith(".") for p in child.parts):
+                    continue
+                children.append({
+                    "name": str(child.relative_to(item)).replace("\\", "/") if scope == "code" else child.name,
+                    "type": "file",
+                    "path": str(child.relative_to(h.project_dir)).replace("\\", "/"),
+                })
+                if len(children) >= 300:
+                    break
+            if children:
+                tree.append({"name": item.name, "type": "directory", "children": children})
+    h.send_json(tree)
+
+
+def _api_live_events(h: PortalRequestHandler, query: dict) -> None:
+    if not _SSE_SLOTS.acquire(blocking=False):
+        h.send_json({"ok": False, "error": "Too many live-event connections"}, status=503)
+        return
+    try:
+        h.send_response(200)
+        h.send_cors_headers()
+        h.send_header("Content-Type", "text/event-stream")
+        h.send_header("Cache-Control", "no-cache")
+        h.send_header("Connection", "keep-alive")
+        h.end_headers()
+        try:
+            h.wfile.write(b'data: {"status": "connected"}\n\n')
+            h.wfile.flush()
+            for _ in range(30):
+                time.sleep(2.0)
+                h.wfile.write(b": ping\n\n")
+                h.wfile.flush()
+        except Exception:
+            pass
+    finally:
+        _SSE_SLOTS.release()
+
+
+def _api_telemetry(h: PortalRequestHandler, query: dict) -> None:
+    disk_pct, disk_free_gb = 0.0, 0.0
+    try:
+        du = shutil.disk_usage(str(h.project_dir))
+        if du.total > 0:
+            disk_pct = round(100.0 * du.used / du.total, 1)
+            disk_free_gb = round(du.free / (1024 ** 3), 1)
+    except Exception:
+        pass
+    mem_total_mb, mem_used_mb, mem_pct = 0, 0, 0.0
+    try:
+        info: dict[str, int] = {}
+        with open("/proc/meminfo", "r", encoding="utf-8") as f:
+            for line in f:
+                k, v = line.split(":", 1)
+                info[k.strip()] = int(v.strip().split()[0])
+        tk = info.get("MemTotal", 0)
+        ak = info.get("MemAvailable", info.get("MemFree", 0))
+        if tk > 0:
+            mem_total_mb = round(tk / 1024)
+            mem_used_mb = round((tk - ak) / 1024)
+            mem_pct = round(100.0 * (tk - ak) / tk, 1)
+    except Exception:
+        pass
+    h.send_json({
+        "timestamp": time.time(),
+        "mode": "standalone",
+        "host": {
+            "cpu_pct": _sample_cpu_pct(),
+            "mem_pct": mem_pct,
+            "mem_used_mb": mem_used_mb,
+            "mem_total_mb": mem_total_mb,
+            "disk_pct": disk_pct,
+            "disk_free_gb": disk_free_gb,
+            "uptime_sec": int(time.time() - _SERVER_START_TIME),
+        },
+        "watcher": {"active": False, "last_sync": 0.0, "domains": {}},
+        "rebuild": dict(PortalRequestHandler._rebuild_state),
+        "scan": {"ast_scan": "Static", "llm_scan": "Static"},
+        "backend": {"reachable": False},
+    })
+
+
+def _api_rebuild_status(h: PortalRequestHandler, query: dict) -> None:
+    h.send_json(PortalRequestHandler._rebuild_state)
+
+
+def _api_meta_head(h: PortalRequestHandler, query: dict) -> None:
+    _live_status(h, head_only=True)
+
+
+def _api_live_status(h: PortalRequestHandler, query: dict) -> None:
+    _live_status(h, head_only=False)
+
+
+def _live_status(h: PortalRequestHandler, head_only: bool) -> None:
+    from datetime import datetime, timezone
+
+    from knowledge_portal.core.freshness import get_git_branch, get_git_head_sha
+
+    git_sha = get_git_head_sha(h.project_dir, use_cache=True, ttl_sec=10.0)
+    git_branch = get_git_branch(h.project_dir, use_cache=True, ttl_sec=10.0)
+    server_time = datetime.now(timezone.utc).isoformat()
+    if head_only:
+        h.send_json({"git_head_sha": git_sha, "git_branch": git_branch, "server_time": server_time})
+        return
+    data_dir = h._data_dir()
+    domains: dict[str, float] = {}
+    if data_dir.is_dir():
+        for jf in sorted(data_dir.glob("*.json")):
+            try:
+                domains[jf.stem] = round(jf.stat().st_mtime, 3)
+            except OSError:
+                pass
+    last_sync = max(domains.values()) if domains else 0.0
+    h.send_json({
+        "active": False,
+        "git_head_sha": git_sha,
+        "git_branch": git_branch,
+        "server_time": server_time,
+        "last_sync": last_sync,
+        "domains": domains,
+    })
+
+
+def _api_search(h: PortalRequestHandler, query: dict) -> None:
+    from knowledge_portal.indexer.fts_engine import FtsSearchEngine
+    q = query.get("q", [""])[0]
+    expand = query.get("expand", ["0"])[0] in ("1", "true", "yes")
+    lim = _qint(query, "limit", 30, 1, 50)
+    engine = FtsSearchEngine(h._data_dir())
+    h.send_json(engine.search(q, limit=lim, expand_graph=expand))
+
+
+def _api_arch_diff(h: PortalRequestHandler, query: dict) -> None:
+    from knowledge_portal.generators.arch_health import generate_arch_diff
+    diff_file = h._data_dir() / "arch-diff.json"
+    if diff_file.exists():
+        h.send_json(json.loads(diff_file.read_text(encoding="utf-8")))
+    else:
+        h.send_json(generate_arch_diff(h._data_dir()))
+
+
+def _api_endpoints(h: PortalRequestHandler, query: dict) -> None:
+    from knowledge_portal.generators.api_catalog import generate_api_catalog
+    ep_file = h._data_dir() / "api-catalog.json"
+    if ep_file.exists():
+        h.send_json(json.loads(ep_file.read_text(encoding="utf-8")))
+    else:
+        h.send_json(generate_api_catalog(h.project_dir, h._data_dir()))
+
+
+def _api_backlinks(h: PortalRequestHandler, query: dict) -> None:
+    target_p = query.get("path", [""])[0].replace("\\", "/").lower()
+    backlinks: list[dict[str, str]] = []
+    graph_file = h._data_dir() / "graph.json"
+    if target_p and graph_file.exists():
+        try:
+            g = json.loads(graph_file.read_text(encoding="utf-8"))
+            stem = target_p.rsplit(".", 1)[0]
+            seen_src: set[str] = set()
+            for e in g.get("edges") or g.get("links") or []:
+                if not isinstance(e, dict):
+                    continue
+                t = str(e.get("target", "")).replace("\\", "/").lower()
+                s = str(e.get("source", "")).replace("\\", "/")
+                if s and s not in seen_src and (t == target_p or t.endswith(target_p) or stem in t):
+                    seen_src.add(s)
+                    backlinks.append({"source": s, "relation": str(e.get("relation") or e.get("type") or "imports")})
+        except Exception:
+            pass
+    h.send_json({"path": target_p, "count": len(backlinks), "backlinks": backlinks[:50]})
+
+
+def _api_audit_report(h: PortalRequestHandler, query: dict) -> None:
+    from knowledge_portal.generators.audit_report import render_markdown_report, render_sarif_report
+    fmt = query.get("format", ["md"])[0].lower()
+    eng = _engine(h)
+    rep = eng.health_audit()
+    if fmt == "sarif":
+        h.send_json(render_sarif_report(rep, iac_topology=eng.iac_topology(), cve_report=eng.cve_report()))
+        return
+    md_bytes = render_markdown_report(rep, project_name=h.project_dir.name).encode("utf-8")
+    h.send_response(200)
+    h.send_cors_headers()
+    h.send_header("Content-Type", "text/markdown; charset=utf-8")
+    h.send_header("Content-Length", str(len(md_bytes)))
+    h.end_headers()
+    h.wfile.write(md_bytes)
+
+
+def _api_mission_pack(h: PortalRequestHandler, query: dict) -> None:
+    task = query.get("task", query.get("q", [""]))[0]
+    max_tok = _qint(query, "max_tokens", 6000, 1, 20000)
+    h.send_json(_engine(h).mission_pack(task=task, max_tokens=max_tok))
+
+
+def _api_pr_context(h: PortalRequestHandler, query: dict) -> None:
+    try:
+        base = safe_git_ref(query.get("base", ["main"])[0], "main")
+    except ValueError as exc:
+        raise BadRequest(str(exc)) from None
+    h.send_json(_engine(h).pr_context(base=base))
+
+
+def _csv(query: dict, name: str) -> list[str]:
+    return [x.strip() for x in query.get(name, [""])[0].split(",") if x.strip()]
+
+
+def _api_test_oracle(h: PortalRequestHandler, query: dict) -> None:
+    max_t = _qint(query, "max_tests", 8, 1, 50)
+    inc_slow = query.get("include_slow", ["0"])[0] in _TRUE
+    h.send_json(_engine(h).test_oracle(files=_csv(query, "files"), symbols=_csv(query, "symbols"), max_tests=max_t, include_slow=inc_slow))
+
+
+def _api_data_contracts(h: PortalRequestHandler, query: dict) -> None:
+    kind_q = query.get("kind", [""])[0]
+    q_str = query.get("query", [""])[0]
+    detail = query.get("detail", ["full"])[0]
+    eng = _engine(h)
+    if kind_q:
+        h.send_json(eng.contract(kind=kind_q, query=q_str, detail=detail))
+    else:
+        h.send_json(eng.data_contracts_full())
+
+
+def _api_runtime_modes(h: PortalRequestHandler, query: dict) -> None:
+    q_str = query.get("query", [""])[0]
+    detail = query.get("detail", ["full"])[0]
+    eng = _engine(h)
+    if q_str or detail != "full":
+        h.send_json(eng.contract(kind="runtime_modes", query=q_str, detail=detail))
+    else:
+        h.send_json(eng.runtime_modes_full())
+
+
+def _api_file(h: PortalRequestHandler, query: dict) -> None:
+    filepath = query.get("path", [""])[0]
+    target = safe_resolve_text_file(h.project_dir, filepath)
+    if target and target.exists() and target.is_file():
+        try:
+            if target.stat().st_size > MAX_FILE_BYTES:
+                h.send_json({"ok": False, "error": f"File too large (max {MAX_FILE_BYTES} bytes)"}, status=413)
+                return
+            text = target.read_text(encoding="utf-8", errors="replace")
+        except OSError as exc:
+            h._internal_error(exc)
+            return
+        h.send_json({"content": text, "path": filepath})
+        return
+    h.send_json({"ok": False, "error": "File not found"}, status=404)
+
+
+_GET_ROUTES: dict[str, Callable[[PortalRequestHandler, dict], None]] = {
+    **{p: _make_engine_route(m, ps) for p, (m, ps) in _ENGINE_GET.items()},
+    "/api/stats": _api_stats,
+    "/api/tree": _api_tree,
+    "/api/live-events": _api_live_events,
+    "/api/telemetry": _api_telemetry,
+    "/api/rebuild/status": _api_rebuild_status,
+    "/api/live-status": _api_live_status,
+    "/api/meta/head": _api_meta_head,
+    "/api/search": _api_search,
+    "/api/arch-diff": _api_arch_diff,
+    "/api/endpoints": _api_endpoints,
+    "/api/backlinks": _api_backlinks,
+    "/api/audit-report": _api_audit_report,
+    "/api/mission-pack": _api_mission_pack,
+    "/api/pr-context": _api_pr_context,
+    "/api/test-oracle": _api_test_oracle,
+    "/api/data-contracts": _api_data_contracts,
+    "/api/runtime-modes": _api_runtime_modes,
+    "/api/file": _api_file,
+}
+
+
+# ---------------------------------------------------------------------------
+# POST routes (called after host/auth/content-type checks in do_POST).
+# ---------------------------------------------------------------------------
+def _post_rebuild(h: PortalRequestHandler) -> None:
+    if not PortalRequestHandler._rebuild_lock.acquire(blocking=False):
+        h.send_json({"status": "busy", "message": "Rebuild already in progress"}, status=409)
+        return
+    threading.Thread(target=h._run_background_rebuild, daemon=True).start()
+    h.send_json({"status": "accepted", "message": "Background portal rebuild started"})
+
+
+def _post_codemode(h: PortalRequestHandler) -> None:
+    if os.environ.get("PORTAL_ENABLE_CODEMODE", "0") != "1":
+        h.send_json({"ok": False, "error": "Code Mode over HTTP is disabled (set PORTAL_ENABLE_CODEMODE=1 to enable)"}, status=403)
+        return
+    payload = h._read_json_body()
+    if payload is None:
+        return
+    code_str = str(payload.get("code", ""))
+    from knowledge_portal.codemode_sandbox import CodeModeLimitError, CodeModeSecurityError, execute_codemode
+    eng = _engine(h)
+    try:
+        res = execute_codemode(eng, code_str)
+    except (CodeModeSecurityError, CodeModeLimitError) as exc:
+        # Sandbox policy messages are written by us and safe to show to the caller.
+        h.send_json({"ok": False, "error": str(exc)}, status=400)
+        return
+    except Exception as exc:
+        h._log_error(exc)
+        h.send_json({"ok": False, "error": "Code execution failed"})
+        return
+    h.send_json({"ok": True, "result": res})
+
+
+def _post_task_tool(h: PortalRequestHandler, kind: str) -> None:
+    """Shared body parsing/validation for slice-for-task, check-diff and handoff-pack."""
+    payload = h._read_json_body()
+    if payload is None:
+        return
+    eng = _engine(h)
+    max_default = 2000 if kind == "slice" else 1500
+    max_tokens = _clamp_int(payload.get("max_tokens"), "max_tokens", max_default, 1, 20000)
+    files = payload.get("files") or []
+    focus = payload.get("focus_paths") or []
+    for lst_name, lst in (("files", files), ("focus_paths", focus)):
+        if not isinstance(lst, list) or len(lst) > 200 or not all(isinstance(x, str) for x in lst):
+            raise BadRequest(f"'{lst_name}' must be a list of strings")
+    if kind == "slice":
+        res = eng.slice_for_task(task=str(payload.get("task", "")), max_tokens=max_tokens, focus_paths=focus)
+    elif kind == "check-diff":
+        base_raw = payload.get("base")
+        try:
+            base = safe_git_ref(base_raw if base_raw is not None else "HEAD", "HEAD")
+        except ValueError as exc:
+            raise BadRequest(str(exc)) from None
+        if any(f.strip().startswith("-") for f in files):
+            raise BadRequest("Invalid path")
+        res = eng.check_diff(files=files, base=base, max_tokens=max_tokens)
+    else:
+        if any(f.strip().startswith("-") for f in files):
+            raise BadRequest("Invalid path")
+        res = eng.handoff_pack(task=str(payload.get("task", "")), files=files, max_tokens=max_tokens)
+    h.send_json(res)
+
+
+_POST_ROUTES: dict[str, Callable[[PortalRequestHandler], None]] = {
+    "/api/rebuild": _post_rebuild,
+    "/api/sync": _post_rebuild,
+    "/api/codemode": _post_codemode,
+    "/api/slice-for-task": lambda h: _post_task_tool(h, "slice"),
+    "/api/check-diff": lambda h: _post_task_tool(h, "check-diff"),
+    "/api/handoff-pack": lambda h: _post_task_tool(h, "handoff-pack"),
+}
+
+
+def run_server(
+    host: str = "127.0.0.1",
+    port: int = 8000,
+    template_dir: str | os.PathLike[str] | None = None,
+    project_dir: str | os.PathLike[str] | None = None,
+    data_dir: str | os.PathLike[str] | None = None,
+) -> None:
+    """Serve the UI from ``template_dir`` (default: packaged UI) and generated data from the resolved data dir."""
     global _SERVER_START_TIME
-    PortalRequestHandler.template_dir = Path(template_dir) if template_dir else get_template_dir()
-    if project_dir:
-        PortalRequestHandler.project_dir = Path(project_dir)
+    paths = resolve_paths(project_dir=project_dir, data_dir=data_dir, ui_dir=template_dir)
+    PortalRequestHandler.template_dir = paths.ui_dir
+    PortalRequestHandler.data_dir = paths.data_dir
+    PortalRequestHandler.project_dir = paths.project_dir
 
     _SERVER_START_TIME = time.time()
     generated = resolve_startup_token(host, os.environ)
@@ -969,6 +1061,9 @@ def run_server(host: str = "127.0.0.1", port: int = 8000, template_dir: str | No
     _sample_cpu_pct()
     server = ThreadingHTTPServer((host, port), PortalRequestHandler)
     print(f"Knowledge Portal running on http://{host}:{port}/dashboard.html", flush=True)
+    print(f"  UI: {paths.ui_dir}\n  Data: {paths.data_dir}", flush=True)
+    if not (paths.data_dir / "graph.json").is_file():
+        print("  No data yet: run `knowledge-portal scan <project>` (the dashboard shows an empty state until then).", flush=True)
     if generated:
         print(
             "Binding to a non-loopback address: mutating requests require an API token.\n"

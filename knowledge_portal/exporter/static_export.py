@@ -4,21 +4,35 @@ Packages a codebase knowledge portal into a completely self-contained static sit
 ready for GitHub Pages, Netlify, or local offline browsing (file://).
 """
 
+import json
 import shutil
 from pathlib import Path
 from typing import Any, Dict, Optional
-from knowledge_portal.server import get_template_dir
+from knowledge_portal.core.paths import portal_dir_for, resolve_ui_dir
 from knowledge_portal.indexer.search_index import generate_search_index
 from knowledge_portal.generators.floorplan import generate_floorplan_from_yaml
 
-def export_static_portal(source_dir: Path, output_dir: Path, project_name: Optional[str] = None) -> Dict[str, Any]:
+def export_static_portal(
+    source_dir: Path,
+    output_dir: Path,
+    project_name: Optional[str] = None,
+    data_dir: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Bundle ui_dir + generated data into ``output_dir``.
+
+    With ``data_dir`` pointing at an existing scan (graph.json present) that data is copied instead of
+    re-scanning; otherwise the project is scanned straight into ``output_dir/data``.
+    """
     source_dir = source_dir.resolve()
     output_dir = output_dir.resolve()
 
     if not project_name:
         project_name = source_dir.name
 
-    template_dir = get_template_dir()
+    template_dir = resolve_ui_dir()
+    reuse_dir = Path(data_dir).resolve() if data_dir else None
+    if reuse_dir is not None and not (reuse_dir / "graph.json").is_file():
+        reuse_dir = None
 
     if output_dir.exists():
         shutil.rmtree(output_dir)
@@ -27,7 +41,7 @@ def export_static_portal(source_dir: Path, output_dir: Path, project_name: Optio
     # 1. Copy template files
     print(f"📦 Copying portal template to: {output_dir}")
     for item in template_dir.iterdir():
-        if item.name in ["data", ".git"]:
+        if item.name in ["data", ".git", "__init__.py", "__pycache__", "llms.txt", "llms-full.txt"]:
             continue
         dest = output_dir / item.name
         if item.is_dir():
@@ -35,20 +49,37 @@ def export_static_portal(source_dir: Path, output_dir: Path, project_name: Optio
         else:
             shutil.copy2(item, dest)
 
-    # 2. Run 3-Wave Parallel Rebuild with emit_js=True for offline file:// compatibility
+    # 2. Generated data: reuse an existing scan, or run the 3-Wave rebuild with emit_js=True (file:// mode)
     data_dir = output_dir / "data"
-    print(f"🔍 Scanning polyglot codebase: {source_dir}")
-    from knowledge_portal.orchestrator import run_portal_rebuild
+    if reuse_dir is not None:
+        print(f"📁 Reusing generated data from: {reuse_dir}")
+        shutil.copytree(reuse_dir, data_dir)
+        for name in ("llms.txt", "llms-full.txt"):
+            src = portal_dir_for(reuse_dir) / name
+            if src.is_file():
+                shutil.copy2(src, output_dir / name)
+        views_data_src = portal_dir_for(reuse_dir) / "views" / "data"
+        if views_data_src.is_dir():
+            shutil.copytree(views_data_src, output_dir / "views" / "data", dirs_exist_ok=True)
+        graph = json.loads((data_dir / "graph.json").read_text(encoding="utf-8"))
+        stats = {
+            "total_nodes": len(graph.get("nodes") or []),
+            "total_edges": len(graph.get("edges") or graph.get("links") or []),
+            "indexed_docs": 0,
+        }
+    else:
+        print(f"🔍 Scanning polyglot codebase: {source_dir}")
+        from knowledge_portal.orchestrator import run_portal_rebuild
 
-    stats = run_portal_rebuild(
-        source_dir,
-        data_dir,
-        template_dir=output_dir,
-        use_cache=False,
-        parallel=True,
-        emit_js=True,
-        project_name=project_name,
-    )
+        stats = run_portal_rebuild(
+            source_dir,
+            data_dir,
+            portal_dir=output_dir,
+            use_cache=False,
+            parallel=True,
+            emit_js=True,
+            project_name=project_name,
+        )
     # Remove temporary cache/sqlite from static bundle
     (output_dir / ".portal-cache.json").unlink(missing_ok=True)
     (data_dir / "omni-search.fts.sqlite").unlink(missing_ok=True)

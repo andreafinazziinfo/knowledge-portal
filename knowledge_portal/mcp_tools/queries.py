@@ -1,0 +1,351 @@
+"""Query helpers: test oracle, vertical slice, async topology, contracts."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from knowledge_portal.mcp_tools.budget_core import _load_or_generate, _truncate_to_token_cap, apply_detail_budget
+
+def query_test_oracle(
+    engine: Any,
+    files: list[str] | None = None,
+    symbols: list[str] | None = None,
+    max_tests: int = 8,
+    include_slow: bool = False,
+    test_oracle_gen: Any = None,
+) -> dict[str, Any]:
+    """Select 3-8 fastest pertinent tests and ready-to-run command in <= 500 tokens."""
+    cap = max(1, min(int(max_tests or 8), 15))
+    oracle = _load_or_generate(engine, "test-oracle.json", test_oracle_gen) if test_oracle_gen else (engine._load_json("test-oracle.json") or {})
+    s2t: dict[str, list[dict[str, Any]]] = oracle.get("source_to_tests") or {}
+    sym2t: dict[str, list[str]] = oracle.get("symbol_to_tests") or {}
+    raw_tests_meta = oracle.get("tests")
+    tests_meta: dict[str, dict[str, Any]] = raw_tests_meta if isinstance(raw_tests_meta, dict) else {}
+
+    selected: dict[str, dict[str, Any]] = {}
+    blind_spots: list[str] = []
+
+    for raw_f in files or []:
+        f = str(raw_f).replace("\\", "/").lstrip("./")
+        if not f:
+            continue
+        matches = s2t.get(f)
+        if not matches:
+            # suffix match
+            for k, v in s2t.items():
+                if k.endswith(f) or f.endswith(k):
+                    matches = v
+                    break
+        if not matches:
+            blind_spots.append(f)
+            continue
+        for m in matches:
+            tier = str(m.get("tier", "fast"))
+            if not include_slow and tier == "slow":
+                continue
+            tpath = str(m.get("test", ""))
+            if tpath and tpath not in selected:
+                selected[tpath] = m
+
+    for sym in symbols or []:
+        s = str(sym).strip()
+        if not s:
+            continue
+        for tpath in sym2t.get(s) or []:
+            meta = tests_meta.get(tpath) or {}
+            tier = str(meta.get("tier", "fast"))
+            if not include_slow and tier == "slow":
+                continue
+            if tpath not in selected:
+                selected[tpath] = {
+                    "test": tpath,
+                    "confidence": "symbol_patch",
+                    "tier": tier,
+                    "runtime_ms": meta.get("runtime_ms", 200),
+                    "fixtures": (meta.get("fixtures") or [])[:4],
+                }
+
+    ordered = sorted(
+        selected.values(),
+        key=lambda x: ({"fast": 0, "medium": 1, "slow": 2}.get(str(x.get("tier", "fast")), 9), int(x.get("runtime_ms", 200)), str(x.get("test", ""))),
+    )[:cap]
+
+    py_tests = [str(x["test"]) for x in ordered if str(x.get("test", "")).endswith(".py")]
+    js_tests = [str(x["test"]) for x in ordered if not str(x.get("test", "")).endswith(".py")]
+    cmds: list[str] = []
+    if py_tests:
+        cmds.append("pytest -q " + " ".join(py_tests))
+    if js_tests:
+        cmds.append("npx vitest run " + " ".join(js_tests))
+
+    fixtures = sorted({fx for x in ordered for fx in (x.get("fixtures") or [])})[:8]
+
+    return _truncate_to_token_cap({
+        "summary": oracle.get("summary") or {},
+        "matched_count": len(ordered),
+        "tests": ordered,
+        "command": " && ".join(cmds),
+        "fixtures_required": fixtures,
+        "blind_spot": bool(blind_spots and not ordered),
+        "blind_spot_files": blind_spots[:8],
+    }, cap=500)
+
+
+# ── Vertical Slice & Async Topology Query Helpers (Wave 2) ──────────────────
+
+def query_vertical_slice(
+    engine: Any,
+    query: str = "",
+    layer: str = "all",
+    detail: str = "summary",
+    vertical_slices_gen: Any = None,
+) -> dict[str, Any]:
+    """Query cross-stack 6-layer vertical slices with strict detail budget."""
+    data = (
+        _load_or_generate(engine, "vertical-slices.json", vertical_slices_gen)
+        if vertical_slices_gen
+        else (engine._load_json("vertical-slices.json") or {})
+    )
+    if not isinstance(data, dict):
+        data = {}
+
+    q = (query or "").strip().lower()
+    lyr = (layer or "all").strip().lower()
+    allowed_layers = ("all", "frontend", "api", "backend", "storage")
+    if lyr not in allowed_layers:
+        return {
+            "ok": False,
+            "error": "invalid_layer",
+            "layer": layer,
+            "allowed": list(allowed_layers),
+        }
+    slices = list(data.get("slices") or [])
+    stores = list(data.get("stores") or [])
+
+    if q:
+        filtered: list[dict[str, Any]] = []
+        for s in slices:
+            if not isinstance(s, dict):
+                continue
+            layers = s.get("layers") or {}
+            blob = " ".join([
+                str(s.get("id", "")),
+                str(s.get("feature", "")),
+                str(s.get("endpoint", "")),
+                " ".join(str(x) for x in (layers.get("components") or [])),
+                " ".join(str(x) for x in (layers.get("stores") or [])),
+                " ".join(str(x) for x in (layers.get("api_clients") or [])),
+                str((layers.get("backend_route") or {}).get("file", "")),
+                str((layers.get("backend_route") or {}).get("handler", "")),
+                " ".join(str(x) for x in ((layers.get("services_and_tasks") or {}).get("celery_tasks") or [])),
+                " ".join(str(x) for x in ((layers.get("storage") or {}).get("db_tables") or [])),
+            ]).lower()
+            if q in blob:
+                filtered.append(s)
+        slices = filtered
+        stores = [
+            st for st in stores
+            if isinstance(st, dict) and q in f"{st.get('name', '')} {st.get('id', '')} {st.get('file', '')}".lower()
+        ]
+
+    if lyr != "all":
+        projected: list[dict[str, Any]] = []
+        for s in slices:
+            layers = s.get("layers") or {}
+            if lyr == "frontend":
+                sub = {"components": layers.get("components"), "stores": layers.get("stores"), "api_clients": layers.get("api_clients")}
+            elif lyr == "api":
+                sub = {"api_clients": layers.get("api_clients"), "backend_route": layers.get("backend_route")}
+            elif lyr == "backend":
+                sub = {"backend_route": layers.get("backend_route"), "services_and_tasks": layers.get("services_and_tasks")}
+            elif lyr == "storage":
+                sub = {"storage": layers.get("storage")}
+            else:
+                sub = layers
+            projected.append({**s, "layers": sub})
+        slices = projected
+
+    scoped = {**data, "slices": slices, "stores": stores, "query": query, "layer": lyr}
+    res = apply_detail_budget("portal_vertical_slice", scoped, detail=detail)
+    if (detail or "summary").strip().lower() == "summary":
+        res = _truncate_to_token_cap(res, cap=800)
+    return res
+
+
+def query_async_topology(
+    engine: Any,
+    kind: str = "all",
+    query: str = "",
+    detail: str = "summary",
+    async_topology_gen: Any = None,
+) -> dict[str, Any]:
+    """Query Celery tasks, Beat schedules, Redis keys/locks, Pub/Sub & WS/SSE topology."""
+    data = (
+        _load_or_generate(engine, "async-topology.json", async_topology_gen)
+        if async_topology_gen
+        else (engine._load_json("async-topology.json") or {})
+    )
+    if not isinstance(data, dict):
+        data = {}
+
+    k = (kind or "all").strip().lower()
+    allowed_kinds = ("all", "celery", "beat", "redis", "pubsub", "ws", "sse")
+    if k not in allowed_kinds:
+        return {
+            "ok": False,
+            "error": "invalid_kind",
+            "kind": kind,
+            "allowed": list(allowed_kinds),
+        }
+    q = (query or "").strip().lower()
+
+    def _matches(item: Any) -> bool:
+        if not q:
+            return True
+        return q in json.dumps(item, ensure_ascii=False).lower()
+
+    scoped: dict[str, Any] = {
+        "schema_version": data.get("schema_version", "1.0"),
+        "generated_at": data.get("generated_at", ""),
+        "summary": data.get("summary") or {},
+        "kind": k,
+        "query": query,
+    }
+    section_map = {
+        "celery": "celery_tasks",
+        "beat": "beat_schedules",
+        "redis": "redis_keys",
+        "pubsub": "pubsub_channels",
+        "ws": "ws_streams",
+        "sse": "sse_streams",
+    }
+    if k in section_map:
+        key = section_map[k]
+        scoped[key] = [x for x in (data.get(key) or []) if _matches(x)]
+    else:
+        for key in section_map.values():
+            scoped[key] = [x for x in (data.get(key) or []) if _matches(x)]
+        if (detail or "summary").strip().lower() == "full":
+            scoped["graph"] = data.get("graph") or {"nodes": [], "edges": []}
+            scoped["frontend_consumers"] = data.get("frontend_consumers") or {}
+
+    res = apply_detail_budget("portal_async_topology", scoped, detail=detail)
+    if (detail or "summary").strip().lower() == "summary":
+        res = _truncate_to_token_cap(res, cap=700)
+    return res
+
+
+def query_contract(
+    engine: Any,
+    kind: str = "schemas",
+    query: str = "",
+    detail: str = "summary",
+    data_contracts_gen: Any = None,
+    runtime_modes_gen: Any = None,
+) -> dict[str, Any]:
+    """Query Pydantic<->TS schemas, drift, error taxonomy, DB R/W matrix, or runtime modes."""
+    k = (kind or "schemas").strip().lower()
+    valid_kinds = ("schemas", "drift", "errors", "db_rw", "runtime_modes", "proto")
+    if k not in valid_kinds:
+        return {
+            "ok": False,
+            "error": "invalid_kind",
+            "kind": k,
+            "allowed_kinds": list(valid_kinds),
+        }
+
+    q = (query or "").strip().lower()
+
+    def _matches(item: Any) -> bool:
+        if not q:
+            return True
+        return q in json.dumps(item, ensure_ascii=False).lower()
+
+    if k == "runtime_modes":
+        data = (
+            _load_or_generate(engine, "runtime-modes.json", runtime_modes_gen)
+            if runtime_modes_gen
+            else (engine._load_json("runtime-modes.json") or {})
+        )
+        if not isinstance(data, dict):
+            data = {}
+        scoped: dict[str, Any] = {
+            "schema_version": data.get("schema_version", "1.0"),
+            "generated_at": data.get("generated_at", ""),
+            "kind": k,
+            "query": query,
+            "summary": data.get("summary") or {},
+            "modes": [m for m in (data.get("modes") or []) if _matches(m)],
+            "feature_flags": [f for f in (data.get("feature_flags") or []) if _matches(f)],
+        }
+    else:
+        data = (
+            _load_or_generate(engine, "data-contracts.json", data_contracts_gen)
+            if data_contracts_gen
+            else (engine._load_json("data-contracts.json") or {})
+        )
+        if not isinstance(data, dict):
+            data = {}
+        scoped = {
+            "schema_version": data.get("schema_version", "1.0"),
+            "generated_at": data.get("generated_at", ""),
+            "kind": k,
+            "query": query,
+            "summary": data.get("summary") or {},
+        }
+        if k == "schemas":
+            scoped["pydantic_models"] = [m for m in (data.get("pydantic_models") or []) if _matches(m)]
+            scoped["ts_types"] = [t for t in (data.get("ts_types") or []) if _matches(t)]
+            scoped["matched_schemas"] = [p for p in (data.get("matched_schemas") or []) if _matches(p)]
+        elif k == "drift":
+            scoped["schema_drift"] = [d for d in (data.get("schema_drift") or []) if _matches(d)]
+            scoped["untyped_routes"] = [r for r in (data.get("untyped_routes") or []) if _matches(r)]
+        elif k == "errors":
+            err = data.get("error_taxonomy") or {}
+            scoped["error_taxonomy"] = {
+                "by_status_code": err.get("by_status_code") or {},
+                "http_exceptions": [e for e in (err.get("http_exceptions") or []) if _matches(e)],
+                "custom_exceptions": [c for c in (err.get("custom_exceptions") or []) if _matches(c)],
+                "frontend_handlers": [h for h in (err.get("frontend_handlers") or []) if _matches(h)],
+            }
+        elif k == "db_rw":
+            scoped["db_rw_matrix"] = [r for r in (data.get("db_rw_matrix") or []) if _matches(r)]
+        elif k == "proto":
+            protos = data.get("proto_contracts") or []
+            filtered_protos: list[dict[str, Any]] = []
+            for p in protos:
+                if not isinstance(p, dict):
+                    continue
+                if not q:
+                    filtered_protos.append({
+                        "file": p.get("file"),
+                        "syntax": p.get("syntax"),
+                        "package": p.get("package"),
+                        "messages_count": p.get("messages_count", 0),
+                        "enums_count": p.get("enums_count", 0),
+                        "rpcs_count": p.get("rpcs_count", 0),
+                        "sample_messages": [m.get("name") for m in (p.get("messages") or [])[:8]],
+                        "sample_enums": [e.get("name") for e in (p.get("enums") or [])[:6]],
+                    })
+                elif _matches(p):
+                    matched_msgs = [m for m in (p.get("messages") or []) if _matches(m)][:12]
+                    matched_enums = [e for e in (p.get("enums") or []) if _matches(e)][:8]
+                    matched_rpcs = [r for r in (p.get("rpcs") or []) if _matches(r)][:8]
+                    filtered_protos.append({
+                        "file": p.get("file"),
+                        "syntax": p.get("syntax"),
+                        "package": p.get("package"),
+                        "messages_count": p.get("messages_count", 0),
+                        "enums_count": p.get("enums_count", 0),
+                        "rpcs_count": p.get("rpcs_count", 0),
+                        "messages": matched_msgs,
+                        "enums": matched_enums,
+                        "rpcs": matched_rpcs,
+                    })
+            scoped["proto_contracts"] = filtered_protos
+
+    res = apply_detail_budget("portal_contract", scoped, detail=detail)
+    if (detail or "summary").strip().lower() == "summary":
+        res = _truncate_to_token_cap(res, cap=800)
+    return res

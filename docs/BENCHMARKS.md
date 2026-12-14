@@ -1,0 +1,127 @@
+# Benchmarks
+
+Measured on 2026-12-03 with Python 3.13.18, Linux x86_64, 2 CPUs. Numbers are single-machine
+measurements, not guarantees; re-run the commands below to reproduce them. Scripts are stdlib only.
+
+## Reproduce
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate && pip install -e .
+python scripts/bench/bench_mcp_budget.py --json mcp.json --md mcp.md   # sections 1 and 2
+python scripts/bench/bench_scan.py --json scan.json                    # section 3
+```
+
+## 1. MCP token budget: `detail="summary"` vs `detail="full"`
+
+Each MCP tool whose schema exposes `detail` (25 of 37 tools) was called through
+`handle_jsonrpc_request` (`tools/call`) with both settings. Size is the length of the returned text
+payload; tokens use the project's own estimator (`knowledge_portal.mcp_budget.estimate_tokens`,
+`ceil(len/3.8)`), not a real model tokenizer. Tools that require arguments were called with
+`portal_search query=service` and `portal_impact target=app`; all other tools use defaults.
+Projects: `sample_project/` and this repository, each scanned first with
+`knowledge-portal scan <path> --output <tmp>`.
+
+Headline: summing all measured tools, summary responses are **70.2% smaller** on
+`sample_project` (5366 vs 17983 tokens) and
+**91.4% smaller** on this repository (6271 vs
+73342 tokens). Large payloads shrink the most (for example `portal_call_chain`
+and `portal_health_audit` on the repo: ~98-99%). The earlier "-98.7%" figure is only reached for a
+few of the largest payloads. For tools whose full output is already tiny (`portal_db_schema`,
+`portal_stack`, `portal_api_catalog`, `portal_cve_report`, `portal_sarif_findings`, `portal_contract`,
+`portal_arch_diff` on these inputs), summary is slightly larger than full because it adds metadata;
+the negative percentages below are real.
+
+#### sample_project
+
+| Tool | summary bytes | full bytes | summary tok | full tok | reduction |
+|---|---:|---:|---:|---:|---:|
+| `portal_search` | 1013 | 2275 | 267 | 594 | 55.1% |
+| `portal_process_flow` | 1469 | 3431 | 387 | 903 | 57.1% |
+| `portal_db_schema` | 183 | 69 | 49 | 19 | -157.9% |
+| `portal_stack` | 432 | 331 | 114 | 88 | -29.5% |
+| `portal_impact` | 277 | 4123 | 73 | 1085 | 93.3% |
+| `portal_health_audit` | 1630 | 17918 | 429 | 4716 | 90.9% |
+| `portal_api_catalog` | 310 | 200 | 82 | 53 | -54.7% |
+| `portal_arch_diff` | 1022 | 803 | 269 | 212 | -26.9% |
+| `portal_call_chain` | 499 | 1211 | 132 | 319 | 58.6% |
+| `portal_pr_context` | 302 | 513 | 80 | 132 | 39.4% |
+| `portal_config_matrix` | 341 | 508 | 90 | 134 | 32.8% |
+| `portal_iac_topology` | 595 | 1086 | 157 | 286 | 45.1% |
+| `portal_ai_registry` | 365 | 557 | 97 | 147 | 34.0% |
+| `portal_compliance` | 2222 | 3044 | 585 | 802 | 27.1% |
+| `portal_cve_report` | 388 | 251 | 103 | 67 | -53.7% |
+| `portal_dead_code` | 561 | 2043 | 148 | 538 | 72.5% |
+| `portal_deep_audit` | 1112 | 8222 | 293 | 2164 | 86.5% |
+| `portal_git_dag` | 2842 | 13825 | 748 | 3639 | 79.4% |
+| `portal_adr_graph` | 269 | 682 | 71 | 180 | 60.6% |
+| `portal_mission_control` | 1592 | 4090 | 419 | 1065 | 60.7% |
+| `portal_agent_instructions_audit` | 438 | 604 | 116 | 159 | 27.0% |
+| `portal_sarif_findings` | 404 | 341 | 107 | 90 | -18.9% |
+| `portal_vertical_slice` | 583 | 760 | 154 | 200 | 23.0% |
+| `portal_async_topology` | 719 | 771 | 190 | 203 | 6.4% |
+| `portal_contract` | 780 | 713 | 206 | 188 | -9.6% |
+
+Total over 25 tools: 5366 vs 17983 tokens, **70.2% reduction**.
+
+#### repository source (self-scan)
+
+| Tool | summary bytes | full bytes | summary tok | full tok | reduction |
+|---|---:|---:|---:|---:|---:|
+| `portal_search` | 1246 | 2884 | 328 | 752 | 56.4% |
+| `portal_process_flow` | 1329 | 5920 | 350 | 1558 | 77.5% |
+| `portal_db_schema` | 183 | 69 | 49 | 19 | -157.9% |
+| `portal_stack` | 432 | 331 | 114 | 88 | -29.5% |
+| `portal_impact` | 277 | 2749 | 73 | 724 | 89.9% |
+| `portal_health_audit` | 2152 | 96642 | 567 | 25432 | 97.8% |
+| `portal_api_catalog` | 310 | 200 | 82 | 53 | -54.7% |
+| `portal_arch_diff` | 1028 | 809 | 271 | 213 | -27.2% |
+| `portal_call_chain` | 1022 | 100750 | 269 | 26514 | 99.0% |
+| `portal_pr_context` | 1398 | 3869 | 368 | 1015 | 63.7% |
+| `portal_config_matrix` | 1368 | 4554 | 360 | 1199 | 70.0% |
+| `portal_iac_topology` | 595 | 2905 | 157 | 765 | 79.5% |
+| `portal_ai_registry` | 386 | 892 | 102 | 235 | 56.6% |
+| `portal_compliance` | 2213 | 3033 | 583 | 799 | 27.0% |
+| `portal_cve_report` | 388 | 251 | 103 | 67 | -53.7% |
+| `portal_dead_code` | 710 | 11229 | 187 | 2955 | 93.7% |
+| `portal_deep_audit` | 1116 | 17148 | 294 | 4513 | 93.5% |
+| `portal_git_dag` | 2842 | 14301 | 748 | 3764 | 80.1% |
+| `portal_adr_graph` | 269 | 682 | 71 | 180 | 60.6% |
+| `portal_mission_control` | 1605 | 5248 | 422 | 1370 | 69.2% |
+| `portal_agent_instructions_audit` | 438 | 604 | 116 | 159 | 27.0% |
+| `portal_sarif_findings` | 404 | 341 | 107 | 90 | -18.9% |
+| `portal_vertical_slice` | 583 | 1722 | 154 | 454 | 66.1% |
+| `portal_async_topology` | 719 | 895 | 190 | 236 | 19.5% |
+| `portal_contract` | 780 | 713 | 206 | 188 | -9.6% |
+
+Total over 25 tools: 6271 vs 73342 tokens, **91.4% reduction**.
+
+
+## 2. Counts
+
+| Item | Value | Source |
+|---|---:|---|
+| MCP tools (normal mode) | 37 | `tools/list` |
+| MCP tools (`--code-mode`) | 2 (`portal_discover`, `portal_codemode`) | `tools/list` with `code_mode=True` |
+| MCP resources | 22 (same in `--code-mode`) | `resources/list` |
+| Tool schema size, normal / code mode | ~4769 / ~172 tokens | estimator on `tools/list` JSON |
+| HTML views in `template/views/` | 40 | `*.html` files |
+| Graph Studio modes | 18 | `MODES` map in `graph-studio.html` |
+| Runtime dependencies | 0 | `dependencies` in `pyproject.toml` (optional extra: `treesitter`) |
+
+Note: the 37 normal-mode tools include the 2 code-mode tools (35 + 2), they are not additional.
+The `--code-mode` schema is about 170 tokens by this estimator, well under the "~1k" previously claimed.
+
+## 3. Scan wall time
+
+`knowledge-portal scan <path> --output <tmp>`, 3 runs each, median reported. "Cache" runs reuse the
+`.portal-cache.json` file-hash cache after one priming run; "no cache" uses `--no-cache`.
+
+| Target | No cache (median) | Cache (median) | Speedup |
+|---|---:|---:|---:|
+| `sample_project/` (6 files) | 1.33 s | 0.15 s | 8.9x |
+| this repository (~85 tracked .py files plus assets) | 10.04 s | 2.77 s | 3.6x |
+
+Raw runs (s): sample no-cache [1.35, 1.33, 1.13], cache [0.16, 0.15, 0.15];
+repo no-cache [9.0, 10.04, 15.14], cache [3.22, 2.77, 2.74].
+The earlier "72x-118x, under 1 s" warm-rebuild claim is not reproduced here for the repository
+(about 3.6x, ~2.8 s); it holds only roughly for the tiny sample project.

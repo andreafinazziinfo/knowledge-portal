@@ -1,8 +1,8 @@
 // XSS regression test for the static frontend (dashboard + views).
 //
 // Builds a throw-away project whose Markdown/file names/ADR titles/routes/SQL
-// tables carry XSS payloads, scans it, serves a COPY of template/ against it
-// (so the repository's template/data is never touched) and asserts that no
+// tables carry XSS payloads, scans it, serves the packaged UI against it
+// (generated data lives in the temporary project's .portal/ directory) and asserts that no
 // payload ever executes (window.__xss must stay undefined in every frame).
 //
 // Run (same env vars as playwright_smoke.mjs; BASE URL is NOT used because the
@@ -33,7 +33,6 @@ const CSP = process.env.PORTAL_CSP || '';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kp-xss-'));
 const proj = path.join(tmp, 'proj');
-const tpl = path.join(tmp, 'template');
 
 function w(rel, content) {
   const p = path.join(proj, rel);
@@ -83,9 +82,8 @@ w('src/api.py', [
 w('db/schema.sql', 'CREATE TABLE "x\'<img src=x onerror=window.__xss=10>" (id int primary key);\n');
 w('CODEOWNERS', '/src/ @<img src=x onerror=window.__xss=21>\n');
 
-// ---- scan + serve a copy of template/ -----------------------------------
-fs.cpSync(path.join(REPO, 'template'), tpl, { recursive: true });
-let r = spawnSync(PY, ['-m', 'knowledge_portal.cli', 'scan', proj, '--output', path.join(tpl, 'data')], { cwd: REPO, encoding: 'utf8' });
+// ---- scan (data lands in <proj>/.portal/data, inside the temp dir) + serve ----
+let r = spawnSync(PY, ['-m', 'knowledge_portal.cli', 'scan', proj], { cwd: REPO, encoding: 'utf8' });
 if (r.status !== 0) { console.error('scan failed', r.stdout, r.stderr); process.exit(2); }
 
 const serverCode = `
@@ -100,7 +98,7 @@ if csp:
         orig(self)
         self.send_header("Content-Security-Policy", csp)
     s.PortalRequestHandler.send_security_headers = patched
-s.run_server("127.0.0.1", ${PORT}, template_dir=${JSON.stringify(tpl)}, project_dir=${JSON.stringify(proj)})
+s.run_server("127.0.0.1", ${PORT}, project_dir=${JSON.stringify(proj)})
 `;
 const server = spawn(PY, ['-c', serverCode], { cwd: REPO, env: { ...process.env, PORTAL_ACCESS_LOG: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
 let serverLog = '';
@@ -251,7 +249,7 @@ for (const t of ['<img src=x onerror=window.__xss=11>', 'impact-simulator&target
 }
 
 // 4. Every view, with malicious URL params, then click first few delegated handlers
-const VIEWS_DIR = path.join(tpl, 'views');
+const VIEWS_DIR = path.join(REPO, 'template', 'views');
 const viewFiles = fs.readdirSync(VIEWS_DIR).filter(f => f.endsWith('.html')).sort();
 const P1 = encodeURIComponent('"><img src=x onerror=window.__xss=23>');
 const P2 = encodeURIComponent("';window.__xss=24;//");
