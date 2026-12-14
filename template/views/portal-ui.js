@@ -390,7 +390,7 @@
           .then(function (d) {
             var md = d && d.markdown ? d.markdown : '# ' + info.title + '\n' + info.what;
             if (navigator.clipboard && navigator.clipboard.writeText) {
-              navigator.clipboard.writeText(md);
+              navigator.clipboard.writeText(md).catch(function () {});
             }
             btn.textContent = '✅ Copied!';
             setTimeout(function () {

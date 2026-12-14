@@ -111,7 +111,9 @@ only meaningful because of two checks that make it fail instead of passing vacuo
 - **self-check**: before browsing, it fetches `/data/graph.json` and exits with status 2 (`FAIL self-check`) when the
   served data is not the poisoned copy (the server read a different data directory);
 - **5xx**: any HTTP 5xx response from the server during the run fails the test, and the last lines of the server log
-  (`PORTAL_LOG_LEVEL=DEBUG`) are printed.
+  (`PORTAL_LOG_LEVEL=DEBUG`) are printed;
+- **page errors**: any uncaught JavaScript error on a page fails the test and is printed with the page and message
+  (`PAGE_ERROR_ALLOWLIST` in the script is empty on purpose; add an entry only with a written justification).
 
 ```bash
 XSS_PORT=18997 PORTAL_PYTHON=$PWD/.venv/bin/python node tests/e2e/xss_taint_fuzz.mjs
@@ -124,6 +126,7 @@ Variables: `FUZZ_PROJECT`, `FUZZ_PAYLOAD` (`html`, `js`, `url`, `both`, `all`), 
 
 | Script | Checks |
 |---|---|
+| `playwright_smoke.mjs` | every view loads with no JS errors or 4xx/5xx; all requests to hosts other than the portal's own are aborted and any attempt fails the run (offline check) |
 | `views_a11y.mjs` | axe-core on every view; fails on critical, serious and moderate violations |
 | `dashboard_functional.mjs` | dashboard under a strict CSP: no inline scripts, search, reader (read-only), Rebuild with POST and token prompt, keyboard navigation, deep links, axe on every tab |
 | `floorplan_xss.mjs` | generated floorplan built from a malicious `architecture.yaml` |

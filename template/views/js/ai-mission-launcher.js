@@ -241,7 +241,7 @@ document.querySelectorAll('#mcp-catalog button').forEach((btn) => {
   btn.addEventListener('click', () => {
     const item = MCP_CATALOG[Number(btn.dataset.mi)];
     if (item && navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(item.prompt);
+      navigator.clipboard.writeText(item.prompt).catch(() => {});
     }
     btn.textContent = 'Copied!';
     setTimeout(() => {
@@ -334,7 +334,7 @@ document.getElementById('btn-copy-handoff').addEventListener('click', async () =
     const j = await r.json();
     const txt = JSON.stringify(j, null, 2);
     setOutput(`HANDOFF (${j.estimated_tokens || 0} tok)`, txt);
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt);
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).catch(() => {});
     b.textContent = '✅ Handoff Copied!';
     setTimeout(() => {
       b.textContent = '📦 Copy AI Handoff Pack (≤ 1.5k tok)';
@@ -393,7 +393,7 @@ document
 
 document.getElementById('btn-copy-out').addEventListener('click', () => {
   const txt = LAST_TEXT || document.getElementById('out-pre').textContent || '';
-  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt);
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).catch(() => {});
   const b = document.getElementById('btn-copy-out');
   b.textContent = '✅ Copied!';
   setTimeout(() => {

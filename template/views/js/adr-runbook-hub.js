@@ -175,7 +175,7 @@ function renderRunbookDetail(rb) {
   document.querySelectorAll('#rb-cmds .copy-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       const text = cmds[Number(btn.dataset.ci)] || '';
-      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text);
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).catch(() => {});
       btn.textContent = 'Copied!';
       setTimeout(() => {
         btn.textContent = 'Copy';

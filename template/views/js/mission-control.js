@@ -245,7 +245,7 @@ document.getElementById('btn-handoff').addEventListener('click', async () => {
     });
     const j = await r.json();
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(JSON.stringify(j, null, 2));
+      navigator.clipboard.writeText(JSON.stringify(j, null, 2)).catch(() => {});
     }
     b.textContent = '✅ Handoff Copied!';
     setTimeout(() => {

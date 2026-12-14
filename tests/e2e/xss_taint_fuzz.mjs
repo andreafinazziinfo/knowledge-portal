@@ -241,6 +241,7 @@ const viewFiles = fs
 const pages = ['dashboard.html', ...viewFiles.map((f) => `views/${f}`)].filter((p) => !ONLY.length || ONLY.includes(p));
 const stats = { pages: 0, graphTargetsHovered: 0, syntheticEvents: 0, pageErrors: 0, serverErrors: 0 };
 const serverErrorUrls = new Set();
+const pageErrorList = [];
 
 // Hover real nodes/links of force-graph instances (canvas tooltips only appear on a real hit).
 async function hoverGraphs(page) {
@@ -387,8 +388,9 @@ for (const vf of pages) {
   const page = await ctx.newPage();
   stats.pages++;
   page.on('dialog', (d) => d.dismiss().catch(() => {}));
-  page.on('pageerror', () => {
+  page.on('pageerror', (err) => {
     stats.pageErrors++;
+    pageErrorList.push(`${vf}: ${err && err.message ? err.message : err}`);
   });
   page.on('response', (resp) => {
     if (resp.status() >= 500) {
@@ -458,6 +460,13 @@ if (serverErrorUrls.size) {
   const log = fs.readFileSync(serverLog, 'utf8');
   console.error(`--- server stderr (last 60 lines, ${serverLog}) ---\n${log.split('\n').slice(-60).join('\n')}`);
 }
+// Uncaught page errors fail the run. Allowlist: substrings of known, justified messages (keep empty).
+const PAGE_ERROR_ALLOWLIST = [];
+const badPageErrors = pageErrorList.filter((e) => !PAGE_ERROR_ALLOWLIST.some((a) => e.includes(a)));
+for (const e of badPageErrors) {
+  failures++;
+  console.error(`FAIL uncaught page error on ${e.replace(': ', ' -> ')}`);
+}
 console.log(`Fuzz coverage: ${JSON.stringify(stats)}`);
-console.log(`Taint fuzz complete. Executed payloads: ${failures}`);
+console.log(`Taint fuzz complete. Failures (payloads, 5xx, page errors): ${failures}`);
 process.exit(failures > 0 ? 1 : 0);

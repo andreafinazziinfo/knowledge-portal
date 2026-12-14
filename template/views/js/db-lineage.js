@@ -226,10 +226,10 @@ window.generateJoinQuery = generateJoinQuery;
 
 function copySqlCode() {
   const code = document.getElementById('sql-modal-code').textContent;
-  navigator.clipboard.writeText(code);
+  navigator.clipboard.writeText(code).catch(() => {});
   const btn = document.getElementById('btn-copy-sql');
   if (btn) {
-    btn.textContent = '✓ Copiato!';
+    btn.textContent = '✓ Copied!';
     setTimeout(() => {
       btn.textContent = '📋 Copy SQL';
     }, 2000);

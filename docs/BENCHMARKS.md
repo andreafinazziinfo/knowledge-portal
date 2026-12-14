@@ -1,6 +1,6 @@
 # Benchmarks
 
-Measured on 2026-12-03 with Python 3.13.18, Linux x86_64, 2 CPUs. Numbers are single-machine
+Sections 1 and 2 were measured on 2026-12-03, section 3 on 2026-12-14 (3.1 on 2026-12-05); all on Python 3.13.18, Linux x86_64, 2 vCPUs (Intel Xeon @ 2.30GHz). Numbers are single-machine
 measurements, not guarantees; re-run the commands below to reproduce them. Scripts are stdlib only.
 
 ## Reproduce
@@ -113,18 +113,22 @@ The `--code-mode` schema is about 170 tokens by this estimator, well under the "
 
 ## 3. Scan wall time
 
+Measured on 2026-12-14 at commit `7049016` (branch `final/wave-c`), Python 3.13.18, Linux x86_64,
+2 CPUs (idle machine, load average below 1), with `python scripts/bench/bench_scan.py --json scan.json`:
 `knowledge-portal scan <path> --output <tmp>`, 3 runs each, median reported. "Cache" runs reuse the
-`.portal-cache.json` file-hash cache after one priming run; "no cache" uses `--no-cache`.
+`.portal-cache.json` file-hash cache after one priming run; "no cache" (cold) uses `--no-cache`.
 
-| Target | No cache (median) | Cache (median) | Speedup |
+| Target | Cold, no cache (median) | Cache (median) | Speedup |
 |---|---:|---:|---:|
-| `sample_project/` (6 files) | 1.33 s | 0.15 s | 8.9x |
-| this repository (~85 tracked .py files plus assets) | 10.04 s | 2.77 s | 3.6x |
+| `sample_project/` (6 files) | 0.96 s | 0.12 s | 8.0x |
+| this repository (self-scan, includes docs and assets) | 4.71 s | 0.14 s | 33.6x |
 
-Raw runs (s): sample no-cache [1.35, 1.33, 1.13], cache [0.16, 0.15, 0.15];
-repo no-cache [9.0, 10.04, 15.14], cache [3.22, 2.77, 2.74].
-The earlier "72x-118x, under 1 s" warm-rebuild claim is not reproduced here for the repository
-(about 3.6x, ~2.8 s); it holds only roughly for the tiny sample project.
+Raw runs (s): sample cold [0.91, 0.96, 0.96], cache [0.13, 0.12, 0.12];
+repository cold [4.71, 4.61, 4.74], cache [0.14, 0.14, 0.15].
+The 2026-12-03 table that used to stand here (repository cold 10.04 s, cache 2.77 s) predates the
+cold-scan optimisation below and the shared scan cache, and is superseded by this table.
+The older "72x-118x, under 1 s" warm-rebuild claim is not reproduced: the repository warm scan is
+about 0.14 s, a 34x speedup over cold, and a cold scan is about 4.7 s.
 
 ### 3.1 Cold-scan optimisation (2026-12-05)
 

@@ -18,6 +18,17 @@ let failures = 0;
 
 // 1. Check dashboard.html + all views at 1440x900
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+// Offline check: every request to a host other than the portal's own is aborted and counted as a failure
+// (backs the "offline-friendly" claim in the README: no CDN, font or telemetry calls).
+const PORTAL_HOST = new URL(BASE).host;
+const externalRequests = new Set();
+await context.route(
+  (u) => /^(https?|wss?):$/.test(u.protocol) && u.host !== PORTAL_HOST,
+  (route) => {
+    externalRequests.add(route.request().url());
+    return route.abort();
+  },
+);
 for (const urlPath of ['dashboard.html', ...viewFiles.map((f) => `views/${f}`)]) {
   if (urlPath === 'views/floorplan.html' || urlPath === 'views/stack-diagram.html') continue;
   const page = await context.newPage();
@@ -45,6 +56,10 @@ for (const urlPath of ['dashboard.html', ...viewFiles.map((f) => `views/${f}`)])
   await page.close();
 }
 await context.close();
+if (externalRequests.size > 0) {
+  console.error('FAIL offline: external requests attempted:', [...externalRequests]);
+  failures++;
+}
 
 // 2. Responsive + Live Telemetry + Keyboard shortcut checks
 for (const vp of [
