@@ -53,60 +53,49 @@ def _tokenize(text: str) -> list[str]:
     return tokens
 
 
-def slice_for_task(
-    engine: Any,
-    task: str,
-    max_tokens: int = 2000,
-    focus_paths: list[str] | None = None,
-    module_cards_gen: Any = None,
-    test_oracle_gen: Any = None,
-) -> dict[str, Any]:
-    """Deterministic BM25-lite + PageRank + Active-ADR + 1-hop + Greedy Token-Budget Slicer."""
-    budget = max(400, min(int(max_tokens or 2000), 12000))
-    focus = [str(p).replace("\\", "/").strip() for p in (focus_paths or []) if str(p).strip()]
+def _add_edges(edges: Any, adj: dict[str, set[str]], rev_adj: dict[str, set[str]]) -> None:
+    for e in edges:
+        if isinstance(e, dict) and e.get("source") and e.get("target"):
+            s = str(e["source"]).replace("\\", "/")
+            t = str(e["target"]).replace("\\", "/")
+            if s != t:
+                adj[s].add(t)
+                rev_adj[t].add(s)
 
-    cards_data = _load_or_generate(engine, "module-cards.json", module_cards_gen) if module_cards_gen else (engine._load_json("module-cards.json") or {})
-    oracle_data = _load_or_generate(engine, "test-oracle.json", test_oracle_gen) if test_oracle_gen else (engine._load_json("test-oracle.json") or {})
-    raw_cards = cards_data.get("cards") if isinstance(cards_data, dict) else None
-    cards: dict[str, dict[str, Any]] = raw_cards if isinstance(raw_cards, dict) else {}
 
-    # Build dependency graph & PageRank (+ cross-stack edges from vertical-slices.json)
-    graph = engine._load_json("graph.json") or {}
-    vs_data = engine._load_json("vertical-slices.json") or {}
-    async_data = engine._load_json("async-topology.json") or {}
+def _build_adjacency(graph: Any, vs_data: Any) -> tuple[dict[str, set[str]], dict[str, set[str]]]:
+    """Dependency graph (+ cross-stack edges from vertical-slices.json) and its reverse."""
     adj: dict[str, set[str]] = defaultdict(set)
     rev_adj: dict[str, set[str]] = defaultdict(set)
-    for e in (graph.get("edges") or graph.get("links") or []) if isinstance(graph, dict) else []:
-        if isinstance(e, dict) and e.get("source") and e.get("target"):
-            s = str(e["source"]).replace("\\", "/")
-            t = str(e["target"]).replace("\\", "/")
-            if s != t:
-                adj[s].add(t)
-                rev_adj[t].add(s)
-    for e in (vs_data.get("cross_stack_edges") or []) if isinstance(vs_data, dict) else []:
-        if isinstance(e, dict) and e.get("source") and e.get("target"):
-            s = str(e["source"]).replace("\\", "/")
-            t = str(e["target"]).replace("\\", "/")
-            if s != t:
-                adj[s].add(t)
-                rev_adj[t].add(s)
-    pr = compute_pagerank(adj)
-    max_pr = max(pr.values()) if pr else 1.0
+    _add_edges((graph.get("edges") or graph.get("links") or []) if isinstance(graph, dict) else [], adj, rev_adj)
+    _add_edges((vs_data.get("cross_stack_edges") or []) if isinstance(vs_data, dict) else [], adj, rev_adj)
+    return adj, rev_adj
 
-    # BM25-lite scoring over module cards
-    q_tokens = _tokenize(task)
+
+def _card_blob(path: str, card: dict[str, Any]) -> str:
+    return " ".join([
+        path,
+        str(card.get("role", "")),
+        str(card.get("purpose", "")),
+        " ".join(card.get("exports") or []),
+        " ".join(card.get("routes") or []),
+        " ".join(card.get("tables_touched") or []),
+    ]).lower()
+
+
+def _score_cards(
+    cards: dict[str, dict[str, Any]],
+    q_tokens: list[str],
+    focus: list[str],
+    pr: dict[str, float],
+) -> list[tuple[float, str]]:
+    """BM25-lite scoring over module cards, boosted by PageRank; sorted best-first."""
+    max_pr = max(pr.values()) if pr else 1.0
     q_bigrams = [f"{q_tokens[i]}_{q_tokens[i + 1]}" for i in range(len(q_tokens) - 1)]
     df: Counter[str] = Counter()
     doc_blobs: dict[str, str] = {}
     for path, card in cards.items():
-        blob = " ".join([
-            path,
-            str(card.get("role", "")),
-            str(card.get("purpose", "")),
-            " ".join(card.get("exports") or []),
-            " ".join(card.get("routes") or []),
-            " ".join(card.get("tables_touched") or []),
-        ]).lower()
+        blob = _card_blob(path, card)
         doc_blobs[path] = blob
         seen_t = set(_tokenize(blob))
         for t in q_tokens:
@@ -136,20 +125,30 @@ def slice_for_task(
             scored.append((round(score, 3), path))
 
     scored.sort(key=lambda x: (-x[0], x[1]))
+    return scored
 
-    # 1-hop neighbor boost for top 3 seeds
+
+def _neighbors_one_hop(
+    scored: list[tuple[float, str]],
+    adj: dict[str, set[str]],
+    rev_adj: dict[str, set[str]],
+    cards: dict[str, dict[str, Any]],
+) -> list[str]:
+    """1-hop neighbor boost for the top 3 seeds."""
     top_seeds = [p for _, p in scored[:3]]
-    neighbors_1hop: list[str] = []
+    neighbors: list[str] = []
     for seed in top_seeds:
         for nb in sorted(adj.get(seed, set()) | rev_adj.get(seed, set())):
-            if nb in cards and nb not in top_seeds and nb not in neighbors_1hop:
-                neighbors_1hop.append(nb)
-            if len(neighbors_1hop) >= 6:
+            if nb in cards and nb not in top_seeds and nb not in neighbors:
+                neighbors.append(nb)
+            if len(neighbors) >= 6:
                 break
+    return neighbors
 
-    # Active ADR filter (exclude SUPERSEDED / DEPRECATED)
-    adr_raw = engine._load_json("adr-graph.json") or {}
-    active_adrs: list[dict[str, str]] = []
+
+def _active_adrs(adr_raw: Any, q_tokens: list[str]) -> list[dict[str, str]]:
+    """Active ADR filter (exclude SUPERSEDED / DEPRECATED)."""
+    active: list[dict[str, str]] = []
     for n in (adr_raw.get("nodes") or []) if isinstance(adr_raw, dict) else []:
         if not isinstance(n, dict):
             continue
@@ -158,118 +157,174 @@ def slice_for_task(
             continue
         adr_blob = f"{n.get('id', '')} {n.get('title', '')} {n.get('domain', '')}".lower()
         if any(t in adr_blob for t in q_tokens):
-            active_adrs.append({
+            active.append({
                 "id": str(n.get("id", "")),
                 "title": str(n.get("title", ""))[:75],
                 "status": str(n.get("status", "Accepted")),
             })
-            if len(active_adrs) >= 4:
+            if len(active) >= 4:
                 break
+    return active
 
-    # Match top vertical slices & async hooks relevant to the task
-    matched_slices: list[dict[str, Any]] = []
+
+def _matched_slices(vs_data: Any, q_tokens: list[str], focus: list[str]) -> list[dict[str, Any]]:
+    matched: list[dict[str, Any]] = []
     for sl in (vs_data.get("slices") or []) if isinstance(vs_data, dict) else []:
         if not isinstance(sl, dict):
             continue
-        sl_blob = f"{sl.get('id', '')} {sl.get('feature', '')} {((sl.get('layers') or {}).get('backend_route') or {}).get('file', '')}".lower()
+        layers = sl.get("layers") or {}
+        sl_blob = f"{sl.get('id', '')} {sl.get('feature', '')} {(layers.get('backend_route') or {}).get('file', '')}".lower()
         if any(t in sl_blob for t in q_tokens) or any(fp.lower() in sl_blob for fp in focus):
-            matched_slices.append({
+            matched.append({
                 "id": sl.get("id"),
-                "backend": ((sl.get("layers") or {}).get("backend_route") or {}).get("file"),
-                "stores": ((sl.get("layers") or {}).get("stores") or [])[:2],
-                "tables": (((sl.get("layers") or {}).get("storage") or {}).get("db_tables") or [])[:3],
+                "backend": (layers.get("backend_route") or {}).get("file"),
+                "stores": (layers.get("stores") or [])[:2],
+                "tables": ((layers.get("storage") or {}).get("db_tables") or [])[:3],
             })
-            if len(matched_slices) >= 3:
+            if len(matched) >= 3:
                 break
+    return matched
 
-    matched_async: list[dict[str, Any]] = []
-    if isinstance(async_data, dict):
-        for t_item in (async_data.get("celery_tasks") or []):
-            if not isinstance(t_item, dict):
-                continue
-            tb = f"{t_item.get('name', '')} {t_item.get('function', '')} {t_item.get('queue', '')} {t_item.get('file', '')}".lower()
-            if any(t in tb for t in q_tokens):
-                matched_async.append({"kind": "celery_task", "name": t_item.get("function") or t_item.get("name"), "queue": t_item.get("queue")})
-                if len(matched_async) >= 3:
-                    break
-        for ps in (async_data.get("pubsub_channels") or []):
-            if not isinstance(ps, dict):
-                continue
-            if any(t in str(ps.get("channel", "")).lower() for t in q_tokens):
-                matched_async.append({"kind": "pubsub", "channel": ps.get("channel")})
-                if len(matched_async) >= 5:
-                    break
 
-    # Match relevant data contracts (schema drift & DB R/W)
-    dc_data = engine._load_json("data-contracts.json") or {}
-    matched_contracts: list[dict[str, Any]] = []
-    if isinstance(dc_data, dict):
-        for dr in (dc_data.get("schema_drift") or []):
-            if not isinstance(dr, dict):
-                continue
-            dr_blob = f"{dr.get('pydantic_model', '')} {dr.get('pydantic_file', '')} {dr.get('ts_type', '')} {dr.get('ts_file', '')}".lower()
-            if any(t in dr_blob for t in q_tokens) or any(fp.lower() in dr_blob for fp in focus):
-                matched_contracts.append({
-                    "kind": "schema_drift",
-                    "pydantic": dr.get("pydantic_model"),
-                    "ts": dr.get("ts_type"),
-                    "missing_in_ts": (dr.get("missing_in_ts") or [])[:3],
-                })
-                if len(matched_contracts) >= 3:
-                    break
-        for tbl in (dc_data.get("db_rw_matrix") or []):
-            if not isinstance(tbl, dict):
-                continue
-            t_blob = f"{tbl.get('table', '')} {' '.join(tbl.get('readers') or [])} {' '.join(tbl.get('writers') or [])}".lower()
-            if any(t in t_blob for t in q_tokens) or any(fp.lower() in t_blob for fp in focus):
-                matched_contracts.append({
-                    "kind": "db_rw",
-                    "table": tbl.get("table"),
-                    "readers": tbl.get("readers_count"),
-                    "writers": tbl.get("writers_count"),
-                })
-                if len(matched_contracts) >= 5:
-                    break
+def _matched_async(async_data: Any, q_tokens: list[str]) -> list[dict[str, Any]]:
+    matched: list[dict[str, Any]] = []
+    if not isinstance(async_data, dict):
+        return matched
+    for t_item in (async_data.get("celery_tasks") or []):
+        if not isinstance(t_item, dict):
+            continue
+        tb = f"{t_item.get('name', '')} {t_item.get('function', '')} {t_item.get('queue', '')} {t_item.get('file', '')}".lower()
+        if any(t in tb for t in q_tokens):
+            matched.append({"kind": "celery_task", "name": t_item.get("function") or t_item.get("name"), "queue": t_item.get("queue")})
+            if len(matched) >= 3:
+                break
+    for ps in (async_data.get("pubsub_channels") or []):
+        if not isinstance(ps, dict):
+            continue
+        if any(t in str(ps.get("channel", "")).lower() for t in q_tokens):
+            matched.append({"kind": "pubsub", "channel": ps.get("channel")})
+            if len(matched) >= 5:
+                break
+    return matched
 
-    # Greedy Token-Budget Packing
-    s2t = oracle_data.get("source_to_tests") if isinstance(oracle_data, dict) else {}
-    packed_cards: list[dict[str, Any]] = []
-    fast_tests: list[str] = []
-    risk_flags: list[str] = []
+
+def _matched_contracts(dc_data: Any, q_tokens: list[str], focus: list[str]) -> list[dict[str, Any]]:
+    """Relevant data contracts (schema drift & DB R/W)."""
+    matched: list[dict[str, Any]] = []
+    if not isinstance(dc_data, dict):
+        return matched
+
+    def _hit(blob: str) -> bool:
+        return any(t in blob for t in q_tokens) or any(fp.lower() in blob for fp in focus)
+
+    for dr in (dc_data.get("schema_drift") or []):
+        if not isinstance(dr, dict):
+            continue
+        dr_blob = f"{dr.get('pydantic_model', '')} {dr.get('pydantic_file', '')} {dr.get('ts_type', '')} {dr.get('ts_file', '')}".lower()
+        if _hit(dr_blob):
+            matched.append({
+                "kind": "schema_drift",
+                "pydantic": dr.get("pydantic_model"),
+                "ts": dr.get("ts_type"),
+                "missing_in_ts": (dr.get("missing_in_ts") or [])[:3],
+            })
+            if len(matched) >= 3:
+                break
+    for tbl in (dc_data.get("db_rw_matrix") or []):
+        if not isinstance(tbl, dict):
+            continue
+        t_blob = f"{tbl.get('table', '')} {' '.join(tbl.get('readers') or [])} {' '.join(tbl.get('writers') or [])}".lower()
+        if _hit(t_blob):
+            matched.append({
+                "kind": "db_rw",
+                "table": tbl.get("table"),
+                "readers": tbl.get("readers_count"),
+                "writers": tbl.get("writers_count"),
+            })
+            if len(matched) >= 5:
+                break
+    return matched
+
+
+def _collect_fast_tests(s2t: Any, path: str, fast_tests: list[str]) -> None:
+    for t_item in (s2t.get(path) or []) if isinstance(s2t, dict) else []:
+        t_path = str(t_item.get("test", "")) if isinstance(t_item, dict) else ""
+        if t_path and t_path not in fast_tests and len(fast_tests) < 5:
+            fast_tests.append(t_path)
+
+
+def _collect_risk_flags(path: str, card: dict[str, Any], risk_flags: list[str]) -> None:
+    for rf in card.get("risk_flags") or []:
+        tag = f"{Path(path).name}:{rf}"
+        if tag not in risk_flags and len(risk_flags) < 6:
+            risk_flags.append(tag)
+
+
+def _pack_modules(
+    result: dict[str, Any],
+    scored: list[tuple[float, str]],
+    cards: dict[str, dict[str, Any]],
+    s2t: Any,
+    budget: int,
+) -> int:
+    """Greedy token-budget packing into result['selected_modules']; returns truncated count."""
+    packed_cards = result["selected_modules"]
     truncated_count = 0
-
-    result: dict[str, Any] = {
-        "task": task,
-        "budget_limit_tokens": budget,
-        "budget_used_tokens": 0,
-        "active_adrs": active_adrs,
-        "vertical_slices": matched_slices,
-        "async_hooks": matched_async,
-        "data_contracts": matched_contracts,
-        "selected_modules": packed_cards,
-        "neighbors_1hop": neighbors_1hop[:5],
-        "fast_tests": fast_tests,
-        "risk_flags": risk_flags,
-        "invariants": ["P4_FROZEN_GATE", "NO_UI_TO_DB", "ZERO_CIRCULAR_DEPS", "AUTH_ON_MUTATING_API"],
-        "truncated_candidates_count": 0,
-    }
-
     for score, path in scored[:40]:
-        entry = {"path": path, "score": score, **cards[path]}
-        packed_cards.append(entry)
-        for t_item in (s2t.get(path) or []) if isinstance(s2t, dict) else []:
-            t_path = str(t_item.get("test", "")) if isinstance(t_item, dict) else ""
-            if t_path and t_path not in fast_tests and len(fast_tests) < 5:
-                fast_tests.append(t_path)
-        for rf in cards[path].get("risk_flags") or []:
-            tag = f"{Path(path).name}:{rf}"
-            if tag not in risk_flags and len(risk_flags) < 6:
-                risk_flags.append(tag)
+        packed_cards.append({"path": path, "score": score, **cards[path]})
+        _collect_fast_tests(s2t, path, result["fast_tests"])
+        _collect_risk_flags(path, cards[path], result["risk_flags"])
         if estimate_tokens(result) > budget:
             packed_cards.pop()
             truncated_count += 1
             if len(packed_cards) >= 1:
                 break
+    return truncated_count
+
+
+def slice_for_task(
+    engine: Any,
+    task: str,
+    max_tokens: int = 2000,
+    focus_paths: list[str] | None = None,
+    module_cards_gen: Any = None,
+    test_oracle_gen: Any = None,
+) -> dict[str, Any]:
+    """Deterministic BM25-lite + PageRank + Active-ADR + 1-hop + Greedy Token-Budget Slicer."""
+    budget = max(400, min(int(max_tokens or 2000), 12000))
+    focus = [str(p).replace("\\", "/").strip() for p in (focus_paths or []) if str(p).strip()]
+
+    cards_data = _load_or_generate(engine, "module-cards.json", module_cards_gen) if module_cards_gen else (engine._load_json("module-cards.json") or {})
+    oracle_data = _load_or_generate(engine, "test-oracle.json", test_oracle_gen) if test_oracle_gen else (engine._load_json("test-oracle.json") or {})
+    raw_cards = cards_data.get("cards") if isinstance(cards_data, dict) else None
+    cards: dict[str, dict[str, Any]] = raw_cards if isinstance(raw_cards, dict) else {}
+
+    vs_data = engine._load_json("vertical-slices.json") or {}
+    adj, rev_adj = _build_adjacency(engine._load_json("graph.json") or {}, vs_data)
+    pr = compute_pagerank(adj)
+
+    q_tokens = _tokenize(task)
+    scored = _score_cards(cards, q_tokens, focus, pr)
+    neighbors_1hop = _neighbors_one_hop(scored, adj, rev_adj, cards)
+
+    result: dict[str, Any] = {
+        "task": task,
+        "budget_limit_tokens": budget,
+        "budget_used_tokens": 0,
+        "active_adrs": _active_adrs(engine._load_json("adr-graph.json") or {}, q_tokens),
+        "vertical_slices": _matched_slices(vs_data, q_tokens, focus),
+        "async_hooks": _matched_async(engine._load_json("async-topology.json") or {}, q_tokens),
+        "data_contracts": _matched_contracts(engine._load_json("data-contracts.json") or {}, q_tokens, focus),
+        "selected_modules": [],
+        "neighbors_1hop": neighbors_1hop[:5],
+        "fast_tests": [],
+        "risk_flags": [],
+        "invariants": ["P4_FROZEN_GATE", "NO_UI_TO_DB", "ZERO_CIRCULAR_DEPS", "AUTH_ON_MUTATING_API"],
+        "truncated_candidates_count": 0,
+    }
+
+    s2t = oracle_data.get("source_to_tests") if isinstance(oracle_data, dict) else {}
+    truncated_count = _pack_modules(result, scored, cards, s2t, budget)
 
     result["truncated_candidates_count"] = truncated_count + max(0, len(scored) - 40)
     result["budget_used_tokens"] = estimate_tokens(result)

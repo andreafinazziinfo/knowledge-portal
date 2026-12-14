@@ -21,72 +21,38 @@ Writes:
 
 from __future__ import annotations
 
-import ast
 import json
-import os
 import re
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-SKIP_DIRS = {
-    ".git",
-    ".venv",
-    "venv",
-    "node_modules",
-    "__pycache__",
-    ".pytest_cache",
-    "dist",
-    "dev-dist",
-    "build",
-    "coverage",
-    "vendor",
-    "graphify-out",
-    "knowledge_portal",
-    ".next",
-    ".nuxt",
-    "out",
-    "htmlcov",
-}
+from knowledge_portal.generators.data_contracts_common import (  # noqa: F401
+    _SQL_MIGRATION_TABLE_RE,
+    _SQL_READ_RE,
+    _SQL_WRITE_RE,
+    SKIP_DIRS,
+    TS_EXTENSIONS,
+    _extract_base_names,
+    _extract_brace_block,
+    _is_migration_path,
+    _is_test_path,
+    _iter_source_files,
+    _safe_unparse,
+)
+from knowledge_portal.generators.data_contracts_proto_parse import *  # noqa: F401,F403
+from knowledge_portal.generators.data_contracts_proto_parse import parse_proto_text  # noqa: F401
+from knowledge_portal.generators.data_contracts_python import (  # noqa: F401
+    _HTTP_STATUS_NAME_MAP,
+    _resolve_status_code,
+    _scan_python_contracts,
+)
 
-TS_EXTENSIONS = {".ts", ".tsx", ".vue"}
 
-_HTTP_STATUS_NAME_MAP: dict[str, int] = {
-    "HTTP_400_BAD_REQUEST": 400,
-    "HTTP_401_UNAUTHORIZED": 401,
-    "HTTP_402_PAYMENT_REQUIRED": 402,
-    "HTTP_403_FORBIDDEN": 403,
-    "HTTP_404_NOT_FOUND": 404,
-    "HTTP_405_METHOD_NOT_ALLOWED": 405,
-    "HTTP_408_REQUEST_TIMEOUT": 408,
-    "HTTP_409_CONFLICT": 409,
-    "HTTP_410_GONE": 410,
-    "HTTP_413_REQUEST_ENTITY_TOO_LARGE": 413,
-    "HTTP_415_UNSUPPORTED_MEDIA_TYPE": 415,
-    "HTTP_422_UNPROCESSABLE_ENTITY": 422,
-    "HTTP_422_UNPROCESSABLE_CONTENT": 422,
-    "HTTP_429_TOO_MANY_REQUESTS": 429,
-    "HTTP_500_INTERNAL_SERVER_ERROR": 500,
-    "HTTP_501_NOT_IMPLEMENTED": 501,
-    "HTTP_502_BAD_GATEWAY": 502,
-    "HTTP_503_SERVICE_UNAVAILABLE": 503,
-    "HTTP_504_GATEWAY_TIMEOUT": 504,
-}
+
 
 # SQL table extraction regexes
-_SQL_READ_RE = re.compile(
-    r"\b(?:FROM|JOIN)\s+([a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z_][a-zA-Z0-9_]*)?)",
-    re.IGNORECASE,
-)
-_SQL_WRITE_RE = re.compile(
-    r"\b(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM|TRUNCATE\s+(?:TABLE\s+)?)\s+([a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z_][a-zA-Z0-9_]*)?)",
-    re.IGNORECASE,
-)
-_SQL_MIGRATION_TABLE_RE = re.compile(
-    r"\b(?:CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?|ALTER\s+TABLE(?:\s+IF\s+EXISTS)?)\s+([a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z_][a-zA-Z0-9_]*)?)",
-    re.IGNORECASE,
-)
 
 # TypeScript interface / object type declaration header
 _TS_INTERFACE_RE = re.compile(
@@ -110,36 +76,10 @@ _FE_STATUS_RE = re.compile(
 _SCRIPT_TAG_RE = re.compile(r"<script\b[^>]*>(.*?)</script>", re.DOTALL | re.IGNORECASE)
 
 
-def _iter_source_files(project_dir: Path, extensions: set[str]) -> list[Path]:
-    out: list[Path] = []
-    for root, dirs, files in os.walk(project_dir):
-        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not d.startswith("."))
-        for fname in sorted(files):
-            if fname.startswith(".env"):
-                continue
-            p = Path(root) / fname
-            if p.suffix.lower() in extensions:
-                out.append(p)
-    return out
 
 
-def _is_test_path(rel_path: str) -> bool:
-    low = rel_path.lower()
-    parts = low.split("/")
-    name = parts[-1]
-    return (
-        "tests" in parts
-        or "__tests__" in parts
-        or name.startswith("test_")
-        or name.endswith("_test.py")
-        or ".spec." in name
-        or ".test." in name
-    )
 
 
-def _is_migration_path(rel_path: str) -> bool:
-    low = rel_path.lower()
-    return "migrations/" in low or "alembic/" in low or low.endswith(".sql")
 
 
 def _to_snake(name: str) -> str:
@@ -210,20 +150,6 @@ def _types_compatible(py_type: str, ts_type: str) -> bool:
     return False
 
 
-def _extract_brace_block(text: str, open_brace_idx: int) -> str:
-    depth = 0
-    end_idx = open_brace_idx
-    n = len(text)
-    while end_idx < n:
-        ch = text[end_idx]
-        if ch == "{":
-            depth += 1
-        elif ch == "}":
-            depth -= 1
-            if depth == 0:
-                return text[open_brace_idx + 1 : end_idx]
-        end_idx += 1
-    return ""
 
 
 def _parse_ts_fields(body: str) -> list[dict[str, Any]]:
@@ -316,269 +242,42 @@ def _scan_typescript_types(project_dir: Path) -> tuple[list[dict[str, Any]], lis
     return ts_types, fe_error_handlers
 
 
-def _safe_unparse(node: ast.AST | None) -> str:
-    if node is None:
-        return "Any"
-    try:
-        return ast.unparse(node)
-    except Exception:
-        return "Any"
 
 
-def _extract_base_names(cls: ast.ClassDef) -> list[str]:
-    names: list[str] = []
-    for base in cls.bases:
-        if isinstance(base, ast.Name):
-            names.append(base.id)
-        elif isinstance(base, ast.Attribute):
-            names.append(base.attr)
-        elif isinstance(base, ast.Subscript):
-            names.append(_safe_unparse(base.value).split(".")[-1])
-    return names
 
 
-def _resolve_status_code(node: ast.AST | None) -> int | None:
-    if node is None:
-        return None
-    if isinstance(node, ast.Constant) and isinstance(node.value, int):
-        return int(node.value)
-    if isinstance(node, ast.Attribute):
-        return _HTTP_STATUS_NAME_MAP.get(node.attr)
-    if isinstance(node, ast.Name):
-        return _HTTP_STATUS_NAME_MAP.get(node.id)
-    return None
 
 
-def _scan_python_contracts(
-    project_dir: Path,
-    known_tables: set[str],
-) -> tuple[
-    list[dict[str, Any]],
-    list[dict[str, Any]],
-    list[dict[str, Any]],
-    list[dict[str, Any]],
-    dict[str, str],
-    dict[str, set[str]],
-    dict[str, set[str]],
-]:
-    py_files = _iter_source_files(project_dir, {".py"})
-    parsed_files: list[tuple[str, str, ast.Module]] = []
-    for fpath in py_files:
-        rel = fpath.relative_to(project_dir).as_posix()
-        if _is_test_path(rel) or _is_migration_path(rel):
-            continue
-        try:
-            text = fpath.read_text(encoding="utf-8", errors="replace")
-            tree = ast.parse(text, filename=rel)
-        except (OSError, SyntaxError):
-            continue
-        parsed_files.append((rel, text, tree))
 
-    # Pass 1: discover Pydantic subclasses & ORM __tablename__
-    pydantic_roots = {"BaseModel", "SQLModel", "BaseSettings", "RootModel"}
-    discovered_pydantic: set[str] = set(pydantic_roots)
-    orm_class_to_table: dict[str, str] = {}
 
-    for _ in range(3):
-        changed = False
-        for _rel, _text, tree in parsed_files:
-            for node in ast.walk(tree):
-                if not isinstance(node, ast.ClassDef):
-                    continue
-                bases = _extract_base_names(node)
-                if any(b in discovered_pydantic for b in bases) and node.name not in discovered_pydantic:
-                    discovered_pydantic.add(node.name)
-                    changed = True
-                for stmt in node.body:
-                    if isinstance(stmt, ast.Assign):
-                        for tgt in stmt.targets:
-                            if isinstance(tgt, ast.Name) and tgt.id == "__tablename__":
-                                if isinstance(stmt.value, ast.Constant) and isinstance(stmt.value.value, str):
-                                    orm_class_to_table[node.name] = stmt.value.value.strip().lower()
-        if not changed:
-            break
 
-    all_tables = set(known_tables) | set(orm_class_to_table.values())
 
-    pydantic_models: list[dict[str, Any]] = []
-    http_exceptions: list[dict[str, Any]] = []
-    custom_exceptions: list[dict[str, Any]] = []
-    untyped_routes: list[dict[str, Any]] = []
-    readers_by_table: dict[str, set[str]] = defaultdict(set)
-    writers_by_table: dict[str, set[str]] = defaultdict(set)
 
-    # Pass 2: extract models, exceptions, untyped routes, and DB R/W
-    for rel, text, tree in parsed_files:
-        # 2a. Classes (Pydantic + Custom Exceptions)
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.ClassDef):
-                continue
-            bases = _extract_base_names(node)
 
-            if any(b in discovered_pydantic for b in bases):
-                fields: list[dict[str, Any]] = []
-                for stmt in node.body:
-                    if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
-                        fname = stmt.target.id
-                        if fname.startswith("_") or fname == "model_config":
-                            continue
-                        ftype = _safe_unparse(stmt.annotation)
-                        has_default = stmt.value is not None
-                        is_opt = (
-                            "Optional[" in ftype
-                            or "| None" in ftype
-                            or "None |" in ftype
-                            or has_default
-                        )
-                        default_preview = ""
-                        if isinstance(stmt.value, ast.Constant):
-                            default_preview = repr(stmt.value.value)[:40]
-                        fields.append({
-                            "name": fname,
-                            "type": ftype[:80],
-                            "optional": is_opt,
-                            "has_default": has_default,
-                            "default": default_preview,
-                        })
-                pydantic_models.append({
-                    "name": node.name,
-                    "file": rel,
-                    "line": node.lineno,
-                    "bases": bases,
-                    "fields": fields,
-                    "field_count": len(fields),
-                })
 
-            if any(
-                b in ("Exception", "BaseException", "RuntimeError", "ValueError", "KeyError")
-                or b.endswith(("Error", "Exception"))
-                for b in bases
-            ):
-                doc = (ast.get_docstring(node) or "").splitlines()[0].strip()[:120] if ast.get_docstring(node) else ""
-                custom_exceptions.append({
-                    "name": node.name,
-                    "bases": bases,
-                    "file": rel,
-                    "line": node.lineno,
-                    "docstring": doc,
-                })
 
-        # 2b. Functions: HTTPException, untyped API routes, DB R/W per function
-        for node in ast.walk(tree):
-            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                continue
-            fn_name = node.name
 
-            # Check FastAPI / Flask route decorator for response_model & return annotation
-            for dec in node.decorator_list:
-                if isinstance(dec, ast.Call) and isinstance(dec.func, ast.Attribute):
-                    method = dec.func.attr.lower()
-                    if method in ("get", "post", "put", "patch", "delete"):
-                        route_path = ""
-                        if dec.args and isinstance(dec.args[0], ast.Constant) and isinstance(dec.args[0].value, str):
-                            route_path = dec.args[0].value
-                        resp_model = None
-                        for kw in dec.keywords:
-                            if kw.arg == "response_model":
-                                resp_model = _safe_unparse(kw.value)
-                        ret_ann = _safe_unparse(node.returns) if node.returns is not None else ""
-                        is_generic = False
-                        reason = ""
-                        if resp_model is None:
-                            if not ret_ann or ret_ann in ("dict", "Dict", "Any", "dict[str, Any]", "Dict[str, Any]", "list[dict]", "List[dict]"):
-                                is_generic = True
-                                reason = "missing_response_model" if not ret_ann else f"generic_return:{ret_ann}"
-                        elif resp_model in ("dict", "Dict", "Any", "dict[str, Any]", "Dict[str, Any]"):
-                            is_generic = True
-                            reason = f"generic_response_model:{resp_model}"
-                        if is_generic and route_path:
-                            untyped_routes.append({
-                                "method": method.upper(),
-                                "path": route_path,
-                                "handler": fn_name,
-                                "file": rel,
-                                "line": node.lineno,
-                                "reason": reason,
-                            })
 
-            # Walk function body for HTTPException & SQL / ORM table touches
-            fn_strings: list[str] = []
-            for sub in ast.walk(node):
-                if isinstance(sub, ast.Call):
-                    callee = ""
-                    if isinstance(sub.func, ast.Name):
-                        callee = sub.func.id
-                    elif isinstance(sub.func, ast.Attribute):
-                        callee = sub.func.attr
-                    if callee == "HTTPException":
-                        sc: int | None = None
-                        detail_str = ""
-                        if sub.args:
-                            sc = _resolve_status_code(sub.args[0])
-                        if len(sub.args) >= 2:
-                            detail_str = _safe_unparse(sub.args[1])[:100]
-                        for kw in sub.keywords:
-                            if kw.arg == "status_code":
-                                sc = _resolve_status_code(kw.value)
-                            elif kw.arg == "detail":
-                                detail_str = _safe_unparse(kw.value)[:100]
-                        http_exceptions.append({
-                            "status_code": sc or 500,
-                            "detail": detail_str.strip("'\""),
-                            "file": rel,
-                            "line": sub.lineno,
-                            "function": fn_name,
-                        })
 
-                    # ORM read/write detection
-                    if callee in ("select", "query") and sub.args:
-                        arg_name = _safe_unparse(sub.args[0]).split(".")[-1]
-                        if arg_name in orm_class_to_table:
-                            readers_by_table[orm_class_to_table[arg_name]].add(f"{rel}:{fn_name}")
-                    elif callee in ("insert", "update", "delete") and sub.args:
-                        arg_name = _safe_unparse(sub.args[0]).split(".")[-1]
-                        if arg_name in orm_class_to_table:
-                            writers_by_table[orm_class_to_table[arg_name]].add(f"{rel}:{fn_name}")
-                    elif callee in ("add", "add_all", "merge") and sub.args:
-                        arg_src = _safe_unparse(sub.args[0])
-                        for cls_name, tbl in orm_class_to_table.items():
-                            if cls_name in arg_src:
-                                writers_by_table[tbl].add(f"{rel}:{fn_name}")
 
-                elif isinstance(sub, ast.Constant) and isinstance(sub.value, str) and len(sub.value) > 10:
-                    fn_strings.append(sub.value)
 
-            if fn_strings and all_tables:
-                joined = "\n".join(fn_strings)
-                for m in _SQL_READ_RE.finditer(joined):
-                    tbl = m.group(1).split(".")[-1].lower()
-                    if tbl in all_tables:
-                        readers_by_table[tbl].add(f"{rel}:{fn_name}")
-                for m in _SQL_WRITE_RE.finditer(joined):
-                    tbl = m.group(1).split(".")[-1].lower()
-                    if tbl in all_tables:
-                        writers_by_table[tbl].add(f"{rel}:{fn_name}")
 
-        # 2c. Module-level SQL strings (e.g. module constants)
-        if all_tables:
-            for m in _SQL_READ_RE.finditer(text):
-                tbl = m.group(1).split(".")[-1].lower()
-                if tbl in all_tables and not any(r.startswith(f"{rel}:") for r in readers_by_table[tbl]):
-                    readers_by_table[tbl].add(rel)
-            for m in _SQL_WRITE_RE.finditer(text):
-                tbl = m.group(1).split(".")[-1].lower()
-                if tbl in all_tables and not any(w.startswith(f"{rel}:") for w in writers_by_table[tbl]):
-                    writers_by_table[tbl].add(rel)
 
-    return (
-        pydantic_models,
-        http_exceptions,
-        custom_exceptions,
-        untyped_routes,
-        orm_class_to_table,
-        readers_by_table,
-        writers_by_table,
-    )
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 def _scan_migrations(project_dir: Path, all_tables: set[str]) -> dict[str, set[str]]:
@@ -659,93 +358,8 @@ def _compute_schema_drift(
     return matched_pairs, drift_items
 
 
-_PROTO_BLOCK_COMMENT_RE = re.compile(r"/\*.*?\*/", re.DOTALL)
-_PROTO_LINE_COMMENT_RE = re.compile(r"//[^\n]*")
-_PROTO_SYNTAX_RE = re.compile(r"""syntax\s*=\s*["']([^"']+)["']\s*;""")
-_PROTO_PACKAGE_RE = re.compile(r"(?m)^\s*package\s+([A-Za-z0-9_.]+)\s*;")
-_PROTO_JAVA_PKG_RE = re.compile(r"""option\s+java_package\s*=\s*["']([^"']+)["']\s*;""")
-_PROTO_GO_PKG_RE = re.compile(r"""option\s+go_package\s*=\s*["']([^"']+)["']\s*;""")
-_PROTO_IMPORT_RE = re.compile(r"""(?m)^\s*import\s+(?:public\s+)?["']([^"']+)["']\s*;""")
-_PROTO_MESSAGE_RE = re.compile(r"(?m)^\s*message\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{")
-_PROTO_ENUM_RE = re.compile(r"(?m)^\s*enum\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{")
-_PROTO_SERVICE_RE = re.compile(r"(?m)^\s*service\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{")
-_PROTO_FIELD_RE = re.compile(
-    r"(?m)^\s*(?:(required|optional|repeated)\s+)?([A-Za-z0-9_.<>]+)\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(\d+)"
-)
-_PROTO_ENUM_VAL_RE = re.compile(r"(?m)^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(-?\d+)\s*;")
-_PROTO_RPC_RE = re.compile(
-    r"rpc\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*(?:stream\s+)?([A-Za-z0-9_.]+)\s*\)\s*returns\s*\(\s*(?:stream\s+)?([A-Za-z0-9_.]+)\s*\)"
-)
 
 
-def parse_proto_text(rel: str, text: str) -> dict[str, Any]:
-    """Parse a single `.proto` file (proto2/proto3) with 100% Python stdlib."""
-    clean = _PROTO_LINE_COMMENT_RE.sub("", _PROTO_BLOCK_COMMENT_RE.sub("", text))
-    m_syn = _PROTO_SYNTAX_RE.search(clean)
-    m_pkg = _PROTO_PACKAGE_RE.search(clean) or _PROTO_JAVA_PKG_RE.search(clean) or _PROTO_GO_PKG_RE.search(clean)
-    imports = sorted(set(_PROTO_IMPORT_RE.findall(clean)))
-
-    messages: list[dict[str, Any]] = []
-    for m in _PROTO_MESSAGE_RE.finditer(clean):
-        name = m.group(1)
-        brace_idx = clean.find("{", m.start())
-        body = _extract_brace_block(clean, brace_idx) if brace_idx != -1 else ""
-        fields = [
-            {
-                "rule": fm.group(1) or "optional",
-                "type": fm.group(2),
-                "name": fm.group(3),
-                "tag": int(fm.group(4)),
-            }
-            for fm in _PROTO_FIELD_RE.finditer(body)
-            if fm.group(2) not in ("option", "reserved", "extensions", "extend")
-        ]
-        messages.append({
-            "name": name,
-            "fields_count": len(fields),
-            "fields": fields[:25],
-        })
-
-    enums: list[dict[str, Any]] = []
-    for m in _PROTO_ENUM_RE.finditer(clean):
-        name = m.group(1)
-        brace_idx = clean.find("{", m.start())
-        body = _extract_brace_block(clean, brace_idx) if brace_idx != -1 else ""
-        values = [
-            {"name": vm.group(1), "number": int(vm.group(2))}
-            for vm in _PROTO_ENUM_VAL_RE.finditer(body)
-        ]
-        enums.append({
-            "name": name,
-            "values_count": len(values),
-            "values": values[:25],
-        })
-
-    rpcs: list[dict[str, str]] = []
-    for m in _PROTO_SERVICE_RE.finditer(clean):
-        svc = m.group(1)
-        brace_idx = clean.find("{", m.start())
-        body = _extract_brace_block(clean, brace_idx) if brace_idx != -1 else ""
-        for rm in _PROTO_RPC_RE.finditer(body):
-            rpcs.append({
-                "service": svc,
-                "name": rm.group(1),
-                "request": rm.group(2),
-                "response": rm.group(3),
-            })
-
-    return {
-        "file": rel,
-        "syntax": m_syn.group(1) if m_syn else "",
-        "package": m_pkg.group(1) if m_pkg else "",
-        "imports": imports,
-        "messages_count": len(messages),
-        "enums_count": len(enums),
-        "rpcs_count": len(rpcs),
-        "messages": messages,
-        "enums": enums,
-        "rpcs": rpcs,
-    }
 
 
 def scan_proto_contracts(project_dir: Path) -> list[dict[str, Any]]:

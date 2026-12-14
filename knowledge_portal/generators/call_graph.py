@@ -23,6 +23,7 @@ import os
 import re
 import time
 from collections import defaultdict
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -328,6 +329,304 @@ def _scan_js_ts_vue_dead_code(project_dir: Path, max_files: int = 2000) -> tuple
     return unused_exports, unused_vue
 
 
+@dataclass
+class _CallGraphIndex:
+    symbols: dict[str, dict[str, Any]] = field(default_factory=dict)
+    by_name: dict[str, list[str]] = field(default_factory=lambda: defaultdict(list))
+    raw_calls: dict[str, list[tuple[str, str]]] = field(default_factory=dict)  # sid -> [(obj_or_empty, callee_name)]
+    file_imports: dict[str, dict[str, tuple[str, str]]] = field(default_factory=dict)
+    mod_to_rel: dict[str, str] = field(default_factory=dict)
+    file_dunder_all: dict[str, set[str]] = field(default_factory=dict)
+    external_refs: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))  # name -> files referencing it
+    symbol_meta: dict[str, dict[str, Any]] = field(default_factory=dict)  # sid -> extra metadata for dead-code filtering
+    scanned: int = 0
+
+
+def _collect_references(idx: _CallGraphIndex, tree: ast.AST, rel: str) -> None:
+    """Track all name/attribute references across ALL Python files (including tests & __init__.py)."""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name):
+            idx.external_refs[node.id].add(rel)
+        elif isinstance(node, ast.Attribute):
+            idx.external_refs[node.attr].add(rel)
+        elif isinstance(node, ast.ImportFrom):
+            for alias in node.names:
+                idx.external_refs[alias.name].add(rel)
+
+
+def _call_target(sub: ast.Call) -> tuple[str, str]:
+    cname = ""
+    obj_name = ""
+    if isinstance(sub.func, ast.Name):
+        cname = sub.func.id
+    elif isinstance(sub.func, ast.Attribute):
+        cname = sub.func.attr
+        if isinstance(sub.func.value, ast.Name):
+            obj_name = sub.func.value.id
+    return obj_name, cname
+
+
+def _analyze_function_body(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> tuple[list[tuple[str, str]], set[str], set[str]]:
+    callees_raw: list[tuple[str, str]] = []
+    tables: set[str] = set()
+    raises: set[str] = set()
+    for sub in ast.walk(fn):
+        if isinstance(sub, ast.Call):
+            obj_name, cname = _call_target(sub)
+            if cname and cname not in _BUILTINS and not cname.startswith("__"):
+                callees_raw.append((obj_name, cname))
+        elif isinstance(sub, ast.Raise) and sub.exc is not None:
+            if isinstance(sub.exc, ast.Call) and isinstance(sub.exc.func, ast.Name):
+                raises.add(sub.exc.func.id)
+            elif isinstance(sub.exc, ast.Name):
+                raises.add(sub.exc.id)
+        elif isinstance(sub, ast.Constant) and isinstance(sub.value, str) and len(sub.value) > 10:
+            low_s = sub.value.lower()
+            if "select " in low_s or "insert " in low_s or "update " in low_s or "delete " in low_s:
+                for tm in _SQL_TABLE_RE.findall(sub.value):
+                    if tm.lower() not in _SQL_NOISE:
+                        tables.add(tm)
+    return callees_raw, tables, raises
+
+
+def _register_fn(
+    idx: _CallGraphIndex,
+    rel: str,
+    fn: ast.FunctionDef | ast.AsyncFunctionDef,
+    cls_name: str | None,
+    cls_is_framework: bool,
+    max_symbols: int,
+) -> None:
+    if len(idx.symbols) >= max_symbols:
+        return
+    qname = f"{cls_name}.{fn.name}" if cls_name else fn.name
+    sid = f"{rel}::{qname}"
+    callees_raw, tables, raises = _analyze_function_body(fn)
+    idx.symbols[sid] = {
+        "id": sid,
+        "name": fn.name,
+        "qname": qname,
+        "file": rel,
+        "line": getattr(fn, "lineno", 1),
+        "signature": _format_sig(fn),
+        "route": _extract_route_decorator(fn),
+        "db_tables": sorted(tables)[:10],
+        "raises": sorted(raises)[:8],
+        "callees": [],
+        "callers": [],
+    }
+    idx.symbol_meta[sid] = {
+        "cls_name": cls_name,
+        "cls_is_framework": cls_is_framework,
+        "has_framework_dec": _has_framework_decorator(fn),
+    }
+    idx.by_name[fn.name].append(sid)
+    idx.raw_calls[sid] = list(dict.fromkeys(callees_raw))
+
+
+def _register_file_symbols(idx: _CallGraphIndex, rel: str, tree: ast.Module, max_symbols: int) -> None:
+    for top in tree.body:
+        if isinstance(top, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            _register_fn(idx, rel, top, None, False, max_symbols)
+        elif isinstance(top, ast.ClassDef):
+            base_names = set()
+            for b in top.bases:
+                if isinstance(b, ast.Name):
+                    base_names.add(b.id)
+                elif isinstance(b, ast.Attribute):
+                    base_names.add(b.attr)
+            is_fw_cls = bool(base_names & _FRAMEWORK_BASES) or _has_framework_decorator(top)
+            for item in top.body:
+                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and not item.name.startswith("__"):
+                    _register_fn(idx, rel, item, top.name, is_fw_cls, max_symbols)
+
+
+def _parse_python_source(fpath: Path) -> ast.Module | None:
+    try:
+        if fpath.stat().st_size > 400_000:
+            return None
+        return ast.parse(fpath.read_text(encoding="utf-8", errors="replace"))
+    except Exception:
+        return None
+
+
+def _scan_python_files(project_dir: Path, idx: _CallGraphIndex, max_files: int, max_symbols: int) -> None:
+    for root, dirs, files in os.walk(project_dir):
+        dirs[:] = [d for d in dirs if d not in _IGNORE_DIRS and not d.startswith(".")]
+        for fname in sorted(files):
+            if not fname.endswith(".py"):
+                continue
+            fpath = Path(root) / fname
+            rel = str(fpath.relative_to(project_dir)).replace("\\", "/")
+            if _is_ignored_dir_only(rel):
+                continue
+            tree = _parse_python_source(fpath)
+            if tree is None:
+                continue
+            _collect_references(idx, tree, rel)
+            if _is_test_or_ignored_py(rel):
+                continue
+            if idx.scanned >= max_files or len(idx.symbols) >= max_symbols:
+                continue
+            idx.scanned += 1
+
+            for mc in _module_candidates(rel):
+                idx.mod_to_rel.setdefault(mc, rel)
+            idx.file_imports[rel] = _extract_imports(tree, rel)
+            idx.file_dunder_all[rel] = _extract_dunder_all(tree)
+            _register_file_symbols(idx, rel, tree, max_symbols)
+
+
+def _first_in_file(idx: _CallGraphIndex, cands: list[str], imp_rel: str | None) -> str | None:
+    if not imp_rel:
+        return None
+    return next((c for c in cands if idx.symbols[c]["file"] == imp_rel), None)
+
+
+def _resolve_import_target(idx: _CallGraphIndex, imports: dict[str, tuple[str, str]], obj_name: str, cname: str) -> str | None:
+    """1. Explicit import resolution (`from mod import fn as alias` or `mod.fn()`)."""
+    if not obj_name and cname in imports:
+        imp_mod, orig_name = imports[cname]
+        cands = idx.by_name.get(orig_name or cname) or []
+        return _first_in_file(idx, cands, idx.mod_to_rel.get(imp_mod))
+    if obj_name and obj_name in imports:
+        imp_mod, _ = imports[obj_name]
+        return _first_in_file(idx, idx.by_name.get(cname) or [], idx.mod_to_rel.get(imp_mod))
+    return None
+
+
+def _resolve_local_target(
+    idx: _CallGraphIndex, cands: list[str], obj_name: str, src_file: str, src_cls: str | None
+) -> str | None:
+    """2. Same class (`self.method()` / `cls.method()`) or same file match."""
+    target_id: str | None = None
+    if obj_name in ("self", "cls") and src_cls:
+        target_id = next(
+            (c for c in cands if idx.symbols[c]["file"] == src_file and (idx.symbol_meta.get(c) or {}).get("cls_name") == src_cls),
+            None,
+        )
+    if target_id is None:
+        target_id = next((c for c in cands if idx.symbols[c]["file"] == src_file), cands[0])
+    return target_id
+
+
+def _build_edges(idx: _CallGraphIndex, max_edges: int) -> list[dict[str, str]]:
+    """Import-aware internal symbol -> symbol edge resolution (ADR-080 P1.1)."""
+    symbols = idx.symbols
+    edges: list[dict[str, str]] = []
+    for sid, callee_pairs in idx.raw_calls.items():
+        if len(edges) >= max_edges:
+            break
+        src_file = symbols[sid]["file"]
+        src_cls = (idx.symbol_meta.get(sid) or {}).get("cls_name")
+        imports = idx.file_imports.get(src_file) or {}
+
+        for obj_name, cname in callee_pairs:
+            target_id = _resolve_import_target(idx, imports, obj_name, cname)
+            if target_id is None:
+                cands = idx.by_name.get(cname) or []
+                if not cands:
+                    continue
+                target_id = _resolve_local_target(idx, cands, obj_name, src_file, src_cls)
+
+            if target_id is None or target_id == sid:
+                continue
+            if target_id not in symbols[sid]["callees"]:
+                symbols[sid]["callees"].append(target_id)
+                symbols[target_id]["callers"].append(sid)
+                edges.append({"source": sid, "target": target_id})
+                if len(edges) >= max_edges:
+                    break
+    return edges
+
+
+def _is_exempt_from_dead_code(idx: _CallGraphIndex, name: str, rel: str, meta: dict[str, Any]) -> bool:
+    return bool(
+        name in _ENTRY_NAMES
+        or name.startswith("test_")
+        or name.startswith("visit_")
+        or (name.startswith("__") and name.endswith("__"))
+        or meta.get("has_framework_dec")
+        or meta.get("cls_is_framework")
+        or name in (idx.file_dunder_all.get(rel) or set())
+    )
+
+
+def _find_dead_python_symbols(idx: _CallGraphIndex) -> list[dict[str, Any]]:
+    """Dead Python symbols detection (ADR-080 P1.1)."""
+    dead: list[dict[str, Any]] = []
+    for sid, sym in idx.symbols.items():
+        if sym["callers"] or sym.get("route"):
+            continue
+        name = sym["name"]
+        rel = sym["file"]
+        meta = idx.symbol_meta.get(sid) or {}
+        if _is_exempt_from_dead_code(idx, name, rel, meta):
+            continue
+        # If referenced in any OTHER file (e.g. callback, dict registry, __init__.py re-export, test)
+        if idx.external_refs.get(name, set()) - {rel}:
+            continue
+        kind = "method" if meta.get("cls_name") else "function"
+        dead.append({
+            "rule": "DEAD_PYTHON_SYMBOL",
+            "severity": "LOW",
+            "symbol": sym["qname"],
+            "kind": kind,
+            "language": "python",
+            "file": rel,
+            "line": sym["line"],
+            "signature": sym["signature"],
+            "detail": f"Python {kind} `{sym['qname']}` has 0 callers and 0 cross-file references",
+            "remediation": "Verify if invoked dynamically; otherwise remove dead code to reduce maintenance surface.",
+        })
+    dead.sort(key=lambda x: (x["file"], x["line"]))
+    return dead
+
+
+def _build_chain(symbols: dict[str, dict[str, Any]], entry: dict[str, Any]) -> dict[str, Any]:
+    steps: list[dict[str, Any]] = []
+    visited: set[str] = {entry["id"]}
+    frontier = [(entry["id"], 0)]
+    tables_all: set[str] = set(entry["db_tables"])
+    while frontier and len(steps) < 18:
+        cur_id, depth = frontier.pop(0)
+        cur = symbols[cur_id]
+        steps.append({
+            "depth": depth,
+            "id": cur["id"],
+            "qname": cur["qname"],
+            "file": cur["file"],
+            "line": cur["line"],
+            "signature": cur["signature"],
+            "db_tables": cur["db_tables"],
+        })
+        tables_all.update(cur["db_tables"])
+        if depth < 3:
+            for nxt in cur["callees"][:5]:
+                if nxt not in visited:
+                    visited.add(nxt)
+                    frontier.append((nxt, depth + 1))
+    return {
+        "entry_id": entry["id"],
+        "label": entry["route"] or entry["qname"],
+        "file": entry["file"],
+        "line": entry["line"],
+        "db_tables": sorted(tables_all),
+        "steps": steps,
+    }
+
+
+def _build_chains(symbols: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    """End-to-end sequence chains starting from routes (or top callers)."""
+    entries = [s for s in symbols.values() if s.get("route")]
+    if not entries:
+        entries = sorted(
+            [s for s in symbols.values() if s["callees"]],
+            key=lambda s: (-len(s["callees"]), s["id"]),
+        )[:40]
+    return [_build_chain(symbols, entry) for entry in entries[:80]]
+
+
 def generate_call_graph(
     project_dir: Path,
     data_dir: Path,
@@ -339,212 +638,11 @@ def generate_call_graph(
     project_dir = Path(project_dir).resolve()
     data_dir = Path(data_dir)
 
-    symbols: dict[str, dict[str, Any]] = {}
-    by_name: dict[str, list[str]] = defaultdict(list)
-    raw_calls: dict[str, list[tuple[str, str]]] = {}  # sid -> [(obj_or_empty, callee_name)]
-    file_imports: dict[str, dict[str, tuple[str, str]]] = {}
-    mod_to_rel: dict[str, str] = {}
-    file_dunder_all: dict[str, set[str]] = {}
-    external_refs: dict[str, set[str]] = defaultdict(set)  # name -> set of files referencing it
-    symbol_meta: dict[str, dict[str, Any]] = {}  # sid -> extra metadata for dead-code filtering
-    scanned = 0
-
-    for root, dirs, files in os.walk(project_dir):
-        dirs[:] = [d for d in dirs if d not in _IGNORE_DIRS and not d.startswith(".")]
-        for fname in sorted(files):
-            if not fname.endswith(".py"):
-                continue
-            fpath = Path(root) / fname
-            rel = str(fpath.relative_to(project_dir)).replace("\\", "/")
-            if _is_ignored_dir_only(rel):
-                continue
-            try:
-                if fpath.stat().st_size > 400_000:
-                    continue
-                src = fpath.read_text(encoding="utf-8", errors="replace")
-                tree = ast.parse(src)
-            except Exception:
-                continue
-
-            # Track all name/attribute references across ALL Python files (including tests & __init__.py)
-            for node in ast.walk(tree):
-                if isinstance(node, ast.Name):
-                    external_refs[node.id].add(rel)
-                elif isinstance(node, ast.Attribute):
-                    external_refs[node.attr].add(rel)
-                elif isinstance(node, ast.ImportFrom):
-                    for alias in node.names:
-                        external_refs[alias.name].add(rel)
-
-            if _is_test_or_ignored_py(rel):
-                continue
-            if scanned >= max_files or len(symbols) >= max_symbols:
-                continue
-            scanned += 1
-
-            for mc in _module_candidates(rel):
-                mod_to_rel.setdefault(mc, rel)
-            file_imports[rel] = _extract_imports(tree, rel)
-            file_dunder_all[rel] = _extract_dunder_all(tree)
-
-            def _register_fn(
-                fn: ast.FunctionDef | ast.AsyncFunctionDef,
-                cls_name: str | None,
-                cls_is_framework: bool = False,
-            ) -> None:
-                if len(symbols) >= max_symbols:
-                    return
-                qname = f"{cls_name}.{fn.name}" if cls_name else fn.name
-                sid = f"{rel}::{qname}"
-                callees_raw: list[tuple[str, str]] = []
-                tables: set[str] = set()
-                raises: set[str] = set()
-
-                for sub in ast.walk(fn):
-                    if isinstance(sub, ast.Call):
-                        cname = ""
-                        obj_name = ""
-                        if isinstance(sub.func, ast.Name):
-                            cname = sub.func.id
-                        elif isinstance(sub.func, ast.Attribute):
-                            cname = sub.func.attr
-                            if isinstance(sub.func.value, ast.Name):
-                                obj_name = sub.func.value.id
-                        if cname and cname not in _BUILTINS and not cname.startswith("__"):
-                            callees_raw.append((obj_name, cname))
-                    elif isinstance(sub, ast.Raise) and sub.exc is not None:
-                        if isinstance(sub.exc, ast.Call) and isinstance(sub.exc.func, ast.Name):
-                            raises.add(sub.exc.func.id)
-                        elif isinstance(sub.exc, ast.Name):
-                            raises.add(sub.exc.id)
-                    elif isinstance(sub, ast.Constant) and isinstance(sub.value, str) and len(sub.value) > 10:
-                        low_s = sub.value.lower()
-                        if "select " in low_s or "insert " in low_s or "update " in low_s or "delete " in low_s:
-                            for tm in _SQL_TABLE_RE.findall(sub.value):
-                                if tm.lower() not in _SQL_NOISE:
-                                    tables.add(tm)
-
-                route = _extract_route_decorator(fn)
-                symbols[sid] = {
-                    "id": sid,
-                    "name": fn.name,
-                    "qname": qname,
-                    "file": rel,
-                    "line": getattr(fn, "lineno", 1),
-                    "signature": _format_sig(fn),
-                    "route": route,
-                    "db_tables": sorted(tables)[:10],
-                    "raises": sorted(raises)[:8],
-                    "callees": [],
-                    "callers": [],
-                }
-                symbol_meta[sid] = {
-                    "cls_name": cls_name,
-                    "cls_is_framework": cls_is_framework,
-                    "has_framework_dec": _has_framework_decorator(fn),
-                }
-                by_name[fn.name].append(sid)
-                raw_calls[sid] = list(dict.fromkeys(callees_raw))
-
-            for top in tree.body:
-                if isinstance(top, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                    _register_fn(top, None, False)
-                elif isinstance(top, ast.ClassDef):
-                    base_names = set()
-                    for b in top.bases:
-                        if isinstance(b, ast.Name):
-                            base_names.add(b.id)
-                        elif isinstance(b, ast.Attribute):
-                            base_names.add(b.attr)
-                    is_fw_cls = bool(base_names & _FRAMEWORK_BASES) or _has_framework_decorator(top)
-                    for item in top.body:
-                        if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and not item.name.startswith("__"):
-                            _register_fn(item, top.name, is_fw_cls)
-
-    # Import-aware internal symbol -> symbol edge resolution (ADR-080 P1.1)
-    edges: list[dict[str, str]] = []
-    for sid, callee_pairs in raw_calls.items():
-        if len(edges) >= max_edges:
-            break
-        src_file = symbols[sid]["file"]
-        src_cls = (symbol_meta.get(sid) or {}).get("cls_name")
-        imports = file_imports.get(src_file) or {}
-
-        for obj_name, cname in callee_pairs:
-            target_id: str | None = None
-
-            # 1. Explicit import resolution (`from mod import fn as alias` or `mod.fn()`)
-            if not obj_name and cname in imports:
-                imp_mod, orig_name = imports[cname]
-                imp_rel = mod_to_rel.get(imp_mod)
-                lookup = orig_name or cname
-                cands = by_name.get(lookup) or []
-                if imp_rel:
-                    target_id = next((c for c in cands if symbols[c]["file"] == imp_rel), None)
-            elif obj_name and obj_name in imports:
-                imp_mod, _ = imports[obj_name]
-                imp_rel = mod_to_rel.get(imp_mod)
-                cands = by_name.get(cname) or []
-                if imp_rel:
-                    target_id = next((c for c in cands if symbols[c]["file"] == imp_rel), None)
-
-            # 2. Same class (`self.method()` / `cls.method()`) or same file match
-            if target_id is None:
-                cands = by_name.get(cname) or []
-                if not cands:
-                    continue
-                if obj_name in ("self", "cls") and src_cls:
-                    target_id = next(
-                        (c for c in cands if symbols[c]["file"] == src_file and (symbol_meta.get(c) or {}).get("cls_name") == src_cls),
-                        None,
-                    )
-                if target_id is None:
-                    target_id = next((c for c in cands if symbols[c]["file"] == src_file), cands[0])
-
-            if target_id is None or target_id == sid:
-                continue
-            if target_id not in symbols[sid]["callees"]:
-                symbols[sid]["callees"].append(target_id)
-                symbols[target_id]["callers"].append(sid)
-                edges.append({"source": sid, "target": target_id})
-                if len(edges) >= max_edges:
-                    break
-
-    # Dead Python symbols detection (ADR-080 P1.1)
-    python_dead_symbols: list[dict[str, Any]] = []
-    for sid, sym in symbols.items():
-        if sym["callers"] or sym.get("route"):
-            continue
-        name = sym["name"]
-        rel = sym["file"]
-        meta = symbol_meta.get(sid) or {}
-        if (
-            name in _ENTRY_NAMES
-            or name.startswith("test_")
-            or name.startswith("visit_")
-            or (name.startswith("__") and name.endswith("__"))
-            or meta.get("has_framework_dec")
-            or meta.get("cls_is_framework")
-            or name in (file_dunder_all.get(rel) or set())
-        ):
-            continue
-        # If referenced in any OTHER file (e.g. callback, dict registry, __init__.py re-export, test)
-        other_refs = external_refs.get(name, set()) - {rel}
-        if other_refs:
-            continue
-        python_dead_symbols.append({
-            "rule": "DEAD_PYTHON_SYMBOL",
-            "severity": "LOW",
-            "symbol": sym["qname"],
-            "kind": "method" if meta.get("cls_name") else "function",
-            "language": "python",
-            "file": rel,
-            "line": sym["line"],
-            "signature": sym["signature"],
-            "detail": f"Python {('method' if meta.get('cls_name') else 'function')} `{sym['qname']}` has 0 callers and 0 cross-file references",
-            "remediation": "Verify if invoked dynamically; otherwise remove dead code to reduce maintenance surface.",
-        })
-    python_dead_symbols.sort(key=lambda x: (x["file"], x["line"]))
+    idx = _CallGraphIndex()
+    _scan_python_files(project_dir, idx, max_files, max_symbols)
+    symbols = idx.symbols
+    edges = _build_edges(idx, max_edges)
+    python_dead_symbols = _find_dead_python_symbols(idx)
 
     # JS/TS/Vue Dead Exports & Components (ADR-080 P1.1)
     js_unused_exports, vue_unused_components = _scan_js_ts_vue_dead_code(project_dir, max_files=max_files)
@@ -563,51 +661,12 @@ def generate_call_graph(
         "vue_unused_components": vue_unused_components[:80],
     }
 
-    # Build end-to-end sequence chains starting from routes (or top callers)
-    entries = [s for s in symbols.values() if s.get("route")]
-    if not entries:
-        entries = sorted(
-            [s for s in symbols.values() if s["callees"]],
-            key=lambda s: (-len(s["callees"]), s["id"]),
-        )[:40]
-
-    chains: list[dict[str, Any]] = []
-    for entry in entries[:80]:
-        steps: list[dict[str, Any]] = []
-        visited: set[str] = {entry["id"]}
-        frontier = [(entry["id"], 0)]
-        tables_all: set[str] = set(entry["db_tables"])
-        while frontier and len(steps) < 18:
-            cur_id, depth = frontier.pop(0)
-            cur = symbols[cur_id]
-            steps.append({
-                "depth": depth,
-                "id": cur["id"],
-                "qname": cur["qname"],
-                "file": cur["file"],
-                "line": cur["line"],
-                "signature": cur["signature"],
-                "db_tables": cur["db_tables"],
-            })
-            tables_all.update(cur["db_tables"])
-            if depth < 3:
-                for nxt in cur["callees"][:5]:
-                    if nxt not in visited:
-                        visited.add(nxt)
-                        frontier.append((nxt, depth + 1))
-        chains.append({
-            "entry_id": entry["id"],
-            "label": entry["route"] or entry["qname"],
-            "file": entry["file"],
-            "line": entry["line"],
-            "db_tables": sorted(tables_all),
-            "steps": steps,
-        })
+    chains = _build_chains(symbols)
 
     payload: dict[str, Any] = {
         "generated_at": time.time(),
         "summary": {
-            "files_scanned": scanned,
+            "files_scanned": idx.scanned,
             "total_symbols": len(symbols),
             "total_call_edges": len(edges),
             "route_entries": sum(1 for s in symbols.values() if s.get("route")),
