@@ -382,7 +382,7 @@ def test_code_mode_discover_and_execute(cm_session):
     res = cm_session.tool("portal_codemode", {"code": "r = portal.search('user', 3)\nresult = len(r['results']) >= 0"})
     payload = json.loads(_tool_text(res))
     assert payload["ok"] is True and payload["result"] is True
-    assert payload["isolation"] in ("process", "inline")
+    assert payload["isolation"] in ("pool", "process", "inline")
 
 
 @pytest.mark.parametrize("code", [
