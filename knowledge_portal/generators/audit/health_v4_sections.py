@@ -78,15 +78,17 @@ def _codescene_risk(
         cov_pct = cov_map.get(p, default_cov)
         cov_factor = 1.0 - (min(100.0, max(0.0, cov_pct)) / 100.0) * 0.7
         risk_score = round(commits * math.log1p(churn) * (max(1, mc) / 10.0) * cov_factor, 1)
-        top_risks.append({
-            "path": p,
-            "domain": dom,
-            "commits": commits,
-            "lines_churned": churn,
-            "mccabe": mc,
-            "coverage_pct": round(cov_pct, 1),
-            "risk_score": risk_score,
-        })
+        top_risks.append(
+            {
+                "path": p,
+                "domain": dom,
+                "commits": commits,
+                "lines_churned": churn,
+                "mccabe": mc,
+                "coverage_pct": round(cov_pct, 1),
+                "risk_score": risk_score,
+            }
+        )
     top_risks.sort(key=lambda r: -float(r["risk_score"]))
 
     coupling_enriched: list[dict[str, Any]] = []
@@ -146,6 +148,7 @@ def _severity_summary(
     rule_groups: dict[str, list[dict[str, Any]]],
     unreferenced_tables: list[str],
 ) -> list[dict[str, Any]]:
+    """Per-category critical/high/medium counts for the severity summary."""
     mutable_defaults = rule_groups["MUTABLE_DEFAULT_ARG"]
     unclosed_resources = rule_groups["UNCLOSED_RESOURCE"]
     swallowed_exceptions = rule_groups["SWALLOWED_EXCEPTION"]
@@ -153,13 +156,51 @@ def _severity_summary(
     counters = acc.counters
     test_smells = acc.test_smells
     return [
-        {"category": "OWASP", "critical": sev_counts["CRITICAL"], "high": sev_counts["HIGH"], "medium": sev_counts["MEDIUM"]},
-        {"category": "Reliability", "critical": len(acc.async_blocking), "high": len(acc.missing_timeout) + len(swallowed_exceptions), "medium": len(acc.silent_except) + len(mutable_defaults) + len(unclosed_resources) + len(late_binding_closures)},
-        {"category": "Frontend Runtime", "critical": fe_sev["CRITICAL"], "high": fe_sev["HIGH"], "medium": fe_sev["MEDIUM"]},
-        {"category": "DB & SQL", "critical": 0, "high": len(acc.n_plus_one), "medium": len(acc.unbounded_selects) + len(unreferenced_tables)},
-        {"category": "API Contract", "critical": 0, "high": len(acc.unprotected_routes), "medium": len(acc.missing_resp_model)},
-        {"category": "Observability", "critical": 0, "high": 0 if acc.has_health_probe else 1, "medium": counters["prod_print_count"] + counters["prod_console_log_count"]},
-        {"category": "Test Smells", "critical": 0, "high": sum(1 for s in test_smells if s["rule"] == "ASSERT_LESS_TEST"), "medium": sum(1 for s in test_smells if s["rule"] != "ASSERT_LESS_TEST")},
+        {
+            "category": "OWASP",
+            "critical": sev_counts["CRITICAL"],
+            "high": sev_counts["HIGH"],
+            "medium": sev_counts["MEDIUM"],
+        },
+        {
+            "category": "Reliability",
+            "critical": len(acc.async_blocking),
+            "high": len(acc.missing_timeout) + len(swallowed_exceptions),
+            "medium": len(acc.silent_except)
+            + len(mutable_defaults)
+            + len(unclosed_resources)
+            + len(late_binding_closures),
+        },
+        {
+            "category": "Frontend Runtime",
+            "critical": fe_sev["CRITICAL"],
+            "high": fe_sev["HIGH"],
+            "medium": fe_sev["MEDIUM"],
+        },
+        {
+            "category": "DB & SQL",
+            "critical": 0,
+            "high": len(acc.n_plus_one),
+            "medium": len(acc.unbounded_selects) + len(unreferenced_tables),
+        },
+        {
+            "category": "API Contract",
+            "critical": 0,
+            "high": len(acc.unprotected_routes),
+            "medium": len(acc.missing_resp_model),
+        },
+        {
+            "category": "Observability",
+            "critical": 0,
+            "high": 0 if acc.has_health_probe else 1,
+            "medium": counters["prod_print_count"] + counters["prod_console_log_count"],
+        },
+        {
+            "category": "Test Smells",
+            "critical": 0,
+            "high": sum(1 for s in test_smells if s["rule"] == "ASSERT_LESS_TEST"),
+            "medium": sum(1 for s in test_smells if s["rule"] != "ASSERT_LESS_TEST"),
+        },
     ]
 
 
@@ -169,8 +210,11 @@ def _codescene_section(
     coupling_enriched: list[dict[str, Any]],
     bus_by_dom: dict[str, dict[str, Any]],
 ) -> dict[str, Any]:
+    """CodeScene-style risk section (hotspot risk scores, top risky files)."""
     hidden_tc = list((git_crime_scene or {}).get("hidden_temporal_coupling") or [])
-    max_cs_risk = float((git_crime_scene or {}).get("max_codescene_risk") or (top_risks[0]["risk_score"] if top_risks else 0.0))
+    max_cs_risk = float(
+        (git_crime_scene or {}).get("max_codescene_risk") or (top_risks[0]["risk_score"] if top_risks else 0.0)
+    )
     return {
         "top_risks": top_risks[:25],
         "temporal_coupling_enriched": coupling_enriched[:15],
@@ -182,12 +226,19 @@ def _codescene_section(
 
 
 def _reliability_section(acc: _Accumulators, groups: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
+    """Reliability section: blocking async I/O, missing timeouts, silent excepts, mutable defaults, leaks."""
     mutable_defaults = groups["MUTABLE_DEFAULT_ARG"]
     unclosed_resources = groups["UNCLOSED_RESOURCE"]
     swallowed_exceptions = groups["SWALLOWED_EXCEPTION"]
     late_binding_closures = groups["LATE_BINDING_CLOSURE"]
     return {
-        "total_issues": len(acc.silent_except) + len(acc.missing_timeout) + len(acc.async_blocking) + len(mutable_defaults) + len(unclosed_resources) + len(swallowed_exceptions) + len(late_binding_closures),
+        "total_issues": len(acc.silent_except)
+        + len(acc.missing_timeout)
+        + len(acc.async_blocking)
+        + len(mutable_defaults)
+        + len(unclosed_resources)
+        + len(swallowed_exceptions)
+        + len(late_binding_closures),
         "silent_except_count": len(acc.silent_except),
         "missing_timeout_count": len(acc.missing_timeout),
         "async_blocking_count": len(acc.async_blocking),
@@ -210,7 +261,13 @@ def _runtime_sections(acc: _Accumulators) -> tuple[dict[str, Any], dict[str, Any
     fe_runtime_bugs = acc.fe_runtime_bugs
     py_runtime_v2 = acc.py_runtime_v2
     all_runtime_v2 = py_runtime_v2 + fe_runtime_bugs
-    all_runtime_v2.sort(key=lambda f: (_SEV_ORDER.get(str(f.get("severity", "MEDIUM")), 4), str(f.get("path", "")), int(f.get("line", 1))))
+    all_runtime_v2.sort(
+        key=lambda f: (
+            _SEV_ORDER.get(str(f.get("severity", "MEDIUM")), 4),
+            str(f.get("path", "")),
+            int(f.get("line", 1)),
+        )
+    )
     rt_sev = Counter(str(f.get("severity", "MEDIUM")) for f in all_runtime_v2)
     rt_by_rule = dict(Counter(str(f.get("rule", "UNKNOWN")) for f in all_runtime_v2))
     fe_by_rule = dict(Counter(str(f.get("rule", "UNKNOWN")) for f in fe_runtime_bugs))
@@ -238,6 +295,7 @@ def _runtime_sections(acc: _Accumulators) -> tuple[dict[str, Any], dict[str, Any
 
 
 def _observability_section(acc: _Accumulators) -> dict[str, Any]:
+    """Observability section: print/console usage and health/readiness probe presence."""
     return {
         "prod_print_count": acc.counters["prod_print_count"],
         "prod_console_log_count": acc.counters["prod_console_log_count"],
@@ -249,6 +307,7 @@ def _observability_section(acc: _Accumulators) -> dict[str, Any]:
 
 
 def _db_governance_section(acc: _Accumulators, unreferenced_tables: list[str]) -> dict[str, Any]:
+    """DB governance section: N+1 loops, unbounded selects and unreferenced tables."""
     return {
         "n_plus_one_count": len(acc.n_plus_one),
         "n_plus_one_loops": acc.n_plus_one[:25],
@@ -260,6 +319,7 @@ def _db_governance_section(acc: _Accumulators, unreferenced_tables: list[str]) -
 
 
 def _api_governance_section(acc: _Accumulators, openapi_info: dict[str, Any]) -> dict[str, Any]:
+    """API governance section: mutating routes, router-level protection, unprotected routes and OpenAPI info."""
     return {
         "mutating_routes_scanned": acc.counters["mutating_routes_scanned"],
         "router_protected_count": acc.counters["router_protected_routes"],

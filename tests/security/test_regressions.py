@@ -192,8 +192,12 @@ def test_cli_serve_default_host_is_loopback():
 
     from knowledge_portal import cli
 
+    import re
+
     src = inspect.getsource(cli)
-    assert 'add_argument("--host", default="127.0.0.1"' in src
+    # tolerant of formatting: the --host option of `serve` must default to loopback
+    assert re.search(r'add_argument\(\s*"--host",\s*default="127\.0\.0\.1"', src)
+    assert not re.search(r'"--host",\s*default="0\.0\.0\.0"', src)
     assert argparse  # silence unused
 
 

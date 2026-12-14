@@ -125,3 +125,23 @@ Raw runs (s): sample no-cache [1.35, 1.33, 1.13], cache [0.16, 0.15, 0.15];
 repo no-cache [9.0, 10.04, 15.14], cache [3.22, 2.77, 2.74].
 The earlier "72x-118x, under 1 s" warm-rebuild claim is not reproduced here for the repository
 (about 3.6x, ~2.8 s); it holds only roughly for the tiny sample project.
+
+## 4. Performance regression budget (CI)
+
+`scripts/bench/bench_check.py` measures, in a temporary copy of `sample_project/`, the median of 3
+cold scans (`--no-cache`), the median of 3 warm scans, and the median latency of five HTTP calls
+(`/healthz`, `/api/stats`, `/api/search`, `/api/health-audit`, `/api/context-pack`) against an
+in-process server with rate limiting disabled. `scripts/bench/baseline.json` stores **budgets**, not
+measurements: each is a local measurement times 3, floored at 1.0 s for scans and 0.25 s for API calls
+because CI runners are slower and noisier than a developer machine. The `bench` workflow
+(`.github/workflows/bench.yml`, pull requests touching `knowledge_portal/` or `scripts/bench/`) fails
+when a metric exceeds `1.5 x` its budget, so only large regressions (a lost cache, quadratic
+behavior) trip it.
+
+```bash
+python scripts/bench/bench_check.py --check scripts/bench/baseline.json --tolerance 1.5
+python scripts/bench/bench_check.py --write-baseline scripts/bench/baseline.json --budget-factor 3   # refresh
+```
+
+Local measurement used for the committed baseline (2 CPUs, Python 3.13): cold scan 0.19 to 0.23 s,
+warm scan 0.11 to 0.16 s, API calls 1 to 5 ms.

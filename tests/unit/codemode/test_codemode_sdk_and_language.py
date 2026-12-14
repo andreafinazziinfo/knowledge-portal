@@ -50,12 +50,7 @@ def test_sdk_method_list_matches_calls():
     assert {c.split("(")[0].split(".")[1] for c in SDK_CALLS} == set(PortalReadOnlySDK.ALLOWED_METHODS)
 
 
-READ_DOC_BUG = pytest.mark.xfail(
-    strict=True,
-    reason="BUG: PortalReadOnlySDK.read_doc passes max_chars= to PortalMcpEngine.read_doc, which does not accept it, "
-    "so portal.read_doc() always fails in Code Mode (fix: accept max_chars in the engine or drop it in the SDK).",
-)
-_PARAMS = [pytest.param(c, marks=READ_DOC_BUG) if c.startswith("portal.read_doc") else c for c in SDK_CALLS]
+_PARAMS = list(SDK_CALLS)
 
 
 @pytest.mark.parametrize("call", _PARAMS)

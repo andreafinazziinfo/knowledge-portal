@@ -9,6 +9,7 @@ for sample_project/ and for the repository itself.
 
 Usage: python scripts/bench/bench_scan.py [--json out.json]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -25,8 +26,13 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def run(path: Path, out: Path, extra: list[str]) -> float:
     t = time.perf_counter()
-    subprocess.run([sys.executable, "-m", "knowledge_portal.cli", "scan", str(path), "--output", str(out), *extra],
-                   cwd=ROOT, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run(
+        [sys.executable, "-m", "knowledge_portal.cli", "scan", str(path), "--output", str(out), *extra],
+        cwd=ROOT,
+        check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
     return time.perf_counter() - t
 
 
@@ -40,8 +46,12 @@ def main():
             nocache = [run(path, Path(td) / "nc", ["--no-cache"]) for _ in range(3)]
             run(path, Path(td) / "c", [])  # populate cache
             cached = [run(path, Path(td) / "c", []) for _ in range(3)]
-        res[label] = {"no_cache_median_s": round(statistics.median(nocache), 2), "no_cache_runs": [round(x, 2) for x in nocache],
-                      "cache_median_s": round(statistics.median(cached), 2), "cache_runs": [round(x, 2) for x in cached]}
+        res[label] = {
+            "no_cache_median_s": round(statistics.median(nocache), 2),
+            "no_cache_runs": [round(x, 2) for x in nocache],
+            "cache_median_s": round(statistics.median(cached), 2),
+            "cache_runs": [round(x, 2) for x in cached],
+        }
     print(json.dumps(res, indent=2))
     if a.json:
         Path(a.json).write_text(json.dumps(res, indent=2) + "\n", encoding="utf-8")

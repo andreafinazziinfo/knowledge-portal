@@ -18,6 +18,10 @@ import json
 import time
 from pathlib import Path
 from typing import Any
+import contextlib
+from knowledge_portal.core.log import get_logger
+
+logger = get_logger(__name__)
 
 _SEVERITY_NORM = {
     "CRITICAL": "CRITICAL",
@@ -39,11 +43,13 @@ _REPORT_CANDIDATES: list[tuple[str, str]] = [
 
 
 def _norm_sev(raw: Any) -> str:
+    """Normalize a vulnerability severity label (unknown values become MEDIUM)."""
     s = str(raw or "MEDIUM").strip().upper()
     return _SEVERITY_NORM.get(s, "MEDIUM")
 
 
 def _parse_pip_audit(data: Any, source_rel: str) -> list[dict[str, Any]]:
+    """Parse pip-audit JSON into vulnerability records."""
     vulns: list[dict[str, Any]] = []
     deps = data.get("dependencies") if isinstance(data, dict) else (data if isinstance(data, list) else [])
     for dep in deps or []:
@@ -60,22 +66,25 @@ def _parse_pip_audit(data: Any, source_rel: str) -> list[dict[str, Any]]:
             fixes = [str(f) for f in (v.get("fix_versions") or []) if f]
             desc = str(v.get("description") or "")[:240]
             sev = _norm_sev(v.get("severity") or ("HIGH" if cve_id.startswith("CVE-") else "MEDIUM"))
-            vulns.append({
-                "id": cve_id,
-                "advisory_id": vid,
-                "package": pkg,
-                "installed_version": ver,
-                "fixed_version": fixes[0] if fixes else None,
-                "severity": sev,
-                "ecosystem": "pypi",
-                "source": "pip-audit",
-                "source_file": source_rel,
-                "summary": desc or f"Vulnerability {cve_id} in {pkg}=={ver}",
-            })
+            vulns.append(
+                {
+                    "id": cve_id,
+                    "advisory_id": vid,
+                    "package": pkg,
+                    "installed_version": ver,
+                    "fixed_version": fixes[0] if fixes else None,
+                    "severity": sev,
+                    "ecosystem": "pypi",
+                    "source": "pip-audit",
+                    "source_file": source_rel,
+                    "summary": desc or f"Vulnerability {cve_id} in {pkg}=={ver}",
+                }
+            )
     return vulns
 
 
 def _parse_npm_audit(data: Any, source_rel: str) -> list[dict[str, Any]]:
+    """Parse npm audit JSON into vulnerability records."""
     vulns: list[dict[str, Any]] = []
     if not isinstance(data, dict):
         return vulns
@@ -87,42 +96,51 @@ def _parse_npm_audit(data: Any, source_rel: str) -> list[dict[str, Any]]:
             sev = _norm_sev(info.get("severity"))
             via = info.get("via") or []
             fix_avail = info.get("fixAvailable")
-            fixed = fix_avail.get("version") if isinstance(fix_avail, dict) else ("available" if fix_avail is True else None)
+            fixed = (
+                fix_avail.get("version")
+                if isinstance(fix_avail, dict)
+                else ("available" if fix_avail is True else None)
+            )
             added = False
             for item in via:
                 if isinstance(item, dict):
                     adv_id = str(item.get("source") or item.get("url") or f"NPM-{pkg}")
                     title = str(item.get("title") or f"Vulnerability in {pkg}")[:240]
-                    vulns.append({
-                        "id": adv_id,
-                        "advisory_id": adv_id,
+                    vulns.append(
+                        {
+                            "id": adv_id,
+                            "advisory_id": adv_id,
+                            "package": str(pkg),
+                            "installed_version": str(info.get("range") or ""),
+                            "fixed_version": fixed,
+                            "severity": _norm_sev(item.get("severity") or sev),
+                            "ecosystem": "npm",
+                            "source": "npm-audit",
+                            "source_file": source_rel,
+                            "summary": title,
+                        }
+                    )
+                    added = True
+            if not added:
+                vulns.append(
+                    {
+                        "id": f"NPM-{pkg}",
+                        "advisory_id": f"NPM-{pkg}",
                         "package": str(pkg),
                         "installed_version": str(info.get("range") or ""),
                         "fixed_version": fixed,
-                        "severity": _norm_sev(item.get("severity") or sev),
+                        "severity": sev,
                         "ecosystem": "npm",
                         "source": "npm-audit",
                         "source_file": source_rel,
-                        "summary": title,
-                    })
-                    added = True
-            if not added:
-                vulns.append({
-                    "id": f"NPM-{pkg}",
-                    "advisory_id": f"NPM-{pkg}",
-                    "package": str(pkg),
-                    "installed_version": str(info.get("range") or ""),
-                    "fixed_version": fixed,
-                    "severity": sev,
-                    "ecosystem": "npm",
-                    "source": "npm-audit",
-                    "source_file": source_rel,
-                    "summary": f"Transitive vulnerability in {pkg}",
-                })
+                        "summary": f"Transitive vulnerability in {pkg}",
+                    }
+                )
     return vulns
 
 
 def _parse_osv_scanner(data: Any, source_rel: str) -> list[dict[str, Any]]:
+    """Parse osv-scanner JSON into vulnerability records."""
     vulns: list[dict[str, Any]] = []
     if not isinstance(data, dict):
         return vulns
@@ -144,22 +162,25 @@ def _parse_osv_scanner(data: Any, source_rel: str) -> list[dict[str, Any]]:
                 cve_id = next((str(a) for a in aliases if str(a).startswith("CVE-")), vid)
                 db_spec = v.get("database_specific") or {}
                 sev = _norm_sev(db_spec.get("severity") or "MEDIUM")
-                vulns.append({
-                    "id": cve_id,
-                    "advisory_id": vid,
-                    "package": pkg,
-                    "installed_version": ver,
-                    "fixed_version": None,
-                    "severity": sev,
-                    "ecosystem": eco,
-                    "source": "osv-scanner",
-                    "source_file": source_rel,
-                    "summary": str(v.get("summary") or f"OSV {cve_id} in {pkg}")[:240],
-                })
+                vulns.append(
+                    {
+                        "id": cve_id,
+                        "advisory_id": vid,
+                        "package": pkg,
+                        "installed_version": ver,
+                        "fixed_version": None,
+                        "severity": sev,
+                        "ecosystem": eco,
+                        "source": "osv-scanner",
+                        "source_file": source_rel,
+                        "summary": str(v.get("summary") or f"OSV {cve_id} in {pkg}")[:240],
+                    }
+                )
     return vulns
 
 
 def _parse_trivy(data: Any, source_rel: str) -> list[dict[str, Any]]:
+    """Parse Trivy JSON into vulnerability records."""
     vulns: list[dict[str, Any]] = []
     if not isinstance(data, dict):
         return vulns
@@ -175,18 +196,20 @@ def _parse_trivy(data: Any, source_rel: str) -> list[dict[str, Any]]:
             ver = str(v.get("InstalledVersion") or "")
             fixed = str(v.get("FixedVersion") or "") or None
             sev = _norm_sev(v.get("Severity"))
-            vulns.append({
-                "id": vid,
-                "advisory_id": vid,
-                "package": pkg,
-                "installed_version": ver,
-                "fixed_version": fixed,
-                "severity": sev,
-                "ecosystem": eco,
-                "source": "trivy",
-                "source_file": source_rel,
-                "summary": str(v.get("Title") or v.get("Description") or f"{vid} in {pkg}")[:240],
-            })
+            vulns.append(
+                {
+                    "id": vid,
+                    "advisory_id": vid,
+                    "package": pkg,
+                    "installed_version": ver,
+                    "fixed_version": fixed,
+                    "severity": sev,
+                    "ecosystem": eco,
+                    "source": "trivy",
+                    "source_file": source_rel,
+                    "summary": str(v.get("Title") or v.get("Description") or f"{vid} in {pkg}")[:240],
+                }
+            )
     return vulns
 
 
@@ -197,7 +220,8 @@ def _enrich_sbom(data_dir: Path, vulns: list[dict[str, Any]]) -> int:
         return 0
     try:
         sbom = json.loads(sbom_path.read_text(encoding="utf-8"))
-    except Exception:
+    except (OSError, ValueError) as exc:
+        logger.debug("unreadable %s: %s", sbom_path, exc)
         return 0
     if not isinstance(sbom, dict):
         return 0
@@ -218,20 +242,20 @@ def _enrich_sbom(data_dir: Path, vulns: list[dict[str, Any]]) -> int:
         if matched_ref is not None:
             v["sbom_ref"] = matched_ref
             correlated += 1
-        cdx_vulns.append({
-            "id": v["id"],
-            "source": {"name": v["source"]},
-            "ratings": [{"severity": str(v["severity"]).lower()}],
-            "description": v["summary"],
-            "affects": [{"ref": matched_ref or v["package"]}],
-        })
+        cdx_vulns.append(
+            {
+                "id": v["id"],
+                "source": {"name": v["source"]},
+                "ratings": [{"severity": str(v["severity"]).lower()}],
+                "description": v["summary"],
+                "affects": [{"ref": matched_ref or v["package"]}],
+            }
+        )
 
     if cdx_vulns:
         sbom["vulnerabilities"] = cdx_vulns[:200]
-        try:
+        with contextlib.suppress(OSError):
             sbom_path.write_text(json.dumps(sbom, indent=2), encoding="utf-8")
-        except OSError:
-            pass
     return correlated
 
 
@@ -269,7 +293,8 @@ def generate_cve_report(project_dir: Path, data_dir: Path) -> dict[str, Any]:
             seen_files.add(cand)
             try:
                 raw = json.loads(cand.read_text(encoding="utf-8"))
-            except Exception:
+            except (OSError, ValueError) as exc:
+                logger.debug("skip unreadable %s: %s", cand, exc)
                 continue
             try:
                 rel = str(cand.relative_to(project_dir)).replace("\\", "/")

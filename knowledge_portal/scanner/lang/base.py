@@ -3,17 +3,18 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, List
+from typing import Any
 
 
 def sanitize_id(s: str) -> str:
+    """Replace every character that is not alphanumeric or underscore with ``_``."""
     return re.sub(r"[^a-zA-Z0-9_]", "_", s)
 
 
 class ParserBase:
     """Accumulator state shared by every language mixin (set up by PolyglotScanner)."""
 
-    nodes: List[Dict[str, Any]]
-    edges: List[Dict[str, Any]]
-    db_tables: Dict[str, Dict[str, Any]]
-    process_flows: List[Dict[str, Any]]
+    nodes: list[dict[str, Any]]
+    edges: list[dict[str, Any]]
+    db_tables: dict[str, dict[str, Any]]
+    process_flows: list[dict[str, Any]]

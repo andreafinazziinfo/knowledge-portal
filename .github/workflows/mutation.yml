@@ -33,12 +33,16 @@ jobs:
         run: |
           mutmut run \
             'knowledge_portal.core.gitsafe.*' \
-            'knowledge_portal.server.x_safe_resolve*' \
-            'knowledge_portal.server.x_is_text_file_allowed*' \
-            'knowledge_portal.server.x__part_violations*' \
-            'knowledge_portal.codemode_sandbox.x__*' \
-            'knowledge_portal.codemode_sandbox.x_execute*' \
-            'knowledge_portal.codemode_sandbox.x__SafeAstEvaluator__*' || true
+            'knowledge_portal.http.security.x_safe_resolve*' \
+            'knowledge_portal.http.security.x_is_text_file_allowed*' \
+            'knowledge_portal.http.security.x__part_violations*' \
+            'knowledge_portal.codemode.limits.x__*' \
+            'knowledge_portal.codemode.safe_builtins.x__*' \
+            'knowledge_portal.codemode.operators.x__*' \
+            'knowledge_portal.codemode.isolation.x__*' \
+            'knowledge_portal.codemode.pool.x__*' \
+            'knowledge_portal.codemode.isolation.x_execute*' \
+            'knowledge_portal.codemode.evaluator.x__SafeAstEvaluator__*' || true
       - name: Summarise results
         if: always()
         run: |

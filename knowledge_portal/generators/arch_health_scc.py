@@ -32,9 +32,8 @@ def _tarjan_scc(adj: dict[str, set[str]]) -> list[list[str]]:
                     stack.append(w)
                     on_stack.add(w)
                     call_stack.append((w, sorted(adj.get(w, ())), 0))
-                elif w in on_stack:
-                    if indices[w] < lowlink[v]:
-                        lowlink[v] = indices[w]
+                elif w in on_stack and indices[w] < lowlink[v]:
+                    lowlink[v] = indices[w]
             else:
                 call_stack.pop()
                 if call_stack:

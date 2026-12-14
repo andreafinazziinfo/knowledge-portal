@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import subprocess
 import time
 from typing import Any
 
 from knowledge_portal.mcp_tools.budget_core import _truncate_to_token_cap, estimate_tokens
 from knowledge_portal.mcp_tools.diff_check import check_diff
+from knowledge_portal.mcp_tools.gitrun import run_git
 
 
 def build_handoff_pack(
@@ -25,15 +25,10 @@ def build_handoff_pack(
     health = engine.health_audit()
     h_sum = (health.get("summary") or {}) if isinstance(health, dict) else {}
 
-    branch = ""
-    head_sha = ""
-    try:
-        b = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=str(engine.project_dir), capture_output=True, text=True, timeout=3, check=False)
-        h = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=str(engine.project_dir), capture_output=True, text=True, timeout=3, check=False)
-        branch = b.stdout.strip() if b.returncode == 0 else ""
-        head_sha = h.stdout.strip() if h.returncode == 0 else ""
-    except Exception:
-        pass
+    b = run_git(engine.project_dir, ["rev-parse", "--abbrev-ref", "HEAD"], timeout=3)
+    h = run_git(engine.project_dir, ["rev-parse", "--short", "HEAD"], timeout=3)
+    branch = b.stdout.strip() if b is not None and b.returncode == 0 else ""
+    head_sha = h.stdout.strip() if h is not None and h.returncode == 0 else ""
 
     payload: dict[str, Any] = {
         "schema_version": "1.0",
@@ -43,7 +38,11 @@ def build_handoff_pack(
         "files_touched": diff_res.get("files_checked") or [],
         "diff_status": diff_res.get("status", "PASS"),
         "change_risk_score": diff_res.get("change_risk_score", 0),
-        "health_snapshot": {"score": h_sum.get("health_score"), "grade": h_sum.get("grade"), "cycles": h_sum.get("cycle_count", 0)},
+        "health_snapshot": {
+            "score": h_sum.get("health_score"),
+            "grade": h_sum.get("grade"),
+            "cycles": h_sum.get("cycle_count", 0),
+        },
         "active_invariants": ["P4_FROZEN_GATE", "NO_UI_TO_DB", "ZERO_CIRCULAR_DEPS", "AUTH_ON_MUTATING_API"],
         "verification_command": diff_res.get("test_command") or "pytest -q",
         "slop_alerts": (diff_res.get("slop_and_cheat_alerts") or [])[:5],

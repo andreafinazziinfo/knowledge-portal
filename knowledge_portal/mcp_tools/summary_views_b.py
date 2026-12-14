@@ -7,6 +7,7 @@ from typing import Any
 
 
 def _vertical_slice(data: dict[str, Any]) -> dict[str, Any]:
+    """Build the summary view for the vertical slice payload."""
     slices = data.get("slices") or []
     return {
         "_detail": "summary",
@@ -22,52 +23,79 @@ def _vertical_slice(data: dict[str, Any]) -> dict[str, Any]:
                 "backend": ((s.get("layers") or {}).get("backend_route") or {}).get("file"),
                 "tables": (((s.get("layers") or {}).get("storage") or {}).get("db_tables") or [])[:3],
             }
-            for s in slices[:6] if isinstance(s, dict)
+            for s in slices[:6]
+            if isinstance(s, dict)
         ],
         "top_stores": [
-            {"name": st.get("name"), "loc": st.get("loc"), "god": st.get("is_god_store"), "api_calls": st.get("api_calls_count")}
-            for st in (data.get("stores") or [])[:5] if isinstance(st, dict)
+            {
+                "name": st.get("name"),
+                "loc": st.get("loc"),
+                "god": st.get("is_god_store"),
+                "api_calls": st.get("api_calls_count"),
+            }
+            for st in (data.get("stores") or [])[:5]
+            if isinstance(st, dict)
         ],
         "_drilldown_hint": "Pass query='<feature|route|store>', layer='frontend|api|backend|storage', or detail='compact' for full 6-layer chains.",
     }
 
 
 def _redis_entries(items: list[dict[str, Any]], want_lock: bool) -> list[dict[str, Any]]:
+    """Reduce Redis key entries (locks or plain keys) to key, ttl and operations."""
     return [
-        {"key": r.get("key_pattern") or r.get("key") or r.get("name"), "ttl": r.get("ttl"), "ops": (r.get("operations") or [])[:4]}
-        for r in items if (str(r.get("kind", "")).lower() == "lock") == want_lock
+        {
+            "key": r.get("key_pattern") or r.get("key") or r.get("name"),
+            "ttl": r.get("ttl"),
+            "ops": (r.get("operations") or [])[:4],
+        }
+        for r in items
+        if (str(r.get("kind", "")).lower() == "lock") == want_lock
     ]
 
 
 def _async_tasks(data: dict[str, Any]) -> list[dict[str, Any]]:
+    """Build the summary view for the async tasks payload."""
     return [
-        {"name": t.get("function") or t.get("name"), "queue": t.get("queue"), "producers": len(t.get("producers") or []), "retries": t.get("max_retries")}
-        for t in (data.get("celery_tasks") or [])[:6] if isinstance(t, dict)
+        {
+            "name": t.get("function") or t.get("name"),
+            "queue": t.get("queue"),
+            "producers": len(t.get("producers") or []),
+            "retries": t.get("max_retries"),
+        }
+        for t in (data.get("celery_tasks") or [])[:6]
+        if isinstance(t, dict)
     ]
 
 
 def _async_beat(data: dict[str, Any]) -> list[dict[str, Any]]:
+    """Build the summary view for the async beat payload."""
     return [
         {"name": b.get("name"), "schedule": b.get("schedule"), "queue": b.get("queue")}
-        for b in (data.get("beat_schedules") or [])[:4] if isinstance(b, dict)
+        for b in (data.get("beat_schedules") or [])[:4]
+        if isinstance(b, dict)
     ]
 
 
 def _async_pubsub(data: dict[str, Any]) -> list[dict[str, Any]]:
+    """Build the summary view for the async pubsub payload."""
     return [
         {"channel": c.get("channel"), "pubs": len(c.get("publishers") or []), "subs": len(c.get("subscribers") or [])}
-        for c in (data.get("pubsub_channels") or [])[:5] if isinstance(c, dict)
+        for c in (data.get("pubsub_channels") or [])[:5]
+        if isinstance(c, dict)
     ]
 
 
 def _async_streams(data: dict[str, Any]) -> list[dict[str, Any]]:
+    """Build the summary view for the async streams payload."""
     return [
         {"protocol": s.get("protocol"), "path": s.get("path"), "consumers": len(s.get("consumers") or [])}
-        for s in ((data.get("ws_streams") or []) + (data.get("sse_streams") or []))[:5] if isinstance(s, dict)
+        for s in ((data.get("ws_streams") or []) + (data.get("sse_streams") or []))[:5]
+        if isinstance(s, dict)
     ]
 
 
 def _async_topology(data: dict[str, Any]) -> dict[str, Any]:
+    """Build the summary view for the async topology payload."""
     kind = str(data.get("kind") or "all").lower()
     redis_items = [r for r in (data.get("redis_keys") or []) if isinstance(r, dict)]
     out_async: dict[str, Any] = {
@@ -86,6 +114,7 @@ def _async_topology(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _pr_context(data: dict[str, Any]) -> dict[str, Any]:
+    """Build the summary view for the pr context payload."""
     changed = data.get("changed_files") or []
     stale_docs = data.get("stale_docs") or data.get("doc_drift") or []
     impacted_tests = data.get("impacted_tests") or []
@@ -103,6 +132,7 @@ def _pr_context(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _hub_runtime(data: dict[str, Any]) -> dict[str, Any]:
+    """Build the summary view for the hub runtime payload."""
     units = data.get("units") or []
     return {
         "_detail": "summary",
@@ -113,13 +143,15 @@ def _hub_runtime(data: dict[str, Any]) -> dict[str, Any]:
         "host": data.get("host") or {},
         "units_brief": [
             {"unit": u.get("unit"), "state": u.get("active_state"), "mem_mb": u.get("memory_mb")}
-            for u in units[:12] if isinstance(u, dict)
+            for u in units[:12]
+            if isinstance(u, dict)
         ],
         "_drilldown_hint": "Pass detail='compact' or detail='full' for all unit details and topology edges.",
     }
 
 
 def _hub_dataops(data: dict[str, Any]) -> dict[str, Any]:
+    """Build the summary view for the hub dataops payload."""
     tsdb = data.get("timescaledb") or {}
     return {
         "_detail": "summary",
@@ -129,7 +161,8 @@ def _hub_dataops(data: dict[str, Any]) -> dict[str, Any]:
         "caggs": [c.get("name") for c in (tsdb.get("caggs") or [])[:12] if isinstance(c, dict)],
         "sample_feeds": [
             {"id": f.get("id"), "provider": f.get("provider")}
-            for f in (data.get("feeds") or [])[:10] if isinstance(f, dict)
+            for f in (data.get("feeds") or [])[:10]
+            if isinstance(f, dict)
         ],
         "backup_status": (data.get("backup_321") or {}).get("pgbackrest", {}).get("status", "unknown"),
         "_drilldown_hint": "Pass detail='compact' or detail='full' for complete feeds, pipelines & 3-2-1 tiers.",
@@ -137,24 +170,26 @@ def _hub_dataops(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _hub_quant_factory(data: dict[str, Any]) -> dict[str, Any]:
+    """Build the summary view for the hub quant factory payload."""
     return {
         "_detail": "summary",
         "generated_at": data.get("generated_at", ""),
         "summary": data.get("summary") or {},
         "swimlane": data.get("swimlane") or [],
         "p4_frozen_seal": {
-            k: (data.get("p4_frozen_seal") or {}).get(k)
-            for k in ("status", "files_count", "total_bytes")
+            k: (data.get("p4_frozen_seal") or {}).get(k) for k in ("status", "files_count", "total_bytes")
         },
         "sample_adapters": [
             {"name": a.get("name") or a.get("id"), "family": a.get("family")}
-            for a in (data.get("adapters") or [])[:10] if isinstance(a, dict)
+            for a in (data.get("adapters") or [])[:10]
+            if isinstance(a, dict)
         ],
         "_drilldown_hint": "Pass detail='compact' or detail='full' for full adapter catalog & registry.",
     }
 
 
 def _impact(data: dict[str, Any]) -> dict[str, Any]:
+    """Build the summary view for the impact payload."""
     d1 = data.get("d1") or data.get("direct") or []
     d2 = data.get("d2") or data.get("indirect") or []
     d3 = data.get("d3") or []
@@ -175,6 +210,7 @@ def _impact(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _search(data: dict[str, Any]) -> dict[str, Any]:
+    """Build the summary view for the search payload."""
     res_items = data.get("results") or []
     return {
         "_detail": "summary",
@@ -195,6 +231,7 @@ def _search(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _process_flow(data: dict[str, Any]) -> dict[str, Any]:
+    """Build the summary view for the process flow payload."""
     flows = data.get("flows") or []
     return {
         "_detail": "summary",
@@ -215,17 +252,21 @@ def _process_flow(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _contract_schemas(data: dict[str, Any], base_out: dict[str, Any]) -> None:
+    """Build the summary view for the contract schemas payload."""
     base_out["top_pydantic_models"] = [
         {"name": m.get("name"), "file": m.get("file"), "fields": m.get("field_count")}
-        for m in (data.get("pydantic_models") or [])[:6] if isinstance(m, dict)
+        for m in (data.get("pydantic_models") or [])[:6]
+        if isinstance(m, dict)
     ]
     base_out["top_ts_types"] = [
         {"name": t.get("name"), "file": t.get("file"), "fields": t.get("field_count")}
-        for t in (data.get("ts_types") or [])[:6] if isinstance(t, dict)
+        for t in (data.get("ts_types") or [])[:6]
+        if isinstance(t, dict)
     ]
 
 
 def _contract_drift(data: dict[str, Any], base_out: dict[str, Any]) -> None:
+    """Build the summary view for the contract drift payload."""
     base_out["top_drift"] = [
         {
             "pydantic": d.get("pydantic_model"),
@@ -234,28 +275,39 @@ def _contract_drift(data: dict[str, Any], base_out: dict[str, Any]) -> None:
             "missing_py": (d.get("missing_in_py") or [])[:4],
             "mismatches": len(d.get("type_mismatches") or []),
         }
-        for d in (data.get("schema_drift") or [])[:6] if isinstance(d, dict)
+        for d in (data.get("schema_drift") or [])[:6]
+        if isinstance(d, dict)
     ]
     base_out["sample_untyped_routes"] = [
         {"method": r.get("method"), "path": r.get("path"), "reason": r.get("reason")}
-        for r in (data.get("untyped_routes") or [])[:5] if isinstance(r, dict)
+        for r in (data.get("untyped_routes") or [])[:5]
+        if isinstance(r, dict)
     ]
 
 
 def _contract_errors(data: dict[str, Any], base_out: dict[str, Any]) -> None:
+    """Build the summary view for the contract errors payload."""
     err = data.get("error_taxonomy") or {}
     base_out["by_status_code"] = err.get("by_status_code") or {}
     base_out["sample_http_exceptions"] = [
-        {"status": e.get("status_code"), "file": e.get("file"), "fn": e.get("function"), "detail": str(e.get("detail", ""))[:50]}
-        for e in (err.get("http_exceptions") or [])[:6] if isinstance(e, dict)
+        {
+            "status": e.get("status_code"),
+            "file": e.get("file"),
+            "fn": e.get("function"),
+            "detail": str(e.get("detail", ""))[:50],
+        }
+        for e in (err.get("http_exceptions") or [])[:6]
+        if isinstance(e, dict)
     ]
     base_out["custom_exceptions"] = [
         {"name": c.get("name"), "file": c.get("file")}
-        for c in (err.get("custom_exceptions") or [])[:6] if isinstance(c, dict)
+        for c in (err.get("custom_exceptions") or [])[:6]
+        if isinstance(c, dict)
     ]
 
 
 def _contract_db_rw(data: dict[str, Any], base_out: dict[str, Any]) -> None:
+    """Build the summary view for the contract db rw payload."""
     base_out["top_tables"] = [
         {
             "table": t.get("table"),
@@ -264,11 +316,13 @@ def _contract_db_rw(data: dict[str, Any], base_out: dict[str, Any]) -> None:
             "migrations": t.get("migrations_count"),
             "orphan": t.get("is_orphan"),
         }
-        for t in (data.get("db_rw_matrix") or [])[:10] if isinstance(t, dict)
+        for t in (data.get("db_rw_matrix") or [])[:10]
+        if isinstance(t, dict)
     ]
 
 
 def _contract_proto(data: dict[str, Any], base_out: dict[str, Any]) -> None:
+    """Build the summary view for the contract proto payload."""
     base_out["proto_contracts"] = [
         {
             "file": p.get("file"),
@@ -280,11 +334,13 @@ def _contract_proto(data: dict[str, Any], base_out: dict[str, Any]) -> None:
             "messages": p.get("messages") or p.get("sample_messages") or [],
             "enums": p.get("enums") or p.get("sample_enums") or [],
         }
-        for p in (data.get("proto_contracts") or [])[:8] if isinstance(p, dict)
+        for p in (data.get("proto_contracts") or [])[:8]
+        if isinstance(p, dict)
     ]
 
 
 def _contract_runtime_modes(data: dict[str, Any], base_out: dict[str, Any]) -> None:
+    """Build the summary view for the contract runtime modes payload."""
     base_out["modes"] = [
         {
             "mode": m.get("mode"),
@@ -294,11 +350,13 @@ def _contract_runtime_modes(data: dict[str, Any], base_out: dict[str, Any]) -> N
             "guards_active": m.get("active_guards_detected_count"),
             "env_vars": len(m.get("controlling_env_vars") or []),
         }
-        for m in (data.get("modes") or [])[:6] if isinstance(m, dict)
+        for m in (data.get("modes") or [])[:6]
+        if isinstance(m, dict)
     ]
     base_out["top_feature_flags"] = [
         {"name": f.get("name"), "default": f.get("default")}
-        for f in (data.get("feature_flags") or [])[:8] if isinstance(f, dict)
+        for f in (data.get("feature_flags") or [])[:8]
+        if isinstance(f, dict)
     ]
 
 
@@ -313,6 +371,7 @@ _CONTRACT_KINDS: dict[str, Callable[[dict[str, Any], dict[str, Any]], None]] = {
 
 
 def _contract(data: dict[str, Any]) -> dict[str, Any]:
+    """Build the summary view for the contract payload."""
     kind = str(data.get("kind") or "schemas")
     base_out: dict[str, Any] = {
         "_detail": "summary",
@@ -323,7 +382,9 @@ def _contract(data: dict[str, Any]) -> dict[str, Any]:
     handler = _CONTRACT_KINDS.get(kind)
     if handler is not None:
         handler(data, base_out)
-    base_out["_drilldown_hint"] = "Pass kind='schemas'|'drift'|'errors'|'db_rw'|'runtime_modes', query='<term>', or detail='compact' for details."
+    base_out["_drilldown_hint"] = (
+        "Pass kind='schemas'|'drift'|'errors'|'db_rw'|'runtime_modes', query='<term>', or detail='compact' for details."
+    )
     return base_out
 
 

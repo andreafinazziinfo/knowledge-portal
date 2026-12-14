@@ -1,0 +1,42 @@
+name: Bench
+
+# Performance regression gate: cold/warm scan of sample_project and a few API latencies must stay
+# within 1.5x of the budgets in scripts/bench/baseline.json (budgets are ~3x a local measurement,
+# floored for CI jitter; see scripts/bench/bench_check.py).
+
+on:
+  pull_request:
+    paths:
+      - 'knowledge_portal/**'
+      - 'scripts/bench/**'
+      - '.github/workflows/bench.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bench:
+    name: Scan and API latency budget
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install package
+        run: pip install -e .
+      - name: Check performance budgets
+        run: python scripts/bench/bench_check.py --check scripts/bench/baseline.json --tolerance 1.5 --json bench-results.json
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bench-results
+          path: bench-results.json

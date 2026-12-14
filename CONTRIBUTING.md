@@ -55,6 +55,18 @@ python scripts/vendor_manifest.py --check
 If you change anything under `template/assets` or `template/vendor`, regenerate the manifest
 with `python scripts/vendor_manifest.py --write` and commit it.
 
+## Docs
+
+[docs/README.md](docs/README.md) indexes all documentation.
+
+- `docs/API_HTTP.md`, `docs/openapi.json` and `docs/MCP_TOOLS.md` are **generated** from the route
+  tables and MCP tool specs. After changing an HTTP route, a query parameter, a handler docstring, an
+  MCP tool, resource or prompt, run `python scripts/gen_docs.py` and commit the result.
+  `python scripts/gen_docs.py --check` (also `pytest tests/unit/scripts`) fails when they are stale.
+- `docs/ARCHITECTURE.md` is hand-written and owned by whoever changes the package layout, data flow or
+  security controls: update it in the same pull request.
+- Performance budgets live in `scripts/bench/baseline.json`; see [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+
 ## Commit style
 
 Use [Conventional Commits](https://www.conventionalcommits.org/):

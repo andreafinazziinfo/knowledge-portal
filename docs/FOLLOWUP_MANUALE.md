@@ -1,112 +1,147 @@
-# Follow-up manuale — hardening di sicurezza 1.1.0
+# Cose da fare a mano (in locale o su GitHub)
 
-Questa PR è stata preparata e testata in un ambiente cloud senza Docker, senza accesso
-alle impostazioni GitHub del repository e senza accesso alla rete generale. Qui sotto c'è
-tutto quello che va fatto a mano, in locale o su GitHub, prima o dopo il merge.
+Tutto il lavoro delle PR dalla #11 alla #18 è stato preparato e verificato in un ambiente cloud che **non
+ha** Docker, macchine Windows o macOS, accesso alle impostazioni GitHub del repository né a PyPI. Qui c'è
+solo quello che resta e che può fare soltanto il proprietario del repository, in ordine.
 
-## Prima del merge (in locale)
+Legenda: 🖥️ sul tuo PC Windows 11 · 🐧 sul mini PC Proxmox (Linux, Docker) · 🌐 su github.com / pypi.org
 
-- [ ] **Build e smoke test del container.** Il daemon Docker non era disponibile, quindi
-      l'immagine non è stata costruita. In locale:
+## 1. Unire le PR, in ordine (🌐)
+
+Le PR sono impilate: ognuna ha come base la precedente. Vanno unite **in quest'ordine**, aspettando ogni
+volta la CI verde su `main`:
+
+| Ordine | PR | Contenuto |
+|---|---|---|
+| 1 | #11 | Hardening di sicurezza 1.1.0 |
+| 2 | #12 | Refactoring fase 2, UI nel pacchetto pip, dati in `<progetto>/.portal/` |
+| 3 | #13 | Frontend 2.0: niente script inline, CSP stretta, XSS, accessibilità |
+| 4 | #14 | Architettura: package `mcp/`, parser per linguaggio |
+| 5 | #15 | Test: ~1.000 test, copertura 88% con branch, matrice multi-OS |
+| 6 | #16 | Operatività e release: healthz/readyz, auth sulle letture, rate limit, pool Code Mode |
+| 7 | #17 | Qualità: ruff esteso, mypy strict, docstring, `http/` e `codemode/` modulari, docs generate |
+| 8 | #18 | Ultimo giro: generatori divisi, performance, lint frontend, portabilità |
+
+- [ ] Usare **"Create a merge commit"** (non squash né rebase): le PR successive contengono i commit delle
+      precedenti, e con lo squash GitHub mostrerebbe conflitti.
+- [ ] Dopo ogni merge GitHub sposta da solo la base della PR successiva su `main`. Se non succede, cambiarla
+      a mano ("Edit" accanto al titolo).
+- [ ] **Prima esecuzione della CI**: nessun workflow è mai girato su GitHub, tranne il controllo delle
+      prestazioni. Cosa guardare e come riprodurre ogni job in locale è in `docs/CI_FIRST_RUN.md`.
+      I punti più a rischio sono i job Windows e macOS e il workflow Docker. Se qualcosa fallisce, basta
+      chiedere: i log si possono leggere e correggere da qui.
+
+## 2. Docker (🐧)
+
+- [ ] **Build e prova dell'immagine**, mai costruita finora. Dalla cartella del repository:
       ```bash
       docker build -t knowledge-portal:test .
-      docker run -d --name kp -p 127.0.0.1:8000:8000 knowledge-portal:test
-      curl -f http://localhost:8000/dashboard.html
-      curl -f http://localhost:8000/api/telemetry
-      curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: evil.example' http://localhost:8000/api/stats   # atteso 403
-      docker rm -f kp
+      docker volume create portal-data
+      # 1) scan una volta (i dati vanno nel volume, il progetto resta in sola lettura)
+      docker run --rm -v "$PWD/sample_project:/project:ro" -v portal-data:/portal-data knowledge-portal:test scan /project
+      # 2) serve
+      docker run -d --name kp -p 127.0.0.1:8000:8000 \
+        -v "$PWD/sample_project:/project:ro" -v portal-data:/portal-data knowledge-portal:test
+      curl -f http://127.0.0.1:8000/healthz
+      curl -f http://127.0.0.1:8000/readyz
+      curl -f http://127.0.0.1:8000/dashboard.html >/dev/null
+      curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: evil.example' http://127.0.0.1:8000/api/stats   # atteso 403
+      docker inspect --format '{{.State.Health.Status}}' kp   # atteso: healthy (dopo ~30 s)
+      docker stop kp && docker logs kp | tail -3              # atteso: arresto pulito, exit 0
+      docker rm kp
       ```
-- [ ] **Pinning dell'immagine base per digest.** Il registry Docker non era raggiungibile.
+- [ ] **Fissare l'immagine base per digest** (il registry non era raggiungibile dal cloud):
       ```bash
       docker buildx imagetools inspect python:3.11-alpine   # copiare il digest dell'indice multi-arch
       ```
-      e sostituire nel `Dockerfile` `FROM python:3.11-alpine` con
-      `FROM python:3.11-alpine@sha256:<digest>`, togliendo il TODO. Da lì Dependabot (ecosistema `docker`,
-      già configurato) lo terrà aggiornato.
-- [ ] **Prova a mano nel browser** delle viste più delicate con la nuova CSP, in particolare
-      `views/data-explorer.html` (Perspective WASM: per questo `script-src` include `blob:`), il lettore
-      Markdown con diagrammi Mermaid (ora `securityLevel: 'strict'`) e il catalogo API (Scalar).
-      Gli E2E Playwright passano, ma controllano errori ed eventi, non l'aspetto.
-- [ ] **macOS / Windows.** La sandbox Code Mode usa un processo figlio con `fork` e `resource`
-      quando disponibili. Su Windows (e dove `fork` non è disponibile) passa in automatico
-      all'esecuzione inline con i soli limiti interni all'interprete: il campo `isolation`
-      della risposta dice quale modalità è stata usata. Se usi il portale su macOS, verifica che
-      `knowledge-portal mcp --code-mode` funzioni normalmente.
+      In `Dockerfile` sostituire `FROM python:3.11-alpine` con `FROM python:3.11-alpine@sha256:<digest>` e
+      togliere il commento `TODO`. Dependabot (ecosistema `docker`, già configurato) lo terrà aggiornato.
+- [ ] **docker-compose** ora pubblica la porta solo su `127.0.0.1:8000` e monta il progetto in sola lettura
+      più un volume `portal-data`. Se usi il portale da altre macchine della rete: `ports: ["8000:8000"]`,
+      aggiungi a `PORTAL_ALLOWED_HOSTS` il nome o l'IP con cui ci arrivi e valuta `PORTAL_REQUIRE_AUTH=all`.
 
-## Dopo il merge (su GitHub)
+## 3. Prova sul PC Windows (🖥️)
 
-- [ ] **Controllare la prima esecuzione della CI** su `main`: le action sono ora fissate per SHA
-      (checkout v7.0.1, setup-python v7.1.0, setup-node v7.2.0, build-push v7.4.0, codeql-action v4.39.5
-      ecc.), c'è un nuovo step `pip-audit`, il controllo del manifest degli asset e la soglia di copertura
-      è passata dal 65% al 75% (attuale: circa 79,6%). Il workflow Docker non è stato eseguibile qui.
-- [ ] **Settings → Code security → Private vulnerability reporting**: attivarlo (SECURITY.md lo indica
-      come canale di segnalazione).
-- [ ] **Security Advisory.** Le vulnerabilità corrette (argument injection su `git diff` con scrittura di
-      file arbitraria, CORS `*` con lettura di sorgenti e dotfile da qualunque sito, DoS della sandbox,
-      XSS dal Markdown scansionato) riguardano tutte le versioni precedenti. Dopo il rilascio, pubblicare
-      un GitHub Security Advisory che indichi la 1.1.0 come versione corretta.
-- [ ] **Branch protection su `main`**: richiedere i job della CI Suite e, in Settings → Actions → General,
-      attivare l'obbligo di action fissate a uno SHA completo.
-- [ ] **Release**: aggiornare la data nel `CHANGELOG.md`, poi `git tag v1.1.0 && git push origin v1.1.0`.
-      Il workflow Docker pubblicherà i tag `1.1.0` e `1.1` (oltre a `latest` da `main` e allo SHA).
-- [ ] **Secret opzionale `SANITIZE_KEYWORDS`** (Settings → Secrets → Actions), con le parole chiave
-      private separate da virgola. Il repo ora contiene solo gli hash SHA-256 delle parole della vecchia
-      lista; il secret aggiunge anche il confronto per sottostringa, che cattura forme composte.
+La matrice CI include Windows, ma una prova reale prima del merge riduce le sorprese. In PowerShell:
 
-## Release su PyPI e firma (PR di operatività)
+```powershell
+git clone https://github.com/andreafinazziinfo/knowledge-portal; cd knowledge-portal
+git checkout quality/wave-b        # oppure il branch della PR #18 quando c'è
+py -3.12 -m venv .venv; .\.venv\Scripts\Activate.ps1
+pip install -e ".[test]"
+pytest tests --ignore=tests/e2e -q -n auto
+knowledge-portal scan sample_project
+knowledge-portal serve --dir sample_project     # poi apri http://127.0.0.1:8000/dashboard.html
+```
 
-- [ ] **PyPI → Publishing → Add a pending publisher**: progetto `knowledge-portal`, owner `andreafinazziinfo`,
-      repository `knowledge-portal`, workflow `release.yml`, environment `pypi`.
-- [ ] **GitHub → Settings → Environments**: creare `pypi` con reviewer obbligatori (approvazione manuale
-      di ogni pubblicazione).
+- [ ] Nel browser controllare a vista: dashboard (tutte le schede, tema chiaro e scuro), lettore Markdown con
+      diagrammi Mermaid, `views/data-explorer.html` (Perspective/WASM), catalogo API (Scalar), grafi 2D e 3D,
+      floorplan. Gli E2E automatici controllano errori, XSS e accessibilità, non l'aspetto.
+- [ ] `knowledge-portal mcp --dir sample_project` con il tuo client MCP: un paio di chiamate, più una in
+      `--code-mode`. Su Windows la sandbox usa worker `spawn`; il campo `isolation` della risposta dice
+      quale modalità è stata usata.
+
+## 4. Impostazioni GitHub (🌐)
+
+- [ ] **Settings → Code security → Private vulnerability reporting**: attivarlo (`SECURITY.md` lo indica
+      come canale per le segnalazioni).
+- [ ] **Security Advisory**: dopo il rilascio della 1.1.0, pubblicarne una che descriva le vulnerabilità
+      corrette (argument injection su `git diff` con scrittura di file arbitraria, CORS `*` con lettura di
+      sorgenti e dotfile da qualunque sito, DoS della sandbox, XSS dal Markdown scansionato e dai tooltip dei
+      grafi) e indichi la 1.1.0 come versione corretta.
+- [ ] **Settings → Branches → protezione di `main`**: richiedere i job della CI (code quality, test su tutta
+      la matrice, wheel-install-smoke, frontend-lint, E2E) e le review.
+- [ ] **Settings → Actions → General**: attivare l'obbligo di action fissate a uno SHA completo (tutti i
+      workflow sono già conformi).
+- [ ] **Code scanning**: decidere sui 2 avvisi CodeQL rimasti aperti dalla PR #11 ("Uncontrolled command
+      line" in `mcp_budget`/`mcp_tools`, "Uncontrolled data used in path expression" nel server). Sono
+      validati da `safe_git_ref`/`safe_git_paths` e da `safe_resolve_text_file`, con test e mutation testing;
+      se sei d'accordo, chiuderli come "False positive" con un rimando alle spiegazioni nei thread della PR #11.
+- [ ] **Secret opzionale `SANITIZE_KEYWORDS`** (Settings → Secrets → Actions): le parole private separate da
+      virgola. Il repository contiene solo i loro hash; il secret aggiunge il controllo per sottostringa.
+
+## 5. Release su PyPI e GHCR (🌐)
+
+- [ ] **pypi.org → Publishing → Add a pending publisher**: progetto `knowledge-portal`, owner
+      `andreafinazziinfo`, repository `knowledge-portal`, workflow `release.yml`, environment `pypi`.
+- [ ] **GitHub → Settings → Environments**: creare `pypi` con reviewer obbligatori, così ogni pubblicazione
+      richiede un'approvazione manuale.
 - [ ] **GitHub → Settings → Rules → Tag rulesets**: limitare chi può creare tag `v*`.
-- [ ] Per rilasciare: aggiornare la data in `CHANGELOG.md` (`## [X.Y.Z] - AAAA-MM-GG`), far coincidere il tag
-      con `knowledge_portal.__version__` e creare il tag su un commit di `main`.
-- [ ] Facoltativo: firma keyless dell'immagine Docker con cosign e attestazione SBOM in `docker.yml`
-      (snippet con SHA fissati disponibile su richiesta; serve `id-token: write` sul job).
+- [ ] **Rilasciare**: in `CHANGELOG.md` sostituire `Unreleased` con la data (`## [1.1.0] - AAAA-MM-GG`),
+      verificare che coincida con `knowledge_portal.__version__`, poi da `main`:
+      `git tag v1.1.0 && git push origin v1.1.0`. Il workflow costruisce wheel e sdist, esegue i test sul
+      wheel, genera gli SBOM, pubblica su PyPI con attestazioni e crea la GitHub Release; `docker.yml`
+      pubblica i tag `1.1.0`, `1.1` e `latest`.
+- [ ] Facoltativo: firma keyless dell'immagine con cosign e attestazione SBOM in `docker.yml` (snippet con
+      SHA fissati pronto su richiesta; serve `id-token: write` sul job).
 - [ ] Scorecard pubblica i risultati solo se il repository è pubblico.
 
-## Decisioni da prendere
+## 6. Decisioni da prendere
 
-- [ ] **Vecchia lista di parole chiave nella storia git.** `verify_sanitization.py` non contiene più la
-      lista in chiaro, ma resta in tutti i commit precedenti e in eventuali fork o clone: considerala
-      pubblica. Riscrivere la storia (`git filter-repo`) più force push è possibile, ma rompe i clone
-      esistenti e non elimina le copie già scaricate. Nota anche che gli hash di parole brevi o comuni si
-      possono ritrovare per forza bruta: proteggono dalla lettura casuale, non da un attaccante deciso.
-- [ ] **Docker compose** ora pubblica la porta solo su `127.0.0.1:8000`. Se lo usavi da altre macchine
-      della rete, rimetti `8000:8000` e aggiungi a `PORTAL_ALLOWED_HOSTS` il nome o l'IP con cui ci arrivi.
+- [ ] **Vecchia lista di parole chiave nella storia git.** Non è più in chiaro nel codice, ma resta nei commit
+      precedenti e in fork o clone: considerala pubblica. Riscrivere la storia (`git filter-repo` più force
+      push) è possibile, ma rompe i clone esistenti e non cancella le copie già scaricate.
+- [ ] **Facciate deprecate** (`audit_analyzers`, `mcp_budget`, `codemode_sandbox`, parti di `server` e
+      `mcp_server`): dalla PR #18 emettono un `DeprecationWarning` per chi le importa dall'esterno. Decidere
+      se rimuoverle in una 2.0 (l'API pubblica stabile è documentata in `docs/ARCHITECTURE.md`).
 
-## Cambi di comportamento da comunicare a chi usa il portale
+## 7. Cambi di comportamento da comunicare a chi usa il portale
 
-- `knowledge-portal serve` ora ascolta su `127.0.0.1` di default (prima `0.0.0.0`). Per esporlo in rete
-  serve `--host 0.0.0.0`; in quel caso, se non sei in `PORTAL_READ_ONLY=1` e non hai impostato
-  `PORTAL_API_TOKEN`, all'avvio viene generato e stampato un token da usare per le chiamate POST.
-- Le richieste con un header `Host` diverso da `localhost`, `127.0.0.1`, `::1` o dall'indirizzo di bind
-  ricevono 403: chi apre il portale con un hostname o un IP di rete deve aggiungerlo a
-  `PORTAL_ALLOWED_HOSTS` (separati da virgola, `*` disattiva il controllo).
-- Nessun header CORS di default; per chiamare le API da un'altra origine usare `PORTAL_CORS_ORIGINS`.
-- I POST richiedono `Content-Type: application/json` (altrimenti 415). Eventuali script che chiamano
-  `/api/rebuild` con `curl -X POST` senza header vanno aggiornati.
-- `/api/codemode` via HTTP è disattivato di default (`PORTAL_ENABLE_CODEMODE=1` per riattivarlo).
-  Il server MCP non è toccato da questa opzione.
-- `/api/file` e `read_doc` leggono solo file di testo con estensioni note, fino a 2 MB, e rifiutano
-  qualsiasi file o cartella nascosta (`.npmrc`, `.ssh/`, `.aws/` ecc.).
-- `GET /llms.txt` non genera più i file se mancano: si generano con `knowledge-portal scan`.
-
-## Fase 2 del piano
-
-Fatto nella PR di refactoring (branch `refactor/phase-2`):
-
-- [x] Tabella di dispatch in `server.py` e `PortalMcpEngine` condiviso in cache.
-- [x] `audit_analyzers.py` diviso nel package `generators/audit/` e `mcp_budget.py` nel package
-      `mcp_tools/`, con i vecchi moduli mantenuti come facciate compatibili.
-- [x] Test riorganizzati per modulo (`tests/unit/<area>/`), con `tests/README.md`.
-- [x] README ridotto e numeri misurati in `docs/BENCHMARKS.md`.
-
-Ancora aperto:
-
-- ~~Separazione tra template immutabile e dati generati~~ Fatto: la UI e package data (`knowledge_portal._ui`) e i dati
-  vanno in `<progetto>/.portal/` (vedi CHANGELOG).
-- Frontend, controlli residui non fatti riga per riga: `views/data-explorer.html`, l'uso di `innerHTML`
-  dentro le librerie vendorizzate (Scalar, KaTeX, d3, vis-network, 3d-force-graph), `stack-diagram.html`
-  e `floorplan.html`.
+- **Dati generati**: ora vanno in `<progetto>/.portal/` (aggiungilo al `.gitignore` dei progetti scansionati)
+  oppure in `--data-dir` / `PORTAL_DATA_DIR`. Dopo l'aggiornamento serve un nuovo `knowledge-portal scan`.
+  `scan --output` funziona ancora. I client MCP che passavano `--data-dir .../template/data` vanno aggiornati.
+- **Rete**: `serve` ascolta su `127.0.0.1` di default. Con `--host 0.0.0.0`, se non sei in `PORTAL_READ_ONLY=1`
+  e non hai impostato `PORTAL_API_TOKEN`, all'avvio viene stampato un token generato. Le richieste con un
+  `Host` non previsto ricevono 403 (`PORTAL_ALLOWED_HOSTS`). Nessun header CORS di default
+  (`PORTAL_CORS_ORIGINS`).
+- **Autenticazione**: `PORTAL_REQUIRE_AUTH=all` protegge anche le letture (API, `/data/*`, `llms.txt`);
+  l'interfaccia chiede il token una volta per scheda. Il default resta `mutations`.
+- **Limiti**: `PORTAL_RATE_LIMIT` (default `30/min` per IP sulle rotte costose, `0` lo disattiva); i POST
+  richiedono `Content-Type: application/json`; `/api/file` e `read_doc` leggono solo file di testo noti fino a
+  2 MB e rifiutano file e cartelle nascosti.
+- **Code Mode**: via HTTP è disattivato di default (`PORTAL_ENABLE_CODEMODE=1`); con `mcp --code-mode` i tool
+  diversi da `portal_discover` e `portal_codemode` rispondono -32601.
+- **Sonde e log**: `/healthz` e `/readyz` per Docker e orchestratori; log su stderr con
+  `PORTAL_LOG_LEVEL` e `PORTAL_LOG_FORMAT=json`.
+- **Interfaccia**: tutta in inglese; l'editor nel browser è stato rimosso (il portale è in sola lettura);
+  il pulsante Rebuild ora funziona davvero.

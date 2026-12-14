@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from knowledge_portal import mcp_budget
-from knowledge_portal.mcp_tools import budget_core, diff_check, diff_guard, handoff, queries, slicing, summary_views
+from knowledge_portal.mcp_tools import budget_core, diff_check, diff_guard, gitrun, handoff, queries, slicing, summary_views
 
 LEGACY_NAMES = [
     "Any", "Counter", "Path", "_STDLIB_MODULES", "_STOPWORDS", "_SYNC_IO_FUNCS", "_SYNC_IO_MODS",
@@ -67,7 +67,8 @@ def test_facade_reexports_are_identical_objects(mod: Any, names: list[str]) -> N
 
 
 def test_shared_subprocess_module_object() -> None:
-    assert mcp_budget.subprocess is subprocess is diff_guard.subprocess is diff_check.subprocess
+    # every git call goes through gitrun.run_git, which uses the one shared subprocess module object
+    assert mcp_budget.subprocess is subprocess is gitrun.subprocess
 
 
 def test_facade_import_is_idempotent_and_acyclic() -> None:

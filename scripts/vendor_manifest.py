@@ -20,7 +20,6 @@ import json
 import re
 import sys
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
 
 SCAN_DIRS = ("template/assets", "template/vendor")
 MANIFEST_REL = "template/vendor/MANIFEST.json"
@@ -28,7 +27,7 @@ EXTENSIONS = {".js", ".css", ".wasm", ".woff", ".woff2", ".ttf", ".ico"}
 HEADER_BYTES = 8192
 
 # (path regex, library name, default license, grouped by directory?)
-_RULES: List[Tuple[str, str, str, Optional[str]]] = [
+_RULES: list[tuple[str, str, str, str | None]] = [
     (r"^template/vendor/katex/", "KaTeX", "MIT", "template/vendor/katex"),
     (r"^template/vendor/perspective/", "Perspective", "Apache-2.0", "template/vendor/perspective"),
     (r"(^|/)purify[^/]*$", "DOMPurify", "Apache-2.0 OR MPL-2.0", None),
@@ -45,7 +44,7 @@ _RULES: List[Tuple[str, str, str, Optional[str]]] = [
 _GENERIC_VERSION = re.compile(
     r"(?:@version\s+|\bversion\s*[:=]?\s*|\bv)[\"']?v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)", re.I
 )
-_VERSION_PATTERNS: Dict[str, re.Pattern] = {
+_VERSION_PATTERNS: dict[str, re.Pattern] = {
     "DOMPurify": re.compile(r"DOMPurify\s+v?(\d+\.\d+\.\d+)"),
     "KaTeX": re.compile(r"version:\"(\d+\.\d+\.\d+)\""),
     "scalar api-reference": re.compile(r"@scalar/api-reference@(\d+\.\d+\.\d+)"),
@@ -58,7 +57,7 @@ _VERSION_PATTERNS: Dict[str, re.Pattern] = {
 _LICENSE_HINT = re.compile(r"\b(MIT|Apache[- ]2\.0|ISC|BSD-[23]-Clause|MPL-2\.0)\b", re.I)
 
 
-def sha256_file(path: Path) -> Tuple[str, int]:
+def sha256_file(path: Path) -> tuple[str, int]:
     h = hashlib.sha256()
     size = 0
     with path.open("rb") as fh:
@@ -68,7 +67,7 @@ def sha256_file(path: Path) -> Tuple[str, int]:
     return h.hexdigest(), size
 
 
-def _classify(rel: str) -> Tuple[str, str, str]:
+def _classify(rel: str) -> tuple[str, str, str]:
     """Return (library name, default license, group key) for a relative path."""
     for pattern, name, lic, group in _RULES:
         if re.search(pattern, rel):
@@ -77,7 +76,7 @@ def _classify(rel: str) -> Tuple[str, str, str]:
     return f"unknown:{stem}", "unknown", rel
 
 
-def _detect_version(name: str, text: str) -> Optional[str]:
+def _detect_version(name: str, text: str) -> str | None:
     pat = _VERSION_PATTERNS.get(name)
     if pat:
         m = pat.search(text)
@@ -87,9 +86,9 @@ def _detect_version(name: str, text: str) -> Optional[str]:
     return m.group(1) if m else None
 
 
-def scan(root: Path) -> List[dict]:
+def scan(root: Path) -> list[dict]:
     """Return the manifest's library list for ``root`` (deterministic)."""
-    entries: List[dict] = []
+    entries: list[dict] = []
     for base in SCAN_DIRS:
         base_dir = root / base
         if not base_dir.is_dir():
@@ -108,29 +107,36 @@ def scan(root: Path) -> List[dict]:
                 if hint and lic == "unknown":
                     lic = hint.group(1)
             entries.append(
-                {"path": rel, "sha256": digest, "size": size, "_name": name, "_license": lic,
-                 "_group": group, "_version": version}
+                {
+                    "path": rel,
+                    "sha256": digest,
+                    "size": size,
+                    "_name": name,
+                    "_license": lic,
+                    "_group": group,
+                    "_version": version,
+                }
             )
 
     # Share the detected version across all files of one group (e.g. KaTeX fonts).
-    group_version: Dict[str, Optional[str]] = {}
+    group_version: dict[str, str | None] = {}
     for e in entries:
         if e["_version"] and not group_version.get(e["_group"]):
             group_version[e["_group"]] = e["_version"]
 
-    libs: Dict[Tuple[str, Optional[str], str, str], List[dict]] = {}
+    libs: dict[tuple[str, str | None, str, str], list[dict]] = {}
     for e in entries:
         version = group_version.get(e["_group"])
         key = (e["_name"], version, e["_license"], e["_group"] if e["_name"].startswith("unknown:") else "")
         libs.setdefault(key, []).append({"path": e["path"], "sha256": e["sha256"], "size": e["size"]})
 
     # Merge groups that share (name, version, license) so each library appears once.
-    merged: Dict[Tuple[str, Optional[str], str], List[dict]] = {}
+    merged: dict[tuple[str, str | None, str], list[dict]] = {}
     for (name, version, lic, _), files in libs.items():
         merged.setdefault((name, version, lic), []).extend(files)
 
     result = []
-    for (name, version, lic) in sorted(merged, key=lambda k: (k[0], k[1] or "", k[2])):
+    for name, version, lic in sorted(merged, key=lambda k: (k[0], k[1] or "", k[2])):
         files = sorted(merged[(name, version, lic)], key=lambda f: f["path"])
         result.append({"name": name, "version": version, "license": lic, "files": files})
     return result
@@ -140,8 +146,8 @@ def build_manifest(root: Path) -> dict:
     return {"schema": 1, "generator": "scripts/vendor_manifest.py", "libraries": scan(root)}
 
 
-def _flatten(manifest: dict) -> Dict[str, Tuple[str, int]]:
-    out: Dict[str, Tuple[str, int]] = {}
+def _flatten(manifest: dict) -> dict[str, tuple[str, int]]:
+    out: dict[str, tuple[str, int]] = {}
     for lib in manifest.get("libraries", []):
         for f in lib.get("files", []):
             out[f["path"]] = (f["sha256"], f["size"])
@@ -158,16 +164,13 @@ def check(root: Path, manifest_path: Path) -> int:
         return 1
     recorded = _flatten(json.loads(manifest_path.read_text(encoding="utf-8")))
     current = _flatten(build_manifest(root))
-    problems: List[str] = []
-    for path in sorted(current.keys() - recorded.keys()):
-        problems.append(f"NOT LISTED   {path}")
-    for path in sorted(recorded.keys() - current.keys()):
-        problems.append(f"MISSING FILE {path}")
-    for path in sorted(current.keys() & recorded.keys()):
-        if current[path] != recorded[path]:
-            problems.append(
-                f"HASH CHANGED {path} (expected {recorded[path][0][:12]}, got {current[path][0][:12]})"
-            )
+    problems: list[str] = [f"NOT LISTED   {path}" for path in sorted(current.keys() - recorded.keys())]
+    problems += [f"MISSING FILE {path}" for path in sorted(recorded.keys() - current.keys())]
+    problems += [
+        f"HASH CHANGED {path} (expected {recorded[path][0][:12]}, got {current[path][0][:12]})"
+        for path in sorted(current.keys() & recorded.keys())
+        if current[path] != recorded[path]
+    ]
     if problems:
         print("vendor-manifest: MISMATCH")
         for p in problems:
@@ -199,7 +202,7 @@ def cyclonedx(manifest: dict) -> dict:
     return {"bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1, "components": components}
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent, help="repository root")
     parser.add_argument("--manifest", type=Path, default=None, help=f"manifest path (default <root>/{MANIFEST_REL})")
@@ -216,7 +219,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     manifest = build_manifest(root)
     if args.write:
         manifest_path.write_text(dump(manifest), encoding="utf-8")
-        print(f"wrote {manifest_path} ({sum(len(l['files']) for l in manifest['libraries'])} files)")
+        print(f"wrote {manifest_path} ({sum(len(lib['files']) for lib in manifest['libraries'])} files)")
     else:
         args.cyclonedx.write_text(json.dumps(cyclonedx(manifest), indent=2, sort_keys=True) + "\n", encoding="utf-8")
         print(f"wrote {args.cyclonedx}")
