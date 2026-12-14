@@ -6,10 +6,10 @@ solo quello che resta e che può fare soltanto il proprietario del repository, i
 
 Legenda: 🖥️ sul tuo PC Windows 11 · 🐧 sul mini PC Proxmox (Linux, Docker) · 🌐 su github.com / pypi.org
 
-## 1. Unire le PR, in ordine (🌐)
+## 1. Catena di PR #11 → #18 (🌐)
 
-Le PR sono impilate: ognuna ha come base la precedente. Vanno unite **in quest'ordine**, aspettando ogni
-volta la CI verde su `main`:
+**La catena è stata unita in `main`** (merge commit, in ordine). La prima CI completa è verde (corretta con la PR #20). Restano le azioni
+sotto. Per riferimento, l'ordine di merge era:
 
 | Ordine | PR | Contenuto |
 |---|---|---|
@@ -20,14 +20,11 @@ volta la CI verde su `main`:
 | 5 | #15 | Test: ~1.000 test, copertura 88% con branch, matrice multi-OS |
 | 6 | #16 | Operatività e release: healthz/readyz, auth sulle letture, rate limit, pool Code Mode |
 | 7 | #17 | Qualità: ruff esteso, mypy strict, docstring, `http/` e `codemode/` modulari, docs generate |
-| 8 | #18 | Ultimo giro: scan 2× più veloce, portabilità Windows/macOS, architettura completata (generatori divisi, complessità ≤ 20, facciate deprecate), lint frontend (ESLint e Prettier in CI), accessibilità a 0, correzioni FTS e disconnessioni client. **Pronta** (non più bozza) |
+| 8 | #18 | Ultimo giro: scan 2× più veloce, portabilità Windows/macOS, architettura completata (generatori divisi, complessità ≤ 20, facciate deprecate), lint frontend (ESLint e Prettier in CI), accessibilità a 0, correzioni FTS e disconnessioni client. |
 
-- [ ] Unirle in ordine **#11 → #18**, ognuna con **"Create a merge commit"** (non squash né rebase): le PR successive
-      contengono i commit delle precedenti, e con lo squash GitHub mostrerebbe conflitti.
-- [ ] Dopo ogni merge GitHub sposta da solo la base della PR successiva su `main`. Se non succede, cambiarla
-      a mano ("Edit" accanto al titolo).
-- [ ] **Prima esecuzione della CI**: nessun workflow è mai girato su GitHub, tranne il controllo delle
-      prestazioni. Ora comprende anche il job `frontend-lint` (ESLint e Prettier, richiede Node 20 e `npm ci`). Cosa guardare e come riprodurre ogni job in locale è in `docs/CI_FIRST_RUN.md`, con i comandi PowerShell e Docker per riprodurre ogni job.
+- [x] Unire in ordine **#11 → #18** con **"Create a merge commit"** (fatto).
+- [x] **Prima esecuzione della CI** su `main`: verde su Linux, Windows e macOS dopo la PR #20 (ordine deterministico
+      delle cartelle nello scan, test del sandbox saltati dove la piattaforma non ha l'isolamento). Ora comprende anche il job `frontend-lint` (ESLint e Prettier, richiede Node 20 e `npm ci`). Cosa guardare e come riprodurre ogni job in locale è in `docs/CI_FIRST_RUN.md`, con i comandi PowerShell e Docker per riprodurre ogni job.
       I punti più a rischio sono i job Windows e macOS e il workflow Docker. Se qualcosa fallisce, basta
       chiedere: i log si possono leggere e correggere da qui.
 
@@ -62,11 +59,12 @@ volta la CI verde su `main`:
 
 ## 3. Prova sul PC Windows (🖥️)
 
-La matrice CI include Windows, ma una prova reale prima del merge riduce le sorprese. In PowerShell:
+La matrice CI su Windows è verde; una prova reale sul PC resta utile per l'uso quotidiano. Nota: su Windows Code Mode
+gira senza isolamento di processo, quindi non attivare `PORTAL_ENABLE_CODEMODE` su un server Windows esposto. In PowerShell:
 
 ```powershell
 git clone https://github.com/andreafinazziinfo/knowledge-portal; cd knowledge-portal
-git checkout final/wave-c          # branch della PR #18 (o main dopo il merge)
+git checkout main
 py -3.12 -m venv .venv; .\.venv\Scripts\Activate.ps1
 pip install -e ".[test]"
 pytest tests --ignore=tests/e2e -q -n auto

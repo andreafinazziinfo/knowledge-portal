@@ -1,6 +1,6 @@
 # Continuazione dei lavori (handoff per una nuova sessione cloud)
 
-Stato al 13 dicembre 2026. Questo file serve per riprendere il piano "audit → voto 9+" in una nuova chat
+Stato al 14 dicembre 2026. Questo file serve per riprendere il piano "audit → voto 9+" in una nuova chat
 di Claude in cloud. In fondo c'è il prompt pronto da incollare.
 
 ## Dove siamo
@@ -9,20 +9,21 @@ di Claude in cloud. In fondo c'è il prompt pronto da incollare.
 completati i lavori che puntavano alle sezioni più basse (architettura 8,0, performance 7,5, frontend 8,5,
 affidabilità 8,5); il voto per sezione va **rimisurato** con l'audit finale, non è stato ancora rifatto.
 
-**Catena di PR**, tutte aperte e da unire **in ordine** (#11 → #18) con "Create a merge commit" (non squash):
+**Catena di PR #11 → #18: unita in `main`** (con "Create a merge commit"). La prima CI completa su `main` è verde dopo la PR #20.
+Restano i follow-up locali del proprietario (`docs/FOLLOWUP_MANUALE.md`).
 
-| PR | Branch | Base | Stato |
-|---|---|---|---|
-| #11 | `security/audit-hardening` | `main` | pronta, CI verde (restano 2 avvisi CodeQL da decidere) |
-| #12 | `refactor/phase-2` | #11 | pronta |
-| #13 | `frontend/v2` | #12 | pronta |
-| #14 | `refactor/architecture` | #13 | pronta |
-| #15 | `test/quality-suite` | #14 | pronta |
-| #16 | `ops/release` | #15 | pronta |
-| #17 | `quality/wave-b` | #16 | pronta |
-| #18 | `final/wave-c` | #17 | **pronta**: contiene anche architettura e lint frontend, integrati |
+| PR | Branch | Contenuto |
+|---|---|---|
+| #11 | `security/audit-hardening` | hardening di sicurezza (restano 2 avvisi CodeQL da decidere) |
+| #12 | `refactor/phase-2` | refactoring fase 2 |
+| #13 | `frontend/v2` | frontend 2.0 |
+| #14 | `refactor/architecture` | architettura |
+| #15 | `test/quality-suite` | suite di test |
+| #16 | `ops/release` | operatività e release |
+| #17 | `quality/wave-b` | qualità |
+| #18 | `final/wave-c` | ultimo giro: architettura e lint frontend integrati |
 
-Cosa è stato fatto in #18 (tutto integrato in `final/wave-c`):
+Cosa è stato fatto in #18 (ora in `main`):
 
 - **Performance**: cache AST condivisa e precalcolo in background degli analizzatori pesanti; scan a freddo circa 2x più
   veloce (`docs/BENCHMARKS.md`, sezione 3.1).
@@ -37,18 +38,18 @@ Cosa è stato fatto in #18 (tutto integrato in `final/wave-c`):
   ora condivisi per file; le disconnessioni dei client non generano più errori rumorosi; il fuzzer XSS ora legge davvero i
   dati avvelenati (prima serviva dati puliti e non dimostrava nulla), con autoverifica e fallimento su ogni 5xx.
 
-La CI completa di GitHub parte solo sulle PR verso `main`: finché la catena non è unita, i workflow
-(tranne `bench.yml`) non sono mai girati. Cosa aspettarsi e come leggere i fallimenti è in
+I workflow di GitHub erano girati solo sulle PR verso `main`; con la catena unita il primo giro completo è avvenuto su
+`main`: falliti solo i test della matrice (ordine dello scan, sandbox su Windows/macOS), corretti nella PR #20. Cosa aspettarsi e come leggere i fallimenti è in
 `docs/CI_FIRST_RUN.md`.
 
 ## Lavori rimasti
 
-I lavori di architettura e di lint frontend sono **fatti** e integrati in `final/wave-c` (i branch `wip5/*` possono essere
-cancellati). Resta:
+I lavori di architettura e di lint frontend sono **fatti** e integrati in `main` (i branch `wip5/*` possono essere
+cancellati). La catena è unita; resta:
 
-1. **Il proprietario unisce le PR #11 → #18** in ordine (azione manuale, vedi `docs/FOLLOWUP_MANUALE.md`).
-2. **Primo giro di CI su `main`** e correzione di ciò che fallisce (Windows, macOS, Docker, release, `frontend-lint`),
-   leggendo i log con `gh`, ognuna in una PR dedicata.
+1. ~~Unire le PR #11 → #18~~ (fatto).
+2. ~~Primo giro di CI su `main`~~ (fatto: verde dopo la PR #20). Restano da decidere i 2 avvisi CodeQL della #11
+   dalla UI di GitHub (Security → Code scanning): il token della sessione non può leggerli.
 3. **Audit finale** con i voti per sezione (stessi pesi del report precedente) per verificare il 9+; se non ci si arriva,
    un ultimo giro mirato.
 4. Aggiornare `docs/FOLLOWUP_MANUALE.md` e questo file.
@@ -97,12 +98,11 @@ Le azioni che solo il proprietario può fare (Docker, impostazioni GitHub, PyPI)
 Lavoriamo sulla mia repo GitHub andreafinazziinfo/knowledge-portal (collegala con accesso in scrittura e
 clonala). Sto portando avanti un piano di audit per portare il voto complessivo del progetto a 9+.
 
-Leggi prima di tutto docs/CONTINUAZIONE_LAVORI.md e docs/FOLLOWUP_MANUALE.md (sul branch final/wave-c, oppure su
-main se le PR sono già state unite): descrivono lo stato, la catena di PR #11 → #18, le convenzioni e i lavori rimasti.
-I lavori di architettura e di lint frontend sono già fatti e integrati in final/wave-c.
+Leggi prima di tutto docs/CONTINUAZIONE_LAVORI.md e docs/FOLLOWUP_MANUALE.md (su `main`): descrivono lo stato, la catena di PR #11 → #18 (già unita in main), le convenzioni e i lavori rimasti.
+I lavori di architettura e di lint frontend sono già fatti e integrati in main.
 
 Poi, nell'ordine:
-1. Controlla con gh quali PR tra #11 e #18 sono state unite e lo stato della CI su main (quali workflow sono
+1. Controlla con gh lo stato della CI su main (la catena #11 → #18 è unita) (quali workflow sono
    girati, con che esito). Se ci sono fallimenti, leggi i log.
 2. Correggi ogni fallimento di CI in una PR dedicata verso main (una per causa), affidandola a sub-agent Sonnet
    ognuno nella propria git worktree con file assegnati e porte distinte (Opus solo per i lavori critici). Rivedi tu

@@ -31,7 +31,7 @@ Numbers below were measured on this repository; see [docs/BENCHMARKS.md](docs/BE
 - **MCP server**: 37 read-only tools and 22 `portal://` resources (`tools/list` and `resources/list`). A `--code-mode` variant exposes only 2 tools (`portal_discover`, `portal_codemode`; a sandboxed, read-only query interface).
 - **Token budgeting**: heavy MCP tools (25 of 37) default to `detail="summary"`. Measured against `detail="full"` with the project's token estimator, summary responses are 70.2% smaller on the sample project and 91.4% smaller on this repository in aggregate. Small payloads can be slightly larger in summary mode; see the benchmark table.
 - **Fast scan**: a shared AST cache and a background prefetch of the heavy audit analyzers make a cold scan of this repository about 2x faster than before (about 7 s to about 3.8 s on 2 CPUs, 278 Python files); a warm scan with the file-hash cache takes about 0.2 s. See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) section 3.1 for methodology, noise and reproduction commands.
-- **Offline-friendly**: vendored front-end libraries under `template/`, and unit tests that check the views for external CDN links. The portal makes no outbound calls of its own.
+- **Offline-friendly**: vendored front-end libraries under `template/`, and unit tests that check the views for external CDN links. The portal makes no outbound calls of its own; the E2E smoke test aborts every non-local request and fails if any view attempts one.
 
 ## Quick start
 

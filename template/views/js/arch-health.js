@@ -47,6 +47,7 @@
   const comp = data.complexity || {};
   const ai = comp.ai_readiness || {};
   const git = data.git_crime_scene || {};
+  const hv4 = data.health_v4 || {};
   const cov = data.coverage || {};
   const dbh = data.db_health || {};
   const gradeColor =
@@ -700,7 +701,6 @@
   }
 
   // Tab 6: AI Readiness, Context Bombs & Orphans
-  const hv4 = data.health_v4 || {};
   const scAi = hv4.supply_chain_and_ai || {};
   const drift = scAi.llms_txt_drift || {};
   const driftBadge =
