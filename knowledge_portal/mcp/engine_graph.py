@@ -11,7 +11,7 @@ from typing import Any
 
 from knowledge_portal.core.log import get_logger
 from knowledge_portal.mcp.engine_base import EngineBase
-from knowledge_portal.server import MAX_FILE_BYTES, safe_resolve_text_file
+from knowledge_portal.http.security import MAX_FILE_BYTES, safe_resolve_text_file
 
 logger = get_logger(__name__)
 

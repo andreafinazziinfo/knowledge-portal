@@ -25,7 +25,9 @@
     header.innerHTML = Portal.html`<span class="toggle-arrow" aria-hidden="true">▼</span><span class="tree-ico" aria-hidden="true">📁</span><span class="tree-label">${node.name}</span>`;
     var children = document.createElement('div');
     children.className = 'tree-children-container';
-    (node.children || []).forEach(function (child) { children.appendChild(buildNode(child)); });
+    (node.children || []).forEach(function (child) {
+      children.appendChild(buildNode(child));
+    });
     wrap.appendChild(header);
     wrap.appendChild(children);
     return wrap;
@@ -34,7 +36,9 @@
   function collectFiles(node, out) {
     if (!node) return out;
     if (node.type === 'file') out.push(node);
-    (node.children || []).forEach(function (c) { collectFiles(c, out); });
+    (node.children || []).forEach(function (c) {
+      collectFiles(c, out);
+    });
     return out;
   }
 
@@ -74,14 +78,18 @@
           root.children.push({ name: fname, type: 'file', path: p });
         }
       });
-      root.children.sort(function (a, b) { return a.name.localeCompare(b.name); });
+      root.children.sort(function (a, b) {
+        return a.name.localeCompare(b.name);
+      });
       renderTree(root);
     });
   }
 
   KP.fetchTree = function () {
     if (KP.hasApi) {
-      KP.api('/api/tree?scope=' + encodeURIComponent(scope)).then(renderTree).catch(loadTreeFromLocalFiles);
+      KP.api('/api/tree?scope=' + encodeURIComponent(scope))
+        .then(renderTree)
+        .catch(loadTreeFromLocalFiles);
     } else {
       loadTreeFromLocalFiles();
     }
@@ -98,7 +106,9 @@
     KP.fetchTree();
   };
 
-  Portal.actions.register('setTreeScope', function (arg) { KP.setTreeScope(arg); });
+  Portal.actions.register('setTreeScope', function (arg) {
+    KP.setTreeScope(arg);
+  });
   Portal.actions.register('toggleFolder', function (arg, el) {
     var expanded = el.getAttribute('aria-expanded') !== 'false';
     el.setAttribute('aria-expanded', expanded ? 'false' : 'true');
@@ -109,7 +119,9 @@
   });
   Portal.actions.register('openFile', function (arg, el) {
     if (!arg) return;
-    document.querySelectorAll('.tree-file-row.selected').forEach(function (r) { r.classList.remove('selected'); });
+    document.querySelectorAll('.tree-file-row.selected').forEach(function (r) {
+      r.classList.remove('selected');
+    });
     if (el.classList.contains('tree-file-row')) el.classList.add('selected');
     KP.loadFile(arg);
   });

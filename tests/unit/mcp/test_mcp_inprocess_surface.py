@@ -11,7 +11,8 @@ import shutil
 
 import pytest
 
-from knowledge_portal.mcp_server import PortalMcpEngine, handle_jsonrpc_request
+from knowledge_portal.mcp_server import PortalMcpEngine
+from knowledge_portal.mcp.transport import handle_jsonrpc_request
 
 
 @pytest.fixture(scope="module")

@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from knowledge_portal.server import PortalRequestHandler
+from knowledge_portal.http.handler import PortalRequestHandler
 
 _PORTAL_ENV = (
     "PORTAL_READ_ONLY", "PORTAL_API_TOKEN", "PORTAL_CORS_ORIGINS", "PORTAL_ALLOWED_HOSTS",

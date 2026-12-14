@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from knowledge_portal.server import is_text_file_allowed, safe_resolve_text_file, safe_resolve_under
+from knowledge_portal.http.security import is_text_file_allowed, safe_resolve_text_file, safe_resolve_under
 
 
 @pytest.fixture

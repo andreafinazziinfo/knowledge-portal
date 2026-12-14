@@ -209,6 +209,85 @@ def _parse_runbook(fpath: Path, project_dir: Path) -> dict[str, Any]:
     }
 
 
+def _collect_refs(text: str, adr_id: str) -> tuple[list[str], list[str]]:
+    """Return ``(supersedes, references)`` ADR ids mentioned in ``text`` (both exclude ``adr_id`` itself)."""
+    supersedes: list[str] = []
+    for sm in _SUPERSEDES_RE.finditer(text):
+        for ref in _ADR_ID_RE.findall(sm.group(1)):
+            norm, _ = _normalize_adr_token(ref)
+            if norm != adr_id and norm not in supersedes:
+                supersedes.append(norm)
+
+    references: list[str] = []
+    for ref in _ADR_ID_RE.findall(text):
+        norm, _ = _normalize_adr_token(ref)
+        if norm != adr_id and norm not in supersedes and norm not in references:
+            references.append(norm)
+    return supersedes, references
+
+
+def _parse_adr_file(
+    fpath: Path,
+    project_dir: Path,
+    node_ids: set[str],
+    id_to_paths: dict[str, list[str]],
+) -> tuple[dict[str, Any], tuple[str, list[str], list[str]]] | None:
+    """Parse one ADR file into ``(node, raw_ref)``; None when unreadable. Registers the (unique) id in ``node_ids``."""
+    try:
+        text = fpath.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    rel = str(fpath.relative_to(project_dir)).replace("\\", "/")
+    m_title = _HEADING_RE.search(text)
+    title = m_title.group(1).strip() if m_title else fpath.stem
+    base_adr_id, adr_num = _extract_adr_id(fpath, title)
+    id_to_paths.setdefault(base_adr_id, []).append(rel)
+
+    # Ensure unique ID while recording duplicates (NEW-10)
+    adr_id = base_adr_id
+    if adr_id in node_ids:
+        adr_id = f"{adr_id}-{fpath.stem[:12]}"
+    node_ids.add(adr_id)
+
+    m_status = _STATUS_RE.search(text[:2500])
+    status = _normalize_status(m_status.group(1)) if m_status else "Accepted"
+
+    m_date = _DATE_RE.search(text[:2500])
+    date_str = m_date.group(1).strip()[:10] if m_date else ""
+
+    domain = _infer_domain(title, text)
+    supersedes, references = _collect_refs(text, adr_id)
+    node = {
+        "id": adr_id,
+        "number": adr_num,
+        "title": title,
+        "status": status,
+        "date": date_str,
+        "domain": domain,
+        "path": rel,
+        "summary": _extract_summary(text),
+        "supersedes": supersedes,
+        "references": references[:15],
+    }
+    return node, (adr_id, supersedes, references)
+
+
+def _build_edges(raw_refs: list[tuple[str, list[str], list[str]]], node_ids: set[str]) -> list[dict[str, str]]:
+    """Deduplicated ``supersedes`` / ``references`` edges between known ADR ids."""
+    edges: list[dict[str, str]] = []
+    seen_edges: set[tuple[str, str, str]] = set()
+    for src_id, sup_list, ref_list in raw_refs:
+        for tgt in sup_list:
+            if tgt in node_ids and (src_id, tgt, "supersedes") not in seen_edges:
+                seen_edges.add((src_id, tgt, "supersedes"))
+                edges.append({"source": src_id, "target": tgt, "type": "supersedes"})
+        for tgt in ref_list:
+            if tgt in node_ids and (src_id, tgt, "references") not in seen_edges:
+                seen_edges.add((src_id, tgt, "references"))
+                edges.append({"source": src_id, "target": tgt, "type": "references"})
+    return edges
+
+
 def generate_adr_graph(project_dir: Path, output_dir: Path | None = None) -> dict[str, Any]:
     """Generate ADR timeline/dependency graph & interactive runbook catalog."""
     project_dir = Path(project_dir).resolve()
@@ -221,73 +300,17 @@ def generate_adr_graph(project_dir: Path, output_dir: Path | None = None) -> dic
     raw_refs: list[tuple[str, list[str], list[str]]] = []
 
     for fpath in adr_files:
-        try:
-            text = fpath.read_text(encoding="utf-8", errors="replace")
-        except OSError:
+        parsed = _parse_adr_file(fpath, project_dir, node_ids, id_to_paths)
+        if parsed is None:
             continue
-        rel = str(fpath.relative_to(project_dir)).replace("\\", "/")
-        m_title = _HEADING_RE.search(text)
-        title = m_title.group(1).strip() if m_title else fpath.stem
-        base_adr_id, adr_num = _extract_adr_id(fpath, title)
-        id_to_paths.setdefault(base_adr_id, []).append(rel)
-
-        # Ensure unique ID while recording duplicates (NEW-10)
-        adr_id = base_adr_id
-        if adr_id in node_ids:
-            adr_id = f"{adr_id}-{fpath.stem[:12]}"
-        node_ids.add(adr_id)
-
-        m_status = _STATUS_RE.search(text[:2500])
-        status = _normalize_status(m_status.group(1)) if m_status else "Accepted"
-
-        m_date = _DATE_RE.search(text[:2500])
-        date_str = m_date.group(1).strip()[:10] if m_date else ""
-
-        domain = _infer_domain(title, text)
-
-        supersedes: list[str] = []
-        for sm in _SUPERSEDES_RE.finditer(text):
-            for ref in _ADR_ID_RE.findall(sm.group(1)):
-                norm, _ = _normalize_adr_token(ref)
-                if norm != adr_id and norm not in supersedes:
-                    supersedes.append(norm)
-
-        references: list[str] = []
-        for ref in _ADR_ID_RE.findall(text):
-            norm, _ = _normalize_adr_token(ref)
-            if norm != adr_id and norm not in supersedes and norm not in references:
-                references.append(norm)
-
-        raw_refs.append((adr_id, supersedes, references))
-        nodes.append(
-            {
-                "id": adr_id,
-                "number": adr_num,
-                "title": title,
-                "status": status,
-                "date": date_str,
-                "domain": domain,
-                "path": rel,
-                "summary": _extract_summary(text),
-                "supersedes": supersedes,
-                "references": references[:15],
-            }
-        )
+        node, raw_ref = parsed
+        raw_refs.append(raw_ref)
+        nodes.append(node)
 
     # Sort chronologically by number, then ID
     nodes.sort(key=lambda n: (n["number"] is None, n["number"] or 0, n["id"]))
 
-    edges: list[dict[str, str]] = []
-    seen_edges: set[tuple[str, str, str]] = set()
-    for src_id, sup_list, ref_list in raw_refs:
-        for tgt in sup_list:
-            if tgt in node_ids and (src_id, tgt, "supersedes") not in seen_edges:
-                seen_edges.add((src_id, tgt, "supersedes"))
-                edges.append({"source": src_id, "target": tgt, "type": "supersedes"})
-        for tgt in ref_list:
-            if tgt in node_ids and (src_id, tgt, "references") not in seen_edges:
-                seen_edges.add((src_id, tgt, "references"))
-                edges.append({"source": src_id, "target": tgt, "type": "references"})
+    edges = _build_edges(raw_refs, node_ids)
 
     runbook_files = _discover_runbook_files(project_dir)
     runbooks = [_parse_runbook(rb, project_dir) for rb in runbook_files]

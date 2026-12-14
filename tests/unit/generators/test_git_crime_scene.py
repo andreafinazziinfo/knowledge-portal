@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 
 from knowledge_portal.generators.arch_health import generate_arch_health
-from knowledge_portal.generators.audit_analyzers import analyze_git_crime_scene
+from knowledge_portal.generators.audit.git_risk import analyze_git_crime_scene
 from knowledge_portal.generators.mission_control import generate_mission_control
 
 
@@ -16,7 +16,7 @@ def test_codescene_risk_and_hidden_temporal_coupling(tmp_path: Path) -> None:
     data.mkdir()
 
     def _git(*args: str) -> None:
-        subprocess.run(["git", "-C", str(proj), *args], check=True, capture_output=True, text=True)
+        subprocess.run(["git", "-C", str(proj), *args], check=True, capture_output=True, text=True, encoding="utf-8", errors="replace")
 
     _git("init")
     _git("config", "user.email", "dev@example.com")

@@ -8,7 +8,7 @@ on two projects:
   (ii) the repository's own source (scanned first into a temp data dir).
 Response size = len(text) of the JSON-RPC `content[0].text` (UTF-8 bytes also
 reported). Token estimate = the project's own estimator
-(`knowledge_portal.mcp_budget.estimate_tokens`, ceil(len/3.8)), applied to the
+(`knowledge_portal.mcp_tools.budget_core.estimate_tokens`, ceil(len/3.8)), applied to the
 returned text. Also reports MCP tool/resource counts (normal and --code-mode),
 HTML view count, graph-studio mode count and runtime dependencies.
 
@@ -31,7 +31,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from knowledge_portal.mcp_server import PortalMcpEngine, handle_jsonrpc_request  # noqa: E402
+from knowledge_portal.mcp.engine import PortalMcpEngine  # noqa: E402
+from knowledge_portal.mcp.transport import handle_jsonrpc_request  # noqa: E402
 
 TOOL_ARGS = {
     "portal_search": {"query": "service"},

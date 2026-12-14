@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Live Telemetry &amp; Auto-Sync — Knowledge Portal</title>
 <style>
+  .card h2 { font-size: 15px; font-weight: 600; letter-spacing: -0.015em; line-height: 1.3; color: #ececec; }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       background: #0f0f0f;
@@ -116,12 +117,12 @@
     <div class="header-left">
       <div>
         <h1>Live Telemetry &amp; Auto-Sync</h1>
-        <p>Monitoraggio in tempo reale di CPU/RAM/Disco, Watcher domini, Rebuild AST e stato Backend</p>
+        <p>Real-time monitoring of CPU/RAM/Disk, domain watchers, AST rebuild and backend status</p>
       </div>
     </div>
     <div class="header-right">
       <span class="badge" id="conn-badge"><span class="dot-live offline" id="conn-dot"></span>&nbsp;<span id="conn-text">Connessione...</span></span>
-      <span class="badge" id="last-update">Ultimo agg.: --</span>
+      <span class="badge" id="last-update">Last update: --</span>
       <button class="btn" id="btn-sync-now" data-action="triggerSync">Sync Now</button>
       <button class="btn" id="btn-rebuild-now" data-action="triggerRebuild">Rebuild AST</button>
     </div>
@@ -160,7 +161,7 @@
   <div class="grid-2">
     <div class="card">
       <div class="section-head">
-        <h3>Stato Servizi &amp; Latenza</h3>
+        <h2>Service Status &amp; Latency</h2>
         <span class="badge" id="mode-badge">Mode: --</span>
       </div>
       <div class="service-list" id="service-list">
@@ -173,19 +174,19 @@
 
     <div class="card">
       <div class="section-head">
-        <h3>Auto-Sync Watcher (Domini Monitorati)</h3>
+        <h2>Auto-Sync Watcher (Domini Monitorati)</h2>
         <span class="badge" id="watcher-badge">Watcher: --</span>
       </div>
       <table>
         <thead>
           <tr>
             <th>Dominio</th>
-            <th>Stato</th>
-            <th>Ultimo Sync</th>
+            <th>Status</th>
+            <th>Last Sync</th>
           </tr>
         </thead>
         <tbody id="watcher-tbody">
-          <tr><td colspan="3" style="color:#8b8b8b;padding:12px 6px;">Caricamento domini...</td></tr>
+          <tr><td colspan="3" style="color:#8b8b8b;padding:12px 6px;">Loading domains...</td></tr>
         </tbody>
       </table>
     </div>
@@ -194,14 +195,14 @@
   <!-- Backend Live Operations (visible only when API backend is reachable) -->
   <div class="card hidden" id="backend-ops-card">
     <div class="section-head">
-      <h3>Live DataOps &amp; Recent Runs</h3>
+      <h2>Live DataOps &amp; Recent Runs</h2>
       <span class="badge" id="gaps-badge">Open Gaps: --</span>
     </div>
     <table>
       <thead>
         <tr>
           <th>Run ID / Tipo</th>
-          <th>Stato</th>
+          <th>Status</th>
           <th>Dettaglio</th>
         </tr>
       </thead>

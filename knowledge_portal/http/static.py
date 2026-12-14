@@ -39,15 +39,21 @@ def serve_file(h: PortalRequestHandler, file_path: Path) -> None:
     content_type = h.guess_type(str(file_path))
     try:
         data = file_path.read_bytes()
+    except OSError as exc:
+        log_error(getattr(h, "command", "-"), getattr(h, "path", "-"), exc)
+        h.send_error(500, "Error reading file")
+        return
+    try:
         h.send_response(200)
         h.send_cors_headers()
         h.send_header("Content-Type", content_type)
         h.send_header("Content-Length", str(len(data)))
         h.end_headers()
         h.wfile.write(data)
-    except OSError as exc:
-        log_error(getattr(h, "command", "-"), getattr(h, "path", "-"), exc)
-        h.send_error(500, "Error reading file")
+    except (BrokenPipeError, ConnectionResetError):
+        # The client went away mid-response (navigation, closed tab): nothing to report, and the
+        # socket is gone, so trying to send a 500 would only raise again.
+        h.close_connection = True
 
 
 def serve_llms(h: PortalRequestHandler, path: str) -> None:

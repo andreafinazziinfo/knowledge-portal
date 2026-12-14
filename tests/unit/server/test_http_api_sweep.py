@@ -10,7 +10,8 @@ from http.server import ThreadingHTTPServer
 
 import pytest
 
-from knowledge_portal.server import PortalRequestHandler, invalidate_engine_cache
+from knowledge_portal.http.engine_cache import invalidate_engine_cache
+from knowledge_portal.http.handler import PortalRequestHandler
 from unit._helpers import REPO_ROOT
 
 GET_PATHS = [

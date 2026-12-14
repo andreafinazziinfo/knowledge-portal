@@ -37,6 +37,8 @@ def _run_cmd(cmd: list[str], cwd: Path, timeout: float = 5.0) -> tuple[int, str,
             cwd=str(cwd),
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=timeout,
             shell=False,
             check=False,
@@ -95,6 +97,41 @@ def _parse_worktrees_porcelain(raw: str) -> list[dict[str, Any]]:
     return entries
 
 
+def _worktree_status(prunable: bool, detached: bool, locked: bool, dirty: bool, stale: bool) -> str:
+    """Hygiene status of a worktree (precedence: stale-prunable, detached, locked, dirty, stale, clean)."""
+    if prunable:
+        return "stale"
+    if detached:
+        return "detached"
+    if locked:
+        return "locked"
+    if dirty:
+        return "dirty"
+    return "stale" if stale else "clean"
+
+
+def _worktree_git_state(
+    git_bin: str, project_dir: Path, wt_path: Path, now_ts: float
+) -> tuple[bool, int, str, int | None]:
+    """Return ``(dirty, modified_count, last_commit_iso, age_days)`` of a checked-out worktree."""
+    dirty = False
+    modified_count = 0
+    last_commit_iso = ""
+    age_days: int | None = None
+    st_rc, st_out, _ = _run_cmd([git_bin, "-C", str(wt_path), "status", "--porcelain"], project_dir, timeout=2.5)
+    if st_rc == 0:
+        changed = [ln for ln in st_out.splitlines() if ln.strip()]
+        modified_count = len(changed)
+        dirty = modified_count > 0
+
+    ts_rc, ts_out, _ = _run_cmd([git_bin, "-C", str(wt_path), "log", "-1", "--format=%ct"], project_dir, timeout=2.0)
+    if ts_rc == 0 and ts_out.strip().isdigit():
+        last_commit_ts = int(ts_out.strip())
+        last_commit_iso = datetime.fromtimestamp(last_commit_ts, tz=timezone.utc).isoformat()
+        age_days = max(0, int((now_ts - last_commit_ts) // 86400))
+    return dirty, modified_count, last_commit_iso, age_days
+
+
 def _inspect_worktrees(git_bin: str, project_dir: Path, max_inspect: int = 120) -> list[dict[str, Any]]:
     """Inspect worktrees (branch, head, dirty state); at most ``max_inspect`` entries."""
     rc, out, _ = _run_cmd([git_bin, "worktree", "list", "--porcelain"], project_dir, timeout=6.0)
@@ -116,42 +153,14 @@ def _inspect_worktrees(git_bin: str, project_dir: Path, max_inspect: int = 120) 
         branch = str(item.get("branch") or ("HEAD (detached)" if detached else ("(bare)" if bare else "")))
         head = str(item.get("head", ""))[:12]
 
-        dirty = False
-        modified_count = 0
-        last_commit_ts = 0
-        last_commit_iso = ""
-        age_days: int | None = None
-
+        dirty, modified_count, last_commit_iso, age_days = False, 0, "", None
         if not bare and not prunable and wt_path.exists():
-            st_rc, st_out, _ = _run_cmd(
-                [git_bin, "-C", str(wt_path), "status", "--porcelain"], project_dir, timeout=2.5
+            dirty, modified_count, last_commit_iso, age_days = _worktree_git_state(
+                git_bin, project_dir, wt_path, now_ts
             )
-            if st_rc == 0:
-                changed = [ln for ln in st_out.splitlines() if ln.strip()]
-                modified_count = len(changed)
-                dirty = modified_count > 0
-
-            ts_rc, ts_out, _ = _run_cmd(
-                [git_bin, "-C", str(wt_path), "log", "-1", "--format=%ct"], project_dir, timeout=2.0
-            )
-            if ts_rc == 0 and ts_out.strip().isdigit():
-                last_commit_ts = int(ts_out.strip())
-                last_commit_iso = datetime.fromtimestamp(last_commit_ts, tz=timezone.utc).isoformat()
-                age_days = max(0, int((now_ts - last_commit_ts) // 86400))
 
         stale = prunable or (age_days is not None and age_days >= STALE_DAYS_THRESHOLD)
-        if prunable:
-            status = "stale"
-        elif detached:
-            status = "detached"
-        elif locked:
-            status = "locked"
-        elif dirty:
-            status = "dirty"
-        elif stale:
-            status = "stale"
-        else:
-            status = "clean"
+        status = _worktree_status(prunable, detached, locked, dirty, stale)
 
         is_primary = False
         with contextlib.suppress(OSError):
@@ -534,6 +543,35 @@ def _scan_workflows(project_dir: Path) -> list[dict[str, Any]]:
     return workflows
 
 
+def _probe_repo(git_bin: str | None, project_dir: Path, include_gh: bool) -> dict[str, Any]:
+    """Collect repository facts (default/current branch, HEAD, worktrees, branches, open PRs) when inside a git repo."""
+    repo: dict[str, Any] = {
+        "is_git_repo": False,
+        "default_branch": "main",
+        "current_branch": "",
+        "head_sha": "",
+        "worktrees": [],
+        "branches": [],
+        "gh_available": False,
+        "open_prs": [],
+    }
+    if git_bin:
+        rc, out, _ = _run_cmd([git_bin, "rev-parse", "--is-inside-work-tree"], project_dir)
+        repo["is_git_repo"] = rc == 0 and out.strip().lower() == "true"
+
+    if repo["is_git_repo"] and git_bin:
+        default_branch = _detect_default_branch(git_bin, project_dir)
+        repo["default_branch"] = default_branch
+        rc_b, out_b, _ = _run_cmd([git_bin, "rev-parse", "--abbrev-ref", "HEAD"], project_dir)
+        repo["current_branch"] = out_b.strip() if rc_b == 0 else ""
+        rc_s, out_s, _ = _run_cmd([git_bin, "rev-parse", "--short", "HEAD"], project_dir)
+        repo["head_sha"] = out_s.strip() if rc_s == 0 else ""
+        repo["worktrees"] = _inspect_worktrees(git_bin, project_dir)
+        repo["branches"] = _inspect_branches(git_bin, project_dir, default_branch)
+        repo["gh_available"], repo["open_prs"] = _fetch_open_prs(project_dir, include_gh=include_gh)
+    return repo
+
+
 def generate_git_dag(
     project_dir: Path,
     output_dir: Path | None = None,
@@ -545,28 +583,15 @@ def generate_git_dag(
     git_bin = shutil.which("git")
     generated_at = datetime.now(tz=timezone.utc).isoformat()
 
-    is_git_repo = False
-    default_branch = "main"
-    current_branch = ""
-    head_sha = ""
-    worktrees: list[dict[str, Any]] = []
-    branches: list[dict[str, Any]] = []
-    gh_available = False
-    open_prs: list[dict[str, Any]] = []
-
-    if git_bin:
-        rc, out, _ = _run_cmd([git_bin, "rev-parse", "--is-inside-work-tree"], project_dir)
-        is_git_repo = rc == 0 and out.strip().lower() == "true"
-
-    if is_git_repo and git_bin:
-        default_branch = _detect_default_branch(git_bin, project_dir)
-        rc_b, out_b, _ = _run_cmd([git_bin, "rev-parse", "--abbrev-ref", "HEAD"], project_dir)
-        current_branch = out_b.strip() if rc_b == 0 else ""
-        rc_s, out_s, _ = _run_cmd([git_bin, "rev-parse", "--short", "HEAD"], project_dir)
-        head_sha = out_s.strip() if rc_s == 0 else ""
-        worktrees = _inspect_worktrees(git_bin, project_dir)
-        branches = _inspect_branches(git_bin, project_dir, default_branch)
-        gh_available, open_prs = _fetch_open_prs(project_dir, include_gh=include_gh)
+    repo = _probe_repo(git_bin, project_dir, include_gh)
+    is_git_repo = repo["is_git_repo"]
+    default_branch = repo["default_branch"]
+    current_branch = repo["current_branch"]
+    head_sha = repo["head_sha"]
+    worktrees = repo["worktrees"]
+    branches = repo["branches"]
+    gh_available = repo["gh_available"]
+    open_prs = repo["open_prs"]
 
     nodes, edges, stacked_chains, merge_order = build_stacked_dag(open_prs, branches, default_branch)
     workflows = _scan_workflows(project_dir)

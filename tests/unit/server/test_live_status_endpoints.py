@@ -9,7 +9,7 @@ from pathlib import Path
 from knowledge_portal.core.freshness import (
     get_git_head_sha,
 )
-from knowledge_portal.server import PortalRequestHandler
+from knowledge_portal.http.handler import PortalRequestHandler
 from unit._helpers import REPO_ROOT
 
 

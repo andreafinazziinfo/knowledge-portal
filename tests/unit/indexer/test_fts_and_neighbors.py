@@ -7,8 +7,9 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 from knowledge_portal.indexer.fts_engine import FtsSearchEngine
-from knowledge_portal.mcp_server import PortalMcpEngine, handle_jsonrpc_request
-from knowledge_portal.server import PortalRequestHandler
+from knowledge_portal.mcp_server import PortalMcpEngine
+from knowledge_portal.mcp.transport import handle_jsonrpc_request
+from knowledge_portal.http.handler import PortalRequestHandler
 
 
 class TestFtsAndNeighbors(unittest.TestCase):

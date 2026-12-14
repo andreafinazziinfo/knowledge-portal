@@ -10,7 +10,7 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-from knowledge_portal.server import PortalRequestHandler
+from knowledge_portal.http.handler import PortalRequestHandler
 from unit._helpers import REPO_ROOT
 
 
@@ -105,7 +105,7 @@ class TestCliAndRoutes(unittest.TestCase):
                 [sys.executable, "-m", "knowledge_portal.cli", "scan", str(sample), "--output", str(out_scan)],
                 cwd=str(REPO_ROOT),
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
                 timeout=30,
             )
             self.assertEqual(res.returncode, 0, res.stderr)

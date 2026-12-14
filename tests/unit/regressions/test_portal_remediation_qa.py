@@ -15,8 +15,10 @@ from knowledge_portal.generators.git_dag import _fetch_open_prs_rest_api
 from knowledge_portal.generators.mission_control import generate_mission_control
 from knowledge_portal.indexer.fts_engine import FtsSearchEngine
 from knowledge_portal.indexer.search_index import generate_search_index
-from knowledge_portal.mcp_budget import ai_slop_and_cheat_guard, estimate_tokens
-from knowledge_portal.mcp_server import PortalMcpEngine, handle_jsonrpc_request
+from knowledge_portal.mcp_tools.budget_core import estimate_tokens
+from knowledge_portal.mcp_tools.diff_guard import ai_slop_and_cheat_guard
+from knowledge_portal.mcp_server import PortalMcpEngine
+from knowledge_portal.mcp.transport import handle_jsonrpc_request
 
 
 def test_new2_new3_mission_control_reads_health_v4_and_compliance_keys(tmp_path: Path) -> None:

@@ -5,31 +5,29 @@ extracts structural symbols (classes, interfaces, functions, stores, structs, me
 and maps inter-file dependency edges into unified graph structures (graph.json and graph_viz.js).
 
 Language parsers live in ``knowledge_portal.scanner.lang``; this module hosts the scanner driver
-and the graph/db-schema/process-flow writers, and re-exports the historical public names.
+and the graph/db-schema/process-flow writers, and the historical re-exports
+(parsers, ``sanitize_id``, ``EXTENSION_PARSERS``, ...) are deprecated aliases that warn (removal in 2.0).
 """
 
 from __future__ import annotations
 
-import ast as ast
 import json
 import os
-import re as re
 from pathlib import Path
 from typing import Any
 
+from knowledge_portal.core.facade import install_deprecated_facade
 from knowledge_portal.core.log import get_logger
 from knowledge_portal.core.paths import resolve_ui_dir
-from knowledge_portal.scanner.lang.base import sanitize_id as sanitize_id
-from knowledge_portal.scanner.lang.c_cpp import CppParser
-from knowledge_portal.scanner.lang.csharp import CSharpParser
-from knowledge_portal.scanner.lang.go import GoParser
-from knowledge_portal.scanner.lang.java_kotlin import JavaKotlinParser
-from knowledge_portal.scanner.lang.js_ts import JsTsParser
-from knowledge_portal.scanner.lang.python import PythonParser
-from knowledge_portal.scanner.lang.registry import EXTENSION_PARSERS
-from knowledge_portal.scanner.lang.rust import RustParser
-from knowledge_portal.scanner.lang.sql import SqlParser
-from knowledge_portal.scanner.treesitter import _try_treesitter_extract as _try_treesitter_extract
+from knowledge_portal.scanner.lang.c_cpp import CppParser as _CppParser
+from knowledge_portal.scanner.lang.csharp import CSharpParser as _CSharpParser
+from knowledge_portal.scanner.lang.go import GoParser as _GoParser
+from knowledge_portal.scanner.lang.java_kotlin import JavaKotlinParser as _JavaKotlinParser
+from knowledge_portal.scanner.lang.js_ts import JsTsParser as _JsTsParser
+from knowledge_portal.scanner.lang.python import PythonParser as _PythonParser
+from knowledge_portal.scanner.lang.registry import EXTENSION_PARSERS as _EXTENSION_PARSERS
+from knowledge_portal.scanner.lang.rust import RustParser as _RustParser
+from knowledge_portal.scanner.lang.sql import SqlParser as _SqlParser
 
 logger = get_logger(__name__)
 
@@ -73,7 +71,7 @@ COMMUNITY_COLORS = [
 
 
 class PolyglotScanner(
-    PythonParser, JsTsParser, GoParser, RustParser, CppParser, JavaKotlinParser, CSharpParser, SqlParser
+    _PythonParser, _JsTsParser, _GoParser, _RustParser, _CppParser, _JavaKotlinParser, _CSharpParser, _SqlParser
 ):
     """Walk a source tree and feed every supported file to its language parser (state lives on the instance)."""
 
@@ -93,13 +91,13 @@ class PolyglotScanner(
                 return
             content = fpath.read_text(encoding="utf-8", errors="replace")
             self.word_count += len(content.split())
-            getattr(self, EXTENSION_PARSERS[ext])(content, rel)
+            getattr(self, _EXTENSION_PARSERS[ext])(content, rel)
         except Exception as e:  # a broken file must not abort the whole scan
             logger.warning("[Polyglot Scanner] could not parse %s: %s", rel, e, exc_info=True)
 
     def scan(self, max_files: int = 15000) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         """Scan the tree (SQL first within each directory) and return ``(nodes, edges)``."""
-        supported_exts = set(EXTENSION_PARSERS)
+        supported_exts = set(_EXTENSION_PARSERS)
         for root, dirs, files in os.walk(self.target_dir):
             dirs[:] = [d for d in dirs if d not in _IGNORE_DIRS and not d.startswith(".")]
             files.sort(key=lambda f: (0 if f.endswith(".sql") else 1, f))
@@ -347,3 +345,22 @@ def scan_polyglot_codebase(target_dir: Path, output_dir: Path) -> dict[str, Any]
         "total_flows": len(scanner.process_flows),
         "communities": min(len(COMMUNITY_COLORS), len(nodes)) if nodes else 0,
     }
+
+
+install_deprecated_facade(
+    __name__,
+    forward={
+        "knowledge_portal.scanner.lang.c_cpp": ("CppParser",),
+        "knowledge_portal.scanner.lang.csharp": ("CSharpParser",),
+        "knowledge_portal.scanner.lang.go": ("GoParser",),
+        "knowledge_portal.scanner.lang.java_kotlin": ("JavaKotlinParser",),
+        "knowledge_portal.scanner.lang.js_ts": ("JsTsParser",),
+        "knowledge_portal.scanner.lang.python": ("PythonParser",),
+        "knowledge_portal.scanner.lang.registry": ("EXTENSION_PARSERS",),
+        "knowledge_portal.scanner.lang.rust": ("RustParser",),
+        "knowledge_portal.scanner.lang.sql": ("SqlParser",),
+        "knowledge_portal.scanner.lang.base": ("sanitize_id",),
+        "knowledge_portal.scanner.treesitter": ("_try_treesitter_extract",),
+    },
+    aliases={"ast": "ast:", "re": "re:"},
+)

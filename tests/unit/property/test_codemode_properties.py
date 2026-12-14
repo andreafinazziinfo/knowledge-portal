@@ -9,12 +9,9 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from knowledge_portal.codemode_sandbox import (
-    MAX_OUTPUT_BYTES,
-    CodeModeLimitError,
-    CodeModeSecurityError,
-    execute_codemode,
-)
+from knowledge_portal.codemode.errors import CodeModeLimitError, CodeModeSecurityError
+from knowledge_portal.codemode.isolation import execute_codemode
+from knowledge_portal.codemode.limits import MAX_OUTPUT_BYTES
 
 pytestmark = pytest.mark.filterwarnings("ignore::hypothesis.errors.HypothesisWarning")
 

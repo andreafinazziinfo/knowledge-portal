@@ -12,6 +12,8 @@ import knowledge_portal.generators.audit_analyzers as facade
 
 from unit._helpers import REPO_ROOT as ROOT
 
+pytestmark = pytest.mark.filterwarnings("ignore:.*is deprecated and will be removed in 2.0:DeprecationWarning")
+
 LEGACY_PUBLIC = [
     "analyze_code_complexity_and_ai_readiness",
     "analyze_coverage_reports",
@@ -95,3 +97,16 @@ def test_facade_and_package_modules_agree_on_sample_project():
     assert direct == _run(facade, proj)
     out = json.loads(direct)
     assert {"complexity", "extended", "coverage", "clones", "health_v4"} <= set(out)
+
+
+def test_importing_a_legacy_name_warns_with_removal_version() -> None:
+    import importlib
+    import warnings
+
+    module = importlib.import_module("knowledge_portal.generators.audit_analyzers")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        importlib.reload(module)  # importing the facade itself never warns
+    with pytest.warns(DeprecationWarning, match='knowledge_portal.generators.audit_analyzers.analyze_health_v4 is deprecated' + ".*2[.]0") as rec:
+        getattr(module, 'analyze_health_v4')
+    assert rec[0].filename == __file__

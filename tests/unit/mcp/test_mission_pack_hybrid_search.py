@@ -3,9 +3,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from knowledge_portal.codemode_sandbox import execute_codemode
+from knowledge_portal.codemode.isolation import execute_codemode
 from knowledge_portal.indexer.fts_engine import FtsSearchEngine
-from knowledge_portal.mcp_server import PortalMcpEngine, handle_jsonrpc_request
+from knowledge_portal.mcp_server import PortalMcpEngine
+from knowledge_portal.mcp.transport import handle_jsonrpc_request
 
 
 def test_ai_mission_pack_invariants_and_hybrid_search(tmp_path: Path):

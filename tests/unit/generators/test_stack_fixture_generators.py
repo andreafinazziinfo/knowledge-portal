@@ -18,7 +18,7 @@ def stack(tmp_path_factory):
     tpl.mkdir()
     import sys
 
-    import knowledge_portal.server as server_mod
+    import knowledge_portal.http.handler as server_mod
 
     original = server_mod.get_template_dir
     server_mod.get_template_dir = lambda: tpl

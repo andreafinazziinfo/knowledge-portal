@@ -37,7 +37,8 @@ def _post_codemode(h: PortalRequestHandler) -> None:
     if payload is None:
         return
     code_str = str(payload.get("code", ""))
-    from knowledge_portal.codemode_sandbox import CodeModeLimitError, CodeModeSecurityError, execute_codemode
+    from knowledge_portal.codemode.errors import CodeModeLimitError, CodeModeSecurityError
+    from knowledge_portal.codemode.isolation import execute_codemode
 
     eng = _engine(h)
     try:

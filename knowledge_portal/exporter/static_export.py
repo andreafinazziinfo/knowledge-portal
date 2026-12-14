@@ -14,6 +14,47 @@ from knowledge_portal.indexer.search_index import generate_search_index
 from knowledge_portal.generators.floorplan import generate_floorplan_from_yaml
 
 
+def _copy_template(template_dir: Path, output_dir: Path) -> None:
+    """Copy the UI template files (without data, caches and llms manifests) into ``output_dir``."""
+    emit(f"📦 Copying portal template to: {output_dir}")
+    for item in template_dir.iterdir():
+        if item.name in ["data", ".git", "__init__.py", "__pycache__", "llms.txt", "llms-full.txt"]:
+            continue
+        dest = output_dir / item.name
+        if item.is_dir():
+            shutil.copytree(item, dest)
+        else:
+            shutil.copy2(item, dest)
+
+
+def _write_index_entrypoint(output_dir: Path, project_name: str) -> Path:
+    """Write ``index.html`` (and the patched ``dashboard.html``) with the static-export project config."""
+    dashboard_file = output_dir / "dashboard.html"
+    index_file = output_dir / "index.html"
+    if dashboard_file.exists():
+        content = dashboard_file.read_text(encoding="utf-8")
+        # Set project config
+        cfg_override = f"""<script>
+    window.PROJECT_CONFIG = {{
+      projectName: "{project_name}",
+      apiPort: null,
+      isStaticExport: true
+    }};
+  </script>"""
+        if "window.PROJECT_CONFIG =" in content:
+            content = content.replace(
+                'window.PROJECT_CONFIG = { projectName: "Knowledge Base", apiPort: 18115 };',
+                f'window.PROJECT_CONFIG = {{ projectName: "{project_name}", apiPort: null, isStaticExport: true }};',
+            )
+        else:
+            content = content.replace("<head>", f"<head>\n  {cfg_override}")
+
+        index_file.write_text(content, encoding="utf-8")
+        dashboard_file.write_text(content, encoding="utf-8")
+
+    return index_file
+
+
 def export_static_portal(
     source_dir: Path,
     output_dir: Path,
@@ -40,16 +81,7 @@ def export_static_portal(
         shutil.rmtree(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1. Copy template files
-    emit(f"📦 Copying portal template to: {output_dir}")
-    for item in template_dir.iterdir():
-        if item.name in ["data", ".git", "__init__.py", "__pycache__", "llms.txt", "llms-full.txt"]:
-            continue
-        dest = output_dir / item.name
-        if item.is_dir():
-            shutil.copytree(item, dest)
-        else:
-            shutil.copy2(item, dest)
+    _copy_template(template_dir, output_dir)
 
     # 2. Generated data: reuse an existing scan, or run the 3-Wave rebuild with emit_js=True (file:// mode)
     data_dir = output_dir / "data"
@@ -107,29 +139,7 @@ def export_static_portal(
             generate_floorplan_from_yaml(candidate, output_dir / "views" / "floorplan.html")
             break
 
-    # 5. Create index.html as primary entrypoint (copy of dashboard.html)
-    dashboard_file = output_dir / "dashboard.html"
-    index_file = output_dir / "index.html"
-    if dashboard_file.exists():
-        content = dashboard_file.read_text(encoding="utf-8")
-        # Set project config
-        cfg_override = f"""<script>
-    window.PROJECT_CONFIG = {{
-      projectName: "{project_name}",
-      apiPort: null,
-      isStaticExport: true
-    }};
-  </script>"""
-        if "window.PROJECT_CONFIG =" in content:
-            content = content.replace(
-                'window.PROJECT_CONFIG = { projectName: "Knowledge Base", apiPort: 18115 };',
-                f'window.PROJECT_CONFIG = {{ projectName: "{project_name}", apiPort: null, isStaticExport: true }};',
-            )
-        else:
-            content = content.replace("<head>", f"<head>\n  {cfg_override}")
-
-        index_file.write_text(content, encoding="utf-8")
-        dashboard_file.write_text(content, encoding="utf-8")
+    index_file = _write_index_entrypoint(output_dir, project_name)
 
     # 5. Create .nojekyll for GitHub Pages compatibility
     (output_dir / ".nojekyll").touch()

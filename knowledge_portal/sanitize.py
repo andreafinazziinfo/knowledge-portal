@@ -208,7 +208,7 @@ def audit_directory(
             if fpath.suffix.lower() not in ALLOWED_EXTENSIONS:
                 continue
             scanned_files += 1
-            rel_path = str(fpath.relative_to(root_dir))
+            rel_path = fpath.relative_to(root_dir).as_posix()
             try:
                 content = fpath.read_text(encoding="utf-8", errors="replace")
             except OSError as exc:

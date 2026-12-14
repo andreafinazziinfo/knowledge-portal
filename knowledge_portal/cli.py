@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import sys
 from collections.abc import Callable
@@ -212,7 +213,7 @@ def _cmd_floorplan(args: argparse.Namespace, parser: argparse.ArgumentParser) ->
 
 def _cmd_serve(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
     """``serve``: start the HTTP server."""
-    from knowledge_portal.server import run_server
+    from knowledge_portal.http.lifecycle import run_server
 
     run_server(host=args.host, port=args.port, project_dir=Path(args.dir), data_dir=args.data_dir)
 
@@ -226,7 +227,7 @@ def _cmd_audit(args: argparse.Namespace, parser: argparse.ArgumentParser) -> Non
 
 def _cmd_mcp(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
     """``mcp``: serve the MCP protocol over stdio."""
-    from knowledge_portal.mcp_server import run_mcp_stdio
+    from knowledge_portal.mcp.transport import run_mcp_stdio
 
     data_dir = resolve_paths(project_dir=args.dir, data_dir=args.data_dir).data_dir
     run_mcp_stdio(
@@ -239,7 +240,7 @@ def _cmd_mcp(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
 
 def _cmd_status(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
     """``status``: live telemetry or static snapshot status."""
-    from knowledge_portal.mcp_server import PortalMcpEngine
+    from knowledge_portal.mcp.engine import PortalMcpEngine
 
     data_dir = resolve_paths(project_dir=Path.cwd(), data_dir=args.data_dir).data_dir
     engine = PortalMcpEngine(project_dir=Path.cwd(), data_dir=data_dir, portal_url=args.url)
@@ -269,7 +270,7 @@ def _query_dispatch(engine: Any, args: argparse.Namespace) -> dict[str, Callable
 
 def _cmd_query(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
     """``query``: print one knowledge artifact as JSON."""
-    from knowledge_portal.mcp_server import PortalMcpEngine
+    from knowledge_portal.mcp.engine import PortalMcpEngine
 
     data_dir = resolve_paths(project_dir=args.dir, data_dir=args.data_dir).data_dir
     engine = PortalMcpEngine(project_dir=Path(args.dir), data_dir=data_dir)
@@ -350,7 +351,7 @@ def _cmd_gate(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None
 
 def _cmd_pr_comment(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
     """``pr-comment``: Markdown PR review comment with doc drift and impacted tests."""
-    from knowledge_portal.mcp_server import PortalMcpEngine
+    from knowledge_portal.mcp.engine import PortalMcpEngine
 
     target = Path(args.dir).resolve()
     data_dir = resolve_paths(project_dir=target, data_dir=args.data_dir).data_dir
@@ -380,6 +381,10 @@ _HANDLERS: dict[str, Callable[[argparse.Namespace, argparse.ArgumentParser], Non
 def main() -> None:
     """Entry point of the ``knowledge-portal`` command."""
     configure_logging()
+    for stream in (sys.stdout, sys.stderr):
+        # A legacy Windows code page (cp1252) cannot encode every character the reports contain.
+        with contextlib.suppress(AttributeError, ValueError, OSError):
+            stream.reconfigure(errors="replace")  # type: ignore[union-attr]
     parser = build_parser()
     args = parser.parse_args()
     handler = _HANDLERS.get(args.command)

@@ -33,7 +33,7 @@ from knowledge_portal.mcp.protocol import (
 from knowledge_portal.mcp.resources import handle_resources_list, handle_resources_read
 from knowledge_portal.mcp.tool_dispatch import ARG_RULES, DISPATCH
 from knowledge_portal.mcp.tools_spec import _HEAVY_DETAIL_TOOLS, CODE_MODE_TOOLS_SPEC, TOOLS_SPEC
-from knowledge_portal.mcp_budget import apply_detail_budget, validate_args
+from knowledge_portal.mcp_tools.budget_core import apply_detail_budget, validate_args
 
 logger = get_logger(__name__)
 
@@ -192,17 +192,27 @@ def _process_line(engine: PortalMcpEngine, line: str, code_mode: bool) -> RpcRes
     return handle_jsonrpc_request(engine, req, code_mode=code_mode)
 
 
+def _configure_stdio() -> None:
+    """MCP stdio is UTF-8 with LF line ends on every platform (Windows pipes default to ANSI + CRLF)."""
+    for stream, options in (
+        (sys.stdin, {"encoding": "utf-8", "errors": "replace"}),  # undecodable bytes must not kill the loop
+        (sys.stdout, {"encoding": "utf-8", "newline": "\n"}),
+    ):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            reconfigure(**options)
+        except (ValueError, OSError):
+            logger.debug("could not reconfigure MCP stdio", exc_info=True)
+
+
 def run_mcp_stdio(
     project_dir: Path, data_dir: Path, portal_url: str = "http://127.0.0.1:8000", code_mode: bool = False
 ) -> None:
     """Serve MCP over stdio (one JSON-RPC message per line) until stdin closes."""
     engine = PortalMcpEngine(project_dir=project_dir, data_dir=data_dir, portal_url=portal_url)
-    reconfigure = getattr(sys.stdin, "reconfigure", None)
-    if reconfigure is not None:
-        try:
-            reconfigure(errors="replace")  # undecodable bytes must not kill the loop
-        except (ValueError, OSError):
-            logger.debug("could not reconfigure stdin error handling", exc_info=True)
+    _configure_stdio()
     for raw_line in sys.stdin:
         line = raw_line.strip()
         if not line:

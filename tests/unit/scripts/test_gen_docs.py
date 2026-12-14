@@ -10,7 +10,7 @@ SCRIPT = ROOT / "scripts" / "gen_docs.py"
 
 
 def test_generated_docs_are_up_to_date():
-    proc = subprocess.run([sys.executable, str(SCRIPT), "--check"], cwd=ROOT, capture_output=True, text=True)
+    proc = subprocess.run([sys.executable, str(SCRIPT), "--check"], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
     assert proc.returncode == 0, proc.stdout + proc.stderr
 
 

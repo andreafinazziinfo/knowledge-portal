@@ -52,6 +52,7 @@ max-complexity = 20
 "knowledge_portal/cli.py" = ["T201"]  # the CLI prints by design
 "tests/**" = ["S", "T20", "BLE", "C90", "PLW", "PERF", "SIM", "B", "RUF", "UP", "G", "LOG"]
 "scripts/**" = ["T20", "S"]
+"verify_sanitization.py" = ["E402"]  # sys.path setup precedes the import
 
 [tool.mypy]
 python_version = "3.10"

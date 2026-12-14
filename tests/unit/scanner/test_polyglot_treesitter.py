@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from knowledge_portal.scanner.polyglot import _try_treesitter_extract
+from knowledge_portal.scanner.treesitter import _try_treesitter_extract
 
 
 def test_treesitter_helper_graceful_fallback():

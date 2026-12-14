@@ -3,7 +3,7 @@ from __future__ import annotations
 import textwrap
 from pathlib import Path
 
-from knowledge_portal.generators.audit_analyzers import analyze_health_v4
+from knowledge_portal.generators.audit.health_v4 import analyze_health_v4
 
 
 def test_p01_domain_bucketing_and_router_level_auth(tmp_path: Path) -> None:

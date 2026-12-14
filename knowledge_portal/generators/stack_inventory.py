@@ -138,14 +138,25 @@ def _parse_req_line(line: str) -> dict[str, str] | None:
     return {"name": name, "version": spec}
 
 
-def _scan_python_deps(root: Path) -> list[dict[str, Any]]:
-    """Collect Python dependencies from requirements files and pyproject.toml."""
+_SKIP_DEP_PARTS = (".git", "node_modules", ".venv", "venv", ".claude", "dist")
+
+
+def _py_dep(parsed: dict[str, str], scope: str, rel: str) -> dict[str, Any]:
+    """Dependency record of a parsed requirement line."""
+    return {
+        "name": parsed["name"],
+        "version": parsed["version"],
+        "ecosystem": "Python / PyPI",
+        "scope": scope,
+        "source": rel,
+    }
+
+
+def _requirements_deps(root: Path, seen: set[tuple[str, str]]) -> list[dict[str, Any]]:
+    """Dependencies of every ``requirements*.txt`` (scope from the file name)."""
     deps: list[dict[str, Any]] = []
-    seen: set[tuple[str, str]] = set()
     req_files = sorted(
-        p
-        for p in root.rglob("requirements*.txt")
-        if not any(part in p.parts for part in (".git", "node_modules", ".venv", "venv", ".claude", "dist"))
+        p for p in root.rglob("requirements*.txt") if not any(part in p.parts for part in _SKIP_DEP_PARTS)
     )
     for rf in req_files:
         rel = str(rf.relative_to(root)).replace("\\", "/")
@@ -157,24 +168,16 @@ def _scan_python_deps(root: Path) -> list[dict[str, Any]]:
                     key = (parsed["name"].lower(), scope)
                     if key not in seen:
                         seen.add(key)
-                        deps.append(
-                            {
-                                "name": parsed["name"],
-                                "version": parsed["version"],
-                                "ecosystem": "Python / PyPI",
-                                "scope": scope,
-                                "source": rel,
-                            }
-                        )
+                        deps.append(_py_dep(parsed, scope, rel))
         except OSError:
             continue
+    return deps
 
-    # Check pyproject.toml if no requirements or as supplement
-    for pp in sorted(
-        p
-        for p in root.rglob("pyproject.toml")
-        if not any(part in p.parts for part in (".git", "node_modules", ".venv", "venv", ".claude", "dist"))
-    ):
+
+def _pyproject_deps(root: Path, seen: set[tuple[str, str]]) -> list[dict[str, Any]]:
+    """Runtime dependencies listed in the ``dependencies = [...]`` block of every ``pyproject.toml``."""
+    deps: list[dict[str, Any]] = []
+    for pp in sorted(p for p in root.rglob("pyproject.toml") if not any(part in p.parts for part in _SKIP_DEP_PARTS)):
         rel = str(pp.relative_to(root)).replace("\\", "/")
         try:
             text = pp.read_text(encoding="utf-8", errors="ignore")
@@ -194,17 +197,17 @@ def _scan_python_deps(root: Path) -> list[dict[str, Any]]:
                     parsed = _parse_req_line(item)
                     if parsed and (parsed["name"].lower(), "runtime") not in seen:
                         seen.add((parsed["name"].lower(), "runtime"))
-                        deps.append(
-                            {
-                                "name": parsed["name"],
-                                "version": parsed["version"],
-                                "ecosystem": "Python / PyPI",
-                                "scope": "runtime",
-                                "source": rel,
-                            }
-                        )
+                        deps.append(_py_dep(parsed, "runtime", rel))
         except OSError:
             continue
+    return deps
+
+
+def _scan_python_deps(root: Path) -> list[dict[str, Any]]:
+    """Collect Python dependencies from requirements files and pyproject.toml."""
+    seen: set[tuple[str, str]] = set()
+    deps = _requirements_deps(root, seen)
+    deps.extend(_pyproject_deps(root, seen))
     return deps
 
 
@@ -350,6 +353,8 @@ def _scan_repositories(root: Path) -> list[dict[str, Any]]:
                 cwd=str(root),
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=5,
                 check=False,
             )

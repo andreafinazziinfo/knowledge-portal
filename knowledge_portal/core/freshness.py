@@ -59,6 +59,19 @@ _GIT_CACHE_LOCK = threading.Lock()
 _GIT_CACHE: dict[str, tuple[float, str, str]] = {}
 
 
+def _replace_with_retry(src: Path, dst: Path, attempts: int = 8) -> None:
+    """``os.replace`` that tolerates a reader briefly holding ``dst`` open (PermissionError on Windows)."""
+    if os.name != "nt":
+        os.replace(src, dst)
+        return
+    for attempt in range(attempts - 1):
+        with contextlib.suppress(PermissionError):
+            os.replace(src, dst)
+            return
+        time.sleep(0.02 * (attempt + 1))
+    os.replace(src, dst)
+
+
 def atomic_write_text(path: Path, content: str, mode: int = 0o644) -> None:
     """Atomically write UTF-8 text via temp file + chmod + os.replace."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -69,11 +82,11 @@ def atomic_write_text(path: Path, content: str, mode: int = 0o644) -> None:
     )
     tmp_path = Path(tmp_name)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:  # LF everywhere, never CRLF on Windows
             fh.write(content)
         with contextlib.suppress(OSError):
             os.chmod(tmp_path, mode)
-        os.replace(tmp_path, path)
+        _replace_with_retry(tmp_path, path)
     except BaseException:
         tmp_path.unlink(missing_ok=True)
         raise
@@ -103,6 +116,8 @@ def _probe_git_info(project_dir: Path, *, use_cache: bool = True, ttl_sec: float
             cwd=key,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=3,
             check=False,
         )
@@ -113,6 +128,8 @@ def _probe_git_info(project_dir: Path, *, use_cache: bool = True, ttl_sec: float
             cwd=key,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=3,
             check=False,
         )

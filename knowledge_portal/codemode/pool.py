@@ -28,7 +28,7 @@ _ACQUIRE_TIMEOUT_MARGIN_S = 5.0
 def _worker_execute(req: dict[str, Any], engines: dict[tuple[str, str], tuple[Any, Any]]) -> dict[str, Any]:
     """Run one request inside a worker, mapping every outcome to a JSON-safe payload."""
     try:
-        from knowledge_portal.mcp_server import PortalMcpEngine
+        from knowledge_portal.mcp.engine import PortalMcpEngine
 
         project_dir, data_dir = str(req["project_dir"]), str(req["data_dir"])
         cached = engines.get((project_dir, data_dir))
@@ -48,6 +48,12 @@ def _worker_execute(req: dict[str, Any], engines: dict[tuple[str, str], tuple[An
         return {"t": "limit", "v": "Code Mode memory limit exceeded"}
     except BaseException as exc:  # noqa: BLE001 - everything must cross the pipe
         return {"t": "error", "v": f"{type(exc).__name__}: {exc}"}
+
+
+def _is_cpu_limit_exit(exitcode: int | None) -> bool:
+    """True when a worker died from SIGXCPU (RLIMIT_CPU); False where that signal does not exist (Windows)."""
+    sigxcpu = getattr(signal, "SIGXCPU", None)
+    return sigxcpu is not None and exitcode == -int(sigxcpu)
 
 
 def _worker_main(conn: Any) -> None:
@@ -130,7 +136,7 @@ class _WorkerPool:
         self._ctx: Any = multiprocessing.get_context(method)
         if method == "forkserver":
             with contextlib.suppress(AttributeError, ValueError):
-                self._ctx.set_forkserver_preload(["knowledge_portal.codemode_sandbox", "knowledge_portal.mcp_server"])
+                self._ctx.set_forkserver_preload(["knowledge_portal.codemode.isolation", "knowledge_portal.mcp.engine"])
         self._cond = threading.Condition()
         self._idle: list[_Worker] = []
         self._total = 0
@@ -214,7 +220,7 @@ class _WorkerPool:
                 raw = worker.conn.recv_bytes()
             except (EOFError, OSError):
                 worker.proc.join(2)
-                if worker.proc.exitcode == -signal.SIGXCPU:
+                if _is_cpu_limit_exit(worker.proc.exitcode):
                     raise CodeModeLimitError("Code Mode execution timed out") from None
                 raise CodeModeLimitError(
                     f"Code Mode worker terminated unexpectedly (exit code {worker.proc.exitcode})"

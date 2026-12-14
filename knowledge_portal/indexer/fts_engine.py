@@ -32,6 +32,22 @@ _SELECT_COLS = "SELECT id, title, subtitle, badge, category, tab, hash, action, 
 
 Row = tuple[str, ...]
 
+# Every request builds its own FtsSearchEngine (HTTP routes, mission packs, the MCP engine), so the
+# lock and the "index is current" signature must be shared per index file, not per instance:
+# otherwise each search rebuilds the index and concurrent rebuilds race on DROP/CREATE.
+_REGISTRY_LOCK = threading.Lock()
+_INDEX_LOCKS: dict[str, threading.Lock] = {}
+_INDEX_SIGS: dict[str, tuple[float, float]] = {}
+
+
+def _index_lock(key: str) -> threading.Lock:
+    """Return the process-wide lock guarding the index identified by ``key``."""
+    with _REGISTRY_LOCK:
+        lock = _INDEX_LOCKS.get(key)
+        if lock is None:
+            lock = _INDEX_LOCKS[key] = threading.Lock()
+        return lock
+
 
 class FtsSearchEngine:
     """Thread-safe SQLite FTS5 search index over Knowledge Portal JSON artifacts."""
@@ -94,24 +110,35 @@ class FtsSearchEngine:
         """Open a connection to the on-disk index (or the shared in-memory one)."""
         db_path = self._resolve_db_path()
         if db_path is not None:
-            return sqlite3.connect(str(db_path), check_same_thread=False)
+            # timeout: another process (e.g. the MCP server) may hold the write lock during a rebuild
+            return sqlite3.connect(str(db_path), timeout=30, check_same_thread=False)
         if self._mem_conn is None:
             self._mem_conn = sqlite3.connect(":memory:", check_same_thread=False)
         return self._mem_conn
 
-    def _ensure_index(self) -> sqlite3.Connection:
-        """Return a connection to an index that is up to date with the source JSON files."""
+    def _index_key(self) -> str:
+        """Identify the index this engine uses: its database file, or this instance's in-memory db."""
+        db_path = self._resolve_db_path()
+        return str(db_path) if db_path is not None else f"mem:{id(self)}"
+
+    def _ensure_index(self, conn: sqlite3.Connection, key: str | None = None) -> sqlite3.Connection:
+        """Bring the index behind ``conn`` up to date with the source JSON files and return it.
+
+        Callers hold the lock of ``key``; the "up to date" signature is shared by all instances.
+        """
+        key = key or self._index_key()
         omni_file = self._find_omni_file()
         graph_file = self._find_graph_file()
         omni_mt = os.path.getmtime(omni_file) if omni_file else 0.0
         graph_mt = os.path.getmtime(graph_file) if graph_file else 0.0
         sig = (omni_mt, graph_mt)
 
-        conn = self._open_conn()
-        if sig == self._last_sig and self._table_exists(conn):
+        if _INDEX_SIGS.get(key) == sig and self._table_exists(conn):
+            self._last_sig = sig
             return conn
 
         self._rebuild(conn, omni_file, graph_file)
+        _INDEX_SIGS[key] = sig
         self._last_sig = sig
         return conn
 
@@ -225,7 +252,31 @@ class FtsSearchEngine:
 
     @classmethod
     def _rebuild(cls, conn: sqlite3.Connection, omni_file: Path | None, graph_file: Path | None) -> None:
-        """Drop and recreate the FTS table from the omni index and graph nodes."""
+        """Drop and recreate the FTS table from the omni index and graph nodes, in one transaction.
+
+        BEGIN IMMEDIATE takes SQLite's write lock up front, so another process rebuilding the same
+        file waits instead of interleaving its DROP/CREATE with ours; readers keep the old table
+        until COMMIT.
+        """
+        rows: list[Row] = []
+        seen_titles: set[str] = set()
+        if omni_file:
+            rows, seen_titles = cls._omni_rows(omni_file)
+        if graph_file:
+            rows.extend(cls._graph_rows(graph_file, seen_titles))
+        if conn.in_transaction:
+            conn.commit()
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            cls._recreate_table(conn, rows)
+        except BaseException:
+            conn.rollback()
+            raise
+        conn.commit()
+
+    @staticmethod
+    def _recreate_table(conn: sqlite3.Connection, rows: list[Row]) -> None:
+        """Replace the FTS table contents with ``rows`` (inside the caller's transaction)."""
         conn.execute("DROP TABLE IF EXISTS fts_entities")
         conn.execute(
             "CREATE VIRTUAL TABLE fts_entities USING fts5("
@@ -233,15 +284,8 @@ class FtsSearchEngine:
             "category UNINDEXED, tab UNINDEXED, hash UNINDEXED, action UNINDEXED, path UNINDEXED"
             ")"
         )
-        rows: list[Row] = []
-        seen_titles: set[str] = set()
-        if omni_file:
-            rows, seen_titles = cls._omni_rows(omni_file)
-        if graph_file:
-            rows.extend(cls._graph_rows(graph_file, seen_titles))
         if rows:
             conn.executemany(_INSERT_SQL, rows)
-        conn.commit()
 
     @staticmethod
     def _build_fts_query(query: str) -> str:
@@ -329,11 +373,15 @@ class FtsSearchEngine:
         if not q:
             return []
         lim = max(1, min(int(limit or 30), 50))
-        with self._lock:
-            conn = self._ensure_index()
-            rows = self._query_rows(conn, q, lim)
-            if self._mem_conn is None:
-                conn.close()
+        key = self._index_key()
+        with self._lock, _index_lock(key):
+            conn = self._open_conn()
+            try:
+                conn = self._ensure_index(conn, key)
+                rows = self._query_rows(conn, q, lim)
+            finally:
+                if conn is not self._mem_conn:
+                    conn.close()  # an open handle blocks deleting the data dir on Windows
 
         results: list[dict[str, Any]] = [
             {
