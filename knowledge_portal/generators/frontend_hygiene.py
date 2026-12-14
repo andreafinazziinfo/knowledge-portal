@@ -352,7 +352,7 @@ def _iter_frontend_sources(project_dir: Path, max_files: int) -> Iterator[tuple[
     """Yield ``(rel, fname, ext, source)`` of frontend files (tests / frozen / > 400 KB skipped, ``max_files`` per directory)."""
     scanned = 0
     for root, dirs, files in os.walk(project_dir):
-        dirs[:] = [d for d in dirs if d not in _IGNORE_DIRS and not d.startswith(".")]
+        dirs[:] = sorted(d for d in dirs if d not in _IGNORE_DIRS and not d.startswith("."))
         for fname in sorted(files):
             if scanned >= max_files:
                 break

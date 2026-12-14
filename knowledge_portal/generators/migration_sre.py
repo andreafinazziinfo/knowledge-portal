@@ -480,7 +480,7 @@ def _walk_migrations_and_sre(project_dir: Path, max_files: int) -> tuple[int, li
     migration_findings: list[dict[str, Any]] = []
     st = _SreState()
     for root, dirs, files in os.walk(project_dir):
-        dirs[:] = [d for d in dirs if d not in _IGNORE_DIRS and not d.startswith(".")]
+        dirs[:] = sorted(d for d in dirs if d not in _IGNORE_DIRS and not d.startswith("."))
         for fname in sorted(files):
             fpath = Path(root) / fname
             rel = str(fpath.relative_to(project_dir)).replace("\\", "/")

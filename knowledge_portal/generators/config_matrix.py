@@ -322,7 +322,7 @@ def _scan_config_files(project_dir: Path, max_files: int) -> _ConfigScan:
     """Walk the project and collect configuration usage."""
     scan = _ConfigScan()
     for root, dirs, files in os.walk(project_dir):
-        dirs[:] = [d for d in dirs if d not in _IGNORE_DIRS and not d.startswith(".")]
+        dirs[:] = sorted(d for d in dirs if d not in _IGNORE_DIRS and not d.startswith("."))
         for fname in files:
             if scan.scanned >= max_files:
                 break

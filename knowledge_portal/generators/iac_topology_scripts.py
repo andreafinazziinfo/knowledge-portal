@@ -166,7 +166,7 @@ def scan_shell_scripts(project_dir: Path) -> list[dict[str, Any]]:
     project_dir = Path(project_dir).resolve()
     scripts: list[dict[str, Any]] = []
     for root, dirs, files in os.walk(project_dir):
-        dirs[:] = [d for d in dirs if d not in _IGNORE_DIRS and not d.startswith(".")]
+        dirs[:] = sorted(d for d in dirs if d not in _IGNORE_DIRS and not d.startswith("."))
         for fname in sorted(files):
             if not fname.lower().endswith(".sh"):
                 continue

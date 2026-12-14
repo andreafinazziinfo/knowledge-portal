@@ -95,7 +95,7 @@ def _walk_source_files(project_dir: Path, extensions: set[str], include_tests: b
     results: list[Path] = []
     skip = SKIP_DIRS - {"tests", "test"} if include_tests else SKIP_DIRS
     for root, dirs, files in os.walk(project_dir):
-        dirs[:] = [d for d in dirs if d not in skip and not d.startswith(".")]
+        dirs[:] = sorted(d for d in dirs if d not in skip and not d.startswith("."))
         for fname in files:
             p = Path(root) / fname
             if p.suffix.lower() not in extensions:

@@ -525,7 +525,7 @@ def _scan_mobile_manifests(root: Path) -> list[dict[str, Any]]:
     gradle_files: list[Path] = []
 
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [d for d in dirnames if d not in _MOBILE_IGNORE_DIRS]
+        dirnames[:] = sorted(d for d in dirnames if d not in _MOBILE_IGNORE_DIRS)
         for fname in filenames:
             if fname == "AndroidManifest.xml":
                 manifest_files.append(Path(dirpath) / fname)

@@ -90,7 +90,7 @@ def _iter_clone_candidate_files(project_dir: Path, max_files: int) -> Iterator[t
     """Yield ``(rel, path, tree)`` for every parsable non-test Python file (stops after ``max_files`` per directory)."""
     scanned = 0
     for root, dirs, files in os.walk(project_dir):
-        dirs[:] = [d for d in dirs if d not in _IGNORE_DIRS and not d.startswith(".")]
+        dirs[:] = sorted(d for d in dirs if d not in _IGNORE_DIRS and not d.startswith("."))
         for fname in sorted(files):
             if scanned >= max_files:
                 break
