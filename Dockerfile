@@ -1,7 +1,7 @@
 # Multi-Arch Lightweight Knowledge Portal Container
 # TODO: pin by digest (python:3.11-alpine@sha256:<multi-arch index digest>); Dependabot's docker
 # ecosystem will then keep it current. See docs/FOLLOWUP_MANUALE.md.
-FROM python:3.11-alpine
+FROM python:3.15-alpine
 
 # The UI ships inside the wheel (package knowledge_portal._ui, built from template/), so the source
 # tree is only needed to build and is discarded afterwards.
